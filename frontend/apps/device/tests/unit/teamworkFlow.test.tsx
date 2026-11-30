@@ -56,6 +56,8 @@ function serve(init: Partial<Served> = {}) {
     drafts: init.drafts ?? {},
   };
   const writes: { method: string; url: string; body: unknown }[] = [];
+  /** Matches whose draft read answers 404, as after a delete. */
+  const gone = new Set<number>();
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -72,6 +74,7 @@ function serve(init: Partial<Served> = {}) {
     const draftGet = /^\/api\/matches\/(\d+)\/draft$/.exec(url);
     if (draftGet) {
       const id = Number(draftGet[1]);
+      if (gone.has(id)) return json({ detail: "Match not found" }, 404);
       return json(state.drafts[id] ?? { match_id: id, submitted: false, alliances: [emptyDraft(id * 10 + 1), emptyDraft(id * 10 + 2)] });
     }
     const patch = /^\/api\/matches\/(\d+)\/alliances\/(\d+)\/draft$/.exec(url);
@@ -81,7 +84,7 @@ function serve(init: Partial<Served> = {}) {
     }
     return json({ detail: "Not found" }, 404);
   });
-  return { state, writes, spy };
+  return { state, writes, spy, gone };
 }
 
 function Providers({ children, bus }: { children: ReactNode; bus: ReturnType<typeof createEventBus> }) {
@@ -241,6 +244,50 @@ describe("Teamwork flow: check teams and scoring", () => {
   });
 });
 
+describe("Teamwork flow: a match that goes away", () => {
+  it("returns to the list with a notice, and reports idle, when the open match is deleted or not played", async () => {
+    const { gone } = serve();
+    const { onIdleChange } = renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    gone.add(2);
+    fireEvent.click(row("Q2"));
+    await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(screen.getByText("This match is no longer available.")).toBeInTheDocument());
+    await waitFor(() => expect(row("Q3")).toBeInTheDocument());
+    await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(true));
+    expect(screen.queryByTestId("teamwork-match")).not.toBeInTheDocument();
+
+    // Opening another match clears the notice.
+    fireEvent.click(row("Q3"));
+    await screen.findByTestId("teamwork-match");
+    fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
+    await waitFor(() => expect(row("Q3")).toBeInTheDocument());
+    expect(screen.queryByText("This match is no longer available.")).not.toBeInTheDocument();
+  });
+
+  it("a match missing from the list reports gone", async () => {
+    serve();
+    const onGone = vi.fn();
+    render(
+      <Providers bus={createEventBus()}>
+        <TeamworkScoring
+          sessionId={1}
+          matchId={99}
+          screen="check"
+          onScreen={() => {}}
+          onBack={() => {}}
+          onSubmitted={() => {}}
+          onGone={onGone}
+          fieldName={null}
+          deviceName="Tablet 1"
+          connected
+        />
+      </Providers>
+    );
+    await waitFor(() => expect(onGone).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("Teamwork scoring: remount", () => {
   it("a remount on the same match (a reload) reads the draft from the server again", async () => {
     const { state, spy } = serve();
@@ -252,6 +299,7 @@ describe("Teamwork scoring: remount", () => {
       onScreen: () => {},
       onBack: () => {},
       onSubmitted: () => {},
+      onGone: () => {},
       fieldName: "Field 1",
       deviceName: "Tablet 1",
       connected: true,
@@ -342,5 +390,34 @@ describe("useViewing", () => {
     await act(async () => answers.shift()!());
     await waitFor(() => expect(sent).toEqual(["POST", "DELETE", "POST"]));
     await act(async () => answers.shift()!());
+  });
+
+  it("posts again when the page comes back from the back-forward cache, and not on an ordinary pageshow", async () => {
+    const sent: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      sent.push(init?.method ?? "GET");
+      return new Response(null, { status: 204 });
+    });
+    function Viewer() {
+      useViewing(6);
+      return null;
+    }
+    render(
+      <Providers bus={createEventBus()}>
+        <Viewer />
+      </Providers>
+    );
+    await waitFor(() => expect(sent).toEqual(["POST"]));
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+    });
+    await waitFor(() => expect(sent).toEqual(["POST", "DELETE"]));
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+    });
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    });
+    await waitFor(() => expect(sent).toEqual(["POST", "DELETE", "POST"]));
   });
 });

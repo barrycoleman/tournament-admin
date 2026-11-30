@@ -397,6 +397,18 @@ describe("useSkillsRun", () => {
     );
   }
 
+  it("sends nothing more after unmount, since a queued change could land on a later run", async () => {
+    const server = fakeServer({ "/api/field-sets/9/skills": skillsSet(RUN) });
+    const { result, unmount } = renderRun(server);
+    await waitFor(() => expect(result.current.run).not.toBeNull());
+    act(() => result.current.setItem("balls", 2));
+    act(() => result.current.setItem("parked", true));
+    unmount();
+    await act(async () => server.calls[0].resolve({ ...RUN, data: { balls: 2 }, version: 2, score: 2 }));
+    await act(async () => {});
+    expect(server.calls).toHaveLength(1);
+  });
+
   it("sends changes to the run's draft and flashes another device's change after skills_run_changed", async () => {
     const server = fakeServer({ "/api/field-sets/9/skills": skillsSet(RUN) });
     const { socket, emit } = fakeSocket();
@@ -494,6 +506,27 @@ describe("review fixes", () => {
     expect(server.calls[1].options).toEqual({ method: "PATCH", body: { changes: { parked: true } } });
     await act(async () => server.calls[1].resolve(draft({ data: { balls: 3, parked: true }, version: 5 })));
     expect(server.calls).toHaveLength(2);
+  });
+
+  it("a new page on the same match waits for the old one's queue to drain, so its later value lands last", async () => {
+    const server = fakeServer({ "/api/matches/1/draft": MATCH_DRAFT });
+    const first = renderDraft(server);
+    await waitFor(() => expect(first.result.current.draft).not.toBeNull());
+    act(() => first.result.current.setItem(11, "balls", 4));
+    first.unmount();
+
+    // The new page reads the draft and sends only once the old queue is done.
+    const second = renderDraft(server);
+    act(() => second.result.current.setItem(11, "balls", 5));
+    await act(async () => {});
+    expect(server.calls).toHaveLength(1);
+    expect(second.result.current.draft).toBeNull();
+    await act(async () => server.calls[0].resolve(draft({ data: { balls: 4 }, version: 4 })));
+    await waitFor(() => expect(server.calls).toHaveLength(2));
+    expect(server.calls.map((call) => call.options?.body)).toEqual([{ changes: { balls: 4 } }, { changes: { balls: 5 } }]);
+    await act(async () => server.calls[1].resolve(draft({ data: { balls: 5 }, version: 5 })));
+    await waitFor(() => expect(second.result.current.pending).toBe(0));
+    expect(second.result.current.draft?.alliances[0].data).toEqual({ balls: 5 });
   });
 
   it("keeps a change queued on a 503 instead of dropping it", async () => {

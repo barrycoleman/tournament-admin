@@ -20,8 +20,9 @@ function inOrder(matchId: number, task: () => Promise<void>): void {
 
 /**
  * Tells the server this tablet has `matchId` open (scorer app spec §5.1), so
- * other tablets show it as "being scored": on mount and every 30 s, and lets
- * go on unmount and when the page is hidden for good. Nothing when null.
+ * other tablets show it as "being scored": on mount, every 30 s and when the
+ * page comes back from the back-forward cache, and lets go on unmount and when
+ * the page is hidden. Nothing when null.
  */
 export function useViewing(matchId: number | null): void {
   const api = useScorerApi();
@@ -39,10 +40,16 @@ export function useViewing(matchId: number | null): void {
         keepalive: true,
       }).catch(() => {});
     };
+    // A page restored from the back-forward cache said goodbye on pagehide: say hello again.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) view();
+    };
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       clearInterval(timer);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       inOrder(matchId, () => api.leaveMatch(matchId));
     };
   }, [api, getToken, matchId]);

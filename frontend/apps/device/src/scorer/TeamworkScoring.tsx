@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -33,6 +33,8 @@ export interface TeamworkScoringProps {
   onBack: () => void;
   /** The match became submitted (here or on another tablet). */
   onSubmitted: () => void;
+  /** The match was deleted or marked not played (spec §7); called once. */
+  onGone: () => void;
   /** The name of the match's field. */
   fieldName: string | null;
   deviceName: string;
@@ -47,7 +49,7 @@ export interface TeamworkScoringProps {
  */
 export function TeamworkScoring(props: TeamworkScoringProps) {
   const { t } = useTranslation();
-  const { sessionId, matchId, onBack, fieldName } = props;
+  const { sessionId, matchId, onBack, onGone, fieldName } = props;
   const matches = useScorerMatches(sessionId);
   const teams = useTeamsById();
   const schema = useScoresheet();
@@ -73,8 +75,11 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
     [match, teams]
   );
 
+  const missing = matches !== undefined && !match;
+  useGoneOnce(missing, onGone);
+
   let body;
-  if (matches && !match) {
+  if (missing) {
     body = (
       <p className="alert alert-warning" role="status">
         {t("scoring.gone")}
@@ -101,12 +106,25 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   );
 }
 
+/** Calls `onGone` once, the first time `gone` is true. */
+function useGoneOnce(gone: boolean, onGone: () => void) {
+  const latest = useRef(onGone);
+  latest.current = onGone;
+  const told = useRef(false);
+  useEffect(() => {
+    if (!gone || told.current) return;
+    told.current = true;
+    latest.current();
+  }, [gone]);
+}
+
 function LiveTeamwork({
   sessionId,
   matchId,
   screen,
   onScreen,
   onSubmitted,
+  onGone,
   deviceName,
   connected,
   match,
@@ -128,6 +146,7 @@ function LiveTeamwork({
   const cooperative = format.game_model === "cooperative_score";
   const defaults = useMemo(() => defaultValues(schema), [schema]);
   const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative });
+  useGoneOnce(live.gone || match.status === "not_played", onGone);
 
   if (screen === "check" && !live.submitted && !live.gone) {
     return (

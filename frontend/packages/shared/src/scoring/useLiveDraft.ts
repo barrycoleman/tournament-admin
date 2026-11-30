@@ -56,6 +56,9 @@ class ChangeQueue {
   disposed = false;
   /** After dispose: still sending what was queued. */
   draining = false;
+  /** Settles once a draining queue stops sending; null when it isn't draining. */
+  drained: Promise<void> | null = null;
+  private finishDrain: (() => void) | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -76,7 +79,8 @@ class ChangeQueue {
     if (this.sending || (this.disposed && !this.draining)) return;
     const head = this.entries[0];
     if (!head) {
-      this.onIdle();
+      if (this.disposed) this.endDrain();
+      else this.onIdle();
       return;
     }
     this.sending = true;
@@ -86,7 +90,7 @@ class ChangeQueue {
         // Left the page: what is already queued still goes out while the
         // server answers, but nothing is retried.
         if (outcome !== "ack" || !this.draining) {
-          this.draining = false;
+          this.endDrain();
           return;
         }
         if (this.entries[0] === head) this.entries.shift();
@@ -143,20 +147,32 @@ class ChangeQueue {
     this.pending = {};
   }
 
-  /** Stops retries and timers. Changes already queued keep going out one at a
-   * time until one fails, so a scorer leaving the match loses nothing the
-   * server can still take. */
-  dispose() {
+  /** Stops retries and timers. With `drain`, changes already queued keep going
+   * out one at a time until one fails, so a scorer leaving the match loses
+   * nothing the server can still take; `drained` settles when that stops. */
+  dispose(drain: boolean) {
     this.disposed = true;
-    this.draining = !this.failed;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    if (drain && !this.failed && this.entries.length > 0 && !this.draining) {
+      this.draining = true;
+      this.drained = new Promise((resolve) => {
+        this.finishDrain = resolve;
+      });
+    }
+  }
+
+  private endDrain() {
+    this.draining = false;
+    this.drained = null;
+    this.finishDrain?.();
+    this.finishDrain = null;
   }
 
   /** Back in use (a remount of the same page): normal sending again. */
   revive() {
+    this.endDrain();
     this.disposed = false;
-    this.draining = false;
   }
 }
 
@@ -229,6 +245,33 @@ function useController(
 }
 
 // ---------------------------------------------------------------- teamwork
+
+/** The longest a page waits for another page's queue to drain (a request that hangs mustn't block it for good). */
+const DRAIN_WAIT_MS = 10_000;
+
+/**
+ * Per server (the request function) and match id: the queue of an unmounted
+ * page still sending that match's changes. A newer page for the same match
+ * waits for it, so its own (later) values land last.
+ */
+const drainingMatches = new WeakMap<object, Map<number, Promise<void>>>();
+
+function drainsFor(server: object): Map<number, Promise<void>> {
+  let map = drainingMatches.get(server);
+  if (!map) {
+    map = new Map();
+    drainingMatches.set(server, map);
+  }
+  return map;
+}
+
+/** Runs `task` at once, or after another page's queue still draining this match (not this page's own). */
+function afterOtherDrain<T>(server: object, matchId: number, own: Promise<void> | null, task: () => Promise<T>): Promise<T> {
+  const other = drainingMatches.get(server)?.get(matchId);
+  if (!other || other === own) return task();
+  const capped = Promise.race([other, new Promise<void>((resolve) => setTimeout(resolve, DRAIN_WAIT_MS))]);
+  return capped.then(task);
+}
 
 export interface UseLiveDraftOptions {
   matchId: number;
@@ -314,7 +357,13 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
     queue.push({ ...entry, keys: [...entry.keys, DONE_KEY] }, { ...values, [DONE_KEY]: false });
   }
 
-  async function send(entry: QueueEntry): Promise<Outcome> {
+  const server = () => get().request ?? apiRequest;
+
+  function send(entry: QueueEntry): Promise<Outcome> {
+    return afterOtherDrain(server(), get().matchId, queue.drained, () => sendNow(entry));
+  }
+
+  async function sendNow(entry: QueueEntry): Promise<Outcome> {
     const body: { changes: Record<string, unknown>; teams?: TeamFlags[]; done?: boolean } = { changes: entry.changes };
     if (entry.teams) body.teams = entry.teams;
     if (entry.done !== undefined) body.done = entry.done;
@@ -362,7 +411,9 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
 
   async function load() {
     try {
-      const draft = await request<MatchDraft>(scoringPaths.matchDraft(get().matchId));
+      const draft = await afterOtherDrain(server(), get().matchId, queue.drained, () =>
+        request<MatchDraft>(scoringPaths.matchDraft(get().matchId))
+      );
       if (!state.alive) return;
       state.loaded = true;
       queue.failed = false;
@@ -459,8 +510,17 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
     },
     stop() {
       state.alive = false;
-      queue.dispose();
+      queue.dispose(true);
       flasher.dispose();
+      const drained = queue.drained;
+      if (drained) {
+        const matchId = get().matchId;
+        const drains = drainsFor(server());
+        drains.set(matchId, drained);
+        void drained.then(() => {
+          if (drains.get(matchId) === drained) drains.delete(matchId);
+        });
+      }
     },
     onEvent(event: RealtimeEvent) {
       const data = event.data as { match_id?: number } | null;
@@ -765,7 +825,8 @@ function createSkillsController(get: () => UseSkillsRunOptions, rerender: () => 
     },
     stop() {
       state.alive = false;
-      queue.dispose();
+      // No draining here: the PATCH names the field, not the run, so a late change could land on the field's next run.
+      queue.dispose(false);
       flasher.dispose();
     },
     onEvent(event: RealtimeEvent) {

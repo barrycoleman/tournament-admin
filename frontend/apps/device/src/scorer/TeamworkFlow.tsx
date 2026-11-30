@@ -37,6 +37,8 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<TeamworkState>({ screen: "list" });
+  // The open match was deleted or marked not played: back on the list with a notice (spec §7).
+  const [goneNotice, setGoneNotice] = useState(false);
   const matches = useScorerMatches(sessionId);
   const status = useScoringStatus(sessionId);
   const teams = useTeamsById();
@@ -56,8 +58,10 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
   });
 
   const toList = () => setState({ screen: "list" });
-  const open = (match: ScorerMatch) =>
+  const open = (match: ScorerMatch) => {
+    setGoneNotice(false);
     setState({ screen: match.status === "completed" ? "score" : "check", matchId: match.id });
+  };
 
   if (state.screen === "check" || state.screen === "score") {
     const match = matches?.find((entry) => entry.id === state.matchId);
@@ -71,6 +75,10 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
         onScreen={(screen) => setState({ screen, matchId: state.matchId })}
         onBack={toList}
         onSubmitted={() => setState({ screen: "saved", matchId: state.matchId })}
+        onGone={() => {
+          setGoneNotice(true);
+          toList();
+        }}
         fieldName={matchField}
         deviceName={deviceName}
         connected={connected}
@@ -94,7 +102,10 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
           matchLabel={done?.label ?? ""}
           fieldName={field?.name ?? null}
           next={next}
-          onNext={(matchId) => setState({ screen: "check", matchId })}
+          onNext={(matchId) => {
+            setGoneNotice(false);
+            setState({ screen: "check", matchId });
+          }}
           onList={toList}
         />
       </section>
@@ -104,6 +115,11 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
   return (
     <section className="scorer-flow" data-testid="teamwork-flow">
       <h2 className="scorer-flow__title">{t("scorer.matchesHeading")}</h2>
+      {goneNotice && (
+        <p className="alert alert-warning" role="status">
+          {t("scoring.gone")}
+        </p>
+      )}
       <MatchList
         matches={matches}
         status={status}
