@@ -13,6 +13,7 @@ from tournament_server.models.alliance import Alliance
 from tournament_server.models.match import Match
 from tournament_server.schemas.draft import AllianceDraftRead, DraftPatch, MatchDraftRead, SubmitRequest
 from tournament_server.services import drafts, live_scores
+from tournament_server.services.match_viewers import VIEWERS_CHANGED_ROLES
 from tournament_server.services.score_submission import ScoreRefused, after_scores_written
 
 router = APIRouter(prefix="/api/matches", tags=["drafts"])
@@ -110,5 +111,9 @@ def submit_drafts(
     after_scores_written(request.app, db, plugin, match, alliance_ids)
     db.refresh(match)
     realtime.broadcast_active_session(request.app, "match_submitted", {"match_id": match.id})
+    if request.app.state.match_viewers.clear(match.id):
+        realtime.broadcast_active_session(
+            request.app, "match_viewers_changed", {"match_id": match.id}, roles=VIEWERS_CHANGED_ROLES
+        )
     live_scores.on_match_phase_changed(request.app, db, match)
     return drafts.read_match_draft(db, plugin, match)

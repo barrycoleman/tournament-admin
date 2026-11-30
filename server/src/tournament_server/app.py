@@ -19,6 +19,7 @@ from tournament_server.models.division import Division
 from tournament_server.models.event import Event
 from tournament_server.services.backups import BackupManager, run_interval
 from tournament_server.services.displays import ensure_all_groups
+from tournament_server.services.match_viewers import MatchViewers
 from tournament_server.services.pairing import PairingStore
 from tournament_server.services.role_credentials import backfill_role_credentials
 from tournament_server.services.team_assignment import assign_sole_division
@@ -52,6 +53,7 @@ from tournament_server.routers import (
     rankings,
     schedule,
     scores,
+    scoring_status,
     skills,
     skills_runs,
     server_info,
@@ -246,6 +248,7 @@ def create_app(
     app.state.picker_config_path = picker_config_path
     app.state.backups = backup_manager
     app.state.pairing = PairingStore()
+    app.state.match_viewers = MatchViewers()
     app.state.backup_task = None
     realtime.init_realtime_state(app)
     match_control.init_match_timer_state(app)
@@ -280,6 +283,7 @@ def create_app(
     app.include_router(scores.router)
     app.include_router(scores.list_router)
     app.include_router(drafts.router)
+    app.include_router(scoring_status.router)
     app.include_router(rankings.router)
     app.include_router(ranking_settings.router)
     app.include_router(skills.router)
