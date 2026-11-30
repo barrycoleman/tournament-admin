@@ -32,6 +32,10 @@ class ScoreDraft(Base):
     # 0 until the first change, then +1 per accepted PATCH.
     version: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utc_now)
+    # Split scoring: this alliance's scorer marked the sheet finished. Any
+    # later edit clears it.
+    done: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    done_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class SkillsSetTimer(Base):

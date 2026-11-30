@@ -99,12 +99,16 @@ def score_chase_setup(client) -> dict:
     return {"session_id": session_id, "bracket_id": bracket["id"], "match_id": match_id, "alliance_ids": alliance_ids}
 
 
-def patch_draft(client, setup: dict, side, changes: dict | None = None, teams: list | None = None, headers=None):
+def patch_draft(
+    client, setup: dict, side, changes: dict | None = None, teams: list | None = None, headers=None, done: bool | None = None
+):
     """PATCHes one alliance's draft. `side` is "red"/"blue" (a key of `setup`) or an alliance id."""
     alliance_id = setup[side] if isinstance(side, str) else side
     body: dict = {"changes": changes or {}}
     if teams is not None:
         body["teams"] = teams
+    if done is not None:
+        body["done"] = done
     return client.patch(
         f"/api/matches/{setup['match_id']}/alliances/{alliance_id}/draft", json=body, headers=headers
     )

@@ -533,6 +533,8 @@ def upgrade() -> None:
     sa.Column('item_meta_json', sa.Text(), nullable=False),
     sa.Column('version', sa.Integer(), nullable=False),
     sa.Column('updated_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.Column('done', sa.Boolean(), server_default=sa.false(), nullable=False),
+    sa.Column('done_by', sa.String(length=100), nullable=True),
     sa.ForeignKeyConstraint(['alliance_id'], ['alliances.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['match_id'], ['matches.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),

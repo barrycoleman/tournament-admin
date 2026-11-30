@@ -61,8 +61,8 @@ def test_submit_makes_the_drafts_official(client):
         "match_id": setup["match_id"],
         "submitted": True,
         "alliances": [
-            {"alliance_id": setup["red"], "data": RED_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 9},
-            {"alliance_id": setup["blue"], "data": BLUE_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 3},
+            {"alliance_id": setup["red"], "data": RED_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 9, "done": False, "done_by": None},
+            {"alliance_id": setup["blue"], "data": BLUE_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 3, "done": False, "done_by": None},
         ],
     }
     records = _records(client)
@@ -244,7 +244,7 @@ def test_a_whole_match_reset_clears_drafts_and_a_section_reset_keeps_them(client
         settle(client, heard)
     assert draft_rows(client) == []
     assert [alliance["version"] for alliance in client.get(f"{match_url}/draft").json()["alliances"]] == [0, 0]
-    empty = {"teams": [], "item_meta": {}, "version": 0, "score": 0, "data": {}}
+    empty = {"teams": [], "item_meta": {}, "version": 0, "score": 0, "data": {}, "done": False, "done_by": None}
     assert heard["scorer"].events("score_draft_changed") == [
         {"match_id": setup["match_id"], "alliance_id": setup["red"], **empty},
         {"match_id": setup["match_id"], "alliance_id": setup["blue"], **empty},

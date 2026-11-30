@@ -20,6 +20,8 @@ class DraftPatch(BaseModel):
 
     changes: dict[str, Any] = {}
     teams: list[TeamFlags] | None = None
+    # Split scoring: mark this alliance's draft done (true) or not done (false).
+    done: bool | None = None
 
 
 class AllianceDraftRead(BaseModel):
@@ -29,6 +31,8 @@ class AllianceDraftRead(BaseModel):
     item_meta: dict[str, ItemMeta]
     version: int
     score: int
+    done: bool = False
+    done_by: str | None = None
 
 
 class MatchDraftRead(BaseModel):

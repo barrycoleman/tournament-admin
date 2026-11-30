@@ -17,7 +17,7 @@ from tournament_server.services.qualification import NOT_PLAYED, NOT_PLAYED_SCOR
 
 
 def _empty(alliance_id: int) -> dict:
-    return {"alliance_id": alliance_id, "data": {}, "teams": [], "item_meta": {}, "version": 0, "score": 0}
+    return {"alliance_id": alliance_id, "data": {}, "teams": [], "item_meta": {}, "version": 0, "score": 0, "done": False, "done_by": None}
 
 
 def test_a_match_without_drafts_reads_empty(client):

@@ -47,6 +47,8 @@ DRAFT_WRITE_LOCK = threading.RLock()
 
 DRAFT_EVENT_ROLES = ("admin", "scorer", "referee")
 
+DONE_COOPERATIVE_DETAIL = "Done marks are for split scoring only."
+
 FLAG_KEY = re.compile(r"^team:(\d+):(no_show|dq)$")
 
 
@@ -169,6 +171,8 @@ def apply_patch(
             raise ScoreRefused(status_code=409, detail=SCORE_ALREADY_SUBMITTED_DETAIL)
 
         cooperative = _cooperative(plugin)
+        if cooperative and patch.done is not None:
+            raise ScoreRefused(status_code=422, detail=DONE_COOPERATIVE_DETAIL)
         team_ids = _match_team_ids(db, match) if cooperative else team_flags.alliance_team_ids(db, alliance.id)
 
         problems = [f"{key}: Send team flags in teams." for key in patch.changes if FLAG_KEY.match(key)]
@@ -218,6 +222,11 @@ def apply_patch(
                     flags.pop(entry.team_id, None)
             draft.teams_json = json.dumps([flags[team_id] for team_id in sorted(flags)])
 
+        if patch.done is True:
+            draft.done, draft.done_by = True, device_name
+        elif patch.done is False or items or patch.teams is not None:
+            draft.done, draft.done_by = False, None
+
         draft.data_json = json.dumps(data)
         draft.item_meta_json = json.dumps(meta)
         draft.version = (draft.version or 0) + 1
@@ -245,7 +254,9 @@ def _shown(key: str, team_ids: list[int]) -> bool:
 
 
 def empty_alliance_draft(alliance_id: int) -> AllianceDraftRead:
-    return AllianceDraftRead(alliance_id=alliance_id, data={}, teams=[], item_meta={}, version=0, score=0)
+    return AllianceDraftRead(
+        alliance_id=alliance_id, data={}, teams=[], item_meta={}, version=0, score=0, done=False, done_by=None
+    )
 
 
 def alliance_draft(db: Session, plugin: "LoadedPlugin", match: Match, alliance_id: int) -> AllianceDraftRead:
@@ -266,6 +277,8 @@ def alliance_draft(db: Session, plugin: "LoadedPlugin", match: Match, alliance_i
         },
         version=draft.version,
         score=draft_score(plugin, draft, team_ids, _finals(match)),
+        done=bool(draft.done),
+        done_by=draft.done_by,
     )
 
 
