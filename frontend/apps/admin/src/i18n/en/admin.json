@@ -668,6 +668,7 @@
   "skills": {
     "timeLeft": "{{time}} left",
     "timeLeftField": "Time left (seconds)",
+    "timeLeftInvalid": "Enter whole seconds, 0 or more.",
     "rankings": {
       "overallTab": "Overall Skills",
       "loading": "Loading skills rankings...",

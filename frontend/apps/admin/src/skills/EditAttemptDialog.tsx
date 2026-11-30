@@ -6,6 +6,7 @@ import { apiErrorMessage } from "../apiErrorMessage";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Modal } from "../components/Modal";
 import type { SkillsAttemptRead, SkillsType } from "../types";
+import { parseTimeLeft, TimeLeftField } from "./TimeLeftField";
 import { splitViolations } from "./scoresheetErrors";
 import { skillsAttemptsKey, useSkillsSchema } from "./useSessionSkills";
 import { useScoresheetT } from "./useScoresheetT";
@@ -30,6 +31,8 @@ export function EditAttemptDialog({
   const headingId = useId();
   const schema = useSkillsSchema(attempt.skills_type);
   const [values, setValues] = useState<ScoresheetValues>(attempt.data);
+  const [timeLeft, setTimeLeft] = useState(attempt.seconds_left == null ? "" : String(attempt.seconds_left));
+  const parsedTimeLeft = parseTimeLeft(timeLeft);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function refreshAndClose() {
@@ -39,8 +42,8 @@ export function EditAttemptDialog({
   }
 
   const save = useMutation({
-    mutationFn: (data: ScoresheetValues) =>
-      apiRequest<SkillsAttemptRead>(`/api/skills/attempts/${attempt.id}`, { method: "PUT", body: { data } }),
+    mutationFn: (body: { data: ScoresheetValues; seconds_left: number | null }) =>
+      apiRequest<SkillsAttemptRead>(`/api/skills/attempts/${attempt.id}`, { method: "PUT", body }),
     onSuccess: refreshAndClose,
   });
   const remove = useMutation({
@@ -88,6 +91,13 @@ export function EditAttemptDialog({
       ) : (
         <p>{t("skills.page.loading")}</p>
       )}
+      <TimeLeftField
+        value={timeLeft}
+        onChange={(next) => {
+          setTimeLeft(next);
+          save.reset();
+        }}
+      />
       {save.isError && (!split || split.other.length > 0) && (
         <p className="alert alert-danger" role="alert">
           {split ? split.other.join(" ") : apiErrorMessage(save.error, t("errors.generic"))}
@@ -97,8 +107,8 @@ export function EditAttemptDialog({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!schema.data || save.isPending}
-          onClick={() => save.mutate(values)}
+          disabled={!schema.data || save.isPending || !parsedTimeLeft.valid}
+          onClick={() => save.mutate({ data: values, seconds_left: parsedTimeLeft.seconds })}
         >
           {t("skills.edit.save")}
         </button>

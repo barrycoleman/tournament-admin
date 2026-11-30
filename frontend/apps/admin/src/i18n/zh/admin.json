@@ -665,6 +665,7 @@
   "skills": {
     "timeLeft": "剩余 {{time}}",
     "timeLeftField": "剩余时间（秒）",
+    "timeLeftInvalid": "请输入不小于 0 的整数秒。",
     "rankings": {
       "overallTab": "技能赛总分",
       "loading": "正在加载技能赛排名...",

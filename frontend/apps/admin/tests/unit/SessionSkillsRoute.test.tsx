@@ -310,7 +310,7 @@ describe("SessionSkillsRoute", () => {
     const region = await recordRegion();
     await pickTeam(region, "101 Alpha");
     const timeLeft = await within(region).findByLabelText("Time left (seconds)");
-    expect(timeLeft).toHaveValue("");
+    expect(timeLeft).toHaveValue(null);
     fireEvent.change(await within(region).findByLabelText("Score"), { target: { value: "25" } });
     fireEvent.change(timeLeft, { target: { value: "12" } });
     fireEvent.click(within(region).getByRole("button", { name: "Save attempt" }));
@@ -341,5 +341,23 @@ describe("SessionSkillsRoute", () => {
     expect(within(table).getAllByText("0:07 left")).toHaveLength(1);
     const cells = within(table).getAllByRole("cell");
     expect(cells.filter((cell) => cell.textContent?.includes("left"))).toHaveLength(1);
+  });
+
+  it("blocks Save with a message when the time left is negative or fractional", async () => {
+    stub();
+    renderSkills();
+    const region = await recordRegion();
+    await pickTeam(region, "101 Alpha");
+    const timeLeft = await within(region).findByLabelText("Time left (seconds)");
+    await within(region).findByLabelText("Score");
+    for (const bad of ["-3", "12.5"]) {
+      fireEvent.change(timeLeft, { target: { value: bad } });
+      expect(within(region).getByText("Enter whole seconds, 0 or more.")).toBeInTheDocument();
+      expect(within(region).getByRole("button", { name: "Save attempt" })).toBeDisabled();
+    }
+    fireEvent.change(timeLeft, { target: { value: "0" } });
+    expect(within(region).queryByText("Enter whole seconds, 0 or more.")).not.toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: "Save attempt" })).toBeEnabled();
+    expect(calls("POST", "/api/sessions/1/skills/attempts")).toHaveLength(0);
   });
 });

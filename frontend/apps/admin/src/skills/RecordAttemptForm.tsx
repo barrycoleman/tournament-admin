@@ -6,6 +6,7 @@ import { apiErrorMessage } from "../apiErrorMessage";
 import type { SessionSkillsType, SkillsAttemptRead, TeamSummary } from "../types";
 import { attemptStatus } from "./recordForm";
 import { splitViolations } from "./scoresheetErrors";
+import { parseTimeLeft, TimeLeftField } from "./TimeLeftField";
 import { TeamPicker } from "./TeamPicker";
 import { skillsAttemptsKey, useSkillsSchema } from "./useSessionSkills";
 import { useScoresheetT } from "./useScoresheetT";
@@ -46,6 +47,7 @@ export function RecordAttemptForm({
   const team = teams.find((candidate) => candidate.id === teamId) ?? null;
   const status = team && type ? attemptStatus(attempts, team.id, type.key, type.allowed) : null;
 
+  const parsedTimeLeft = parseTimeLeft(timeLeft);
   const mutation = useMutation({
     mutationFn: (body: RecordBody) =>
       apiRequest<SkillsAttemptRead>(`/api/sessions/${sessionId}/skills/attempts`, { method: "POST", body }),
@@ -73,17 +75,17 @@ export function RecordAttemptForm({
   function save() {
     if (!team || !type || inFlight.current) return;
     inFlight.current = true;
-    const trimmed = timeLeft.trim();
+    if (!parsedTimeLeft.valid) return;
     mutation.mutate({
       team_id: team.id,
       skills_type: type.key,
       data: current,
-      seconds_left: /^\d+$/.test(trimmed) ? Number(trimmed) : null,
+      seconds_left: parsedTimeLeft.seconds,
     });
   }
 
   const usedUpId = `${headingId}-used-up`;
-  const canSave = team !== null && type !== null && schema.data !== undefined && status !== null && !status.usedUp;
+  const canSave = parsedTimeLeft.valid && team !== null && type !== null && schema.data !== undefined && status !== null && !status.usedUp;
 
   return (
     <section className="panel" aria-labelledby={headingId}>
@@ -138,22 +140,13 @@ export function RecordAttemptForm({
           }}
         />
       )}
-      <div className="field">
-        <label className="field__label" htmlFor={`${headingId}-time-left`}>
-          {t("skills.timeLeftField")}
-        </label>
-        <input
-          id={`${headingId}-time-left`}
-          className="input"
-          type="text"
-          inputMode="numeric"
-          value={timeLeft}
-          onChange={(event) => {
-            setTimeLeft(event.target.value);
-            resetFeedback();
-          }}
-        />
-      </div>
+      <TimeLeftField
+        value={timeLeft}
+        onChange={(next) => {
+          setTimeLeft(next);
+          resetFeedback();
+        }}
+      />
       {mutation.isError && (!split || split.other.length > 0) && (
         <p className="alert alert-danger" role="alert">
           {split ? split.other.join(" ") : apiErrorMessage(mutation.error, t("errors.generic"))}
