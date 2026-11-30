@@ -66,7 +66,17 @@ export function ScorerHome({
   else {
     const Flow = view.field?.purpose === "skills" ? SkillsFlow : TeamworkFlow;
     // Keyed so a new session or field starts the flow afresh.
-    body = <Flow key={`${view.sessionId}:${view.field?.id ?? "all"}`} sessionId={view.sessionId!} field={view.field} onIdleChange={setIdle} />;
+    body = (
+      <Flow
+        key={`${view.sessionId}:${view.field?.id ?? "all"}`}
+        sessionId={view.sessionId!}
+        field={view.field}
+        onIdleChange={setIdle}
+        deviceId={device.id}
+        deviceName={device.name}
+        connected={!unreachable}
+      />
+    );
   }
 
   return (

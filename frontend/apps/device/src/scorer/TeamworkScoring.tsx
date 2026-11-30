@@ -1,0 +1,217 @@
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import {
+  LiveScoringView,
+  ScoreReview,
+  defaultValues,
+  useLiveDraft,
+  type ScoresheetField,
+  type ScoringAlliance,
+  type ScoringMatchFormat,
+} from "@tournament-admin/shared";
+import { useScores, useTeamsById } from "../display/api";
+import { CheckTeams } from "./CheckTeams";
+import { useScoringRequest } from "./scorerApi";
+import {
+  useScorerMatches,
+  useScorerT,
+  useScorerView,
+  useScoresheet,
+  useScoringFormat,
+  useScoringSocket,
+  type ScorerMatch,
+} from "./useTeamworkData";
+import { useViewing } from "./useViewing";
+
+export interface TeamworkScoringProps {
+  sessionId: number;
+  matchId: number;
+  screen: "check" | "score";
+  onScreen: (screen: "check" | "score") => void;
+  /** Back to the match list. */
+  onBack: () => void;
+  /** The match became submitted (here or on another tablet). */
+  onSubmitted: () => void;
+  /** The name of the match's field. */
+  fieldName: string | null;
+  deviceName: string;
+  connected: boolean;
+}
+
+/**
+ * One teamwork match on the tablet: check teams, then scoring and review
+ * (scorer app spec §3.3–§3.5). Both screens share one set of drafts, so
+ * changes queued on one are still sent from the other. A match that was
+ * already submitted when opened shows its official score read-only.
+ */
+export function TeamworkScoring(props: TeamworkScoringProps) {
+  const { t } = useTranslation();
+  const { sessionId, matchId, onBack, fieldName } = props;
+  const matches = useScorerMatches(sessionId);
+  const teams = useTeamsById();
+  const schema = useScoresheet();
+  const format = useScoringFormat();
+  const match = matches?.find((entry) => entry.id === matchId);
+  // Decided once, when the match is first known: a submit made here stays on the live page.
+  const [readOnly, setReadOnly] = useState<boolean | null>(null);
+  if (readOnly === null && match) setReadOnly(match.status === "completed");
+
+  const alliances: ScoringAlliance[] | undefined = useMemo(
+    () =>
+      match && teams
+        ? match.alliances.map((alliance) => ({
+            alliance_id: alliance.id,
+            station: alliance.station,
+            teams: alliance.team_ids.map((id) => ({
+              id,
+              number: teams.get(id)?.number ?? String(id),
+              name: teams.get(id)?.name ?? "",
+            })),
+          }))
+        : undefined,
+    [match, teams]
+  );
+
+  let body;
+  if (matches && !match) {
+    body = (
+      <p className="alert alert-warning" role="status">
+        {t("scoring.gone")}
+      </p>
+    );
+  } else if (!match || !alliances || !schema || !format || readOnly === null) {
+    body = <p>{t("scoring.loading")}</p>;
+  } else if (readOnly) {
+    body = <SubmittedMatch sessionId={sessionId} match={match} alliances={alliances} schema={schema} />;
+  } else {
+    body = <LiveTeamwork {...props} match={match} alliances={alliances} schema={schema} format={format} />;
+  }
+
+  return (
+    <section className="scorer-flow teamwork-match" data-testid="teamwork-match">
+      <header className="teamwork-match__header">
+        <button type="button" className="scorer-button scorer-button--quiet" onClick={onBack}>
+          {t("scorer.backToList")}
+        </button>
+        <h2 className="teamwork-match__title">{[match?.label, fieldName].filter(Boolean).join(" · ")}</h2>
+      </header>
+      {body}
+    </section>
+  );
+}
+
+function LiveTeamwork({
+  sessionId,
+  matchId,
+  screen,
+  onScreen,
+  onSubmitted,
+  deviceName,
+  connected,
+  match,
+  alliances,
+  schema,
+  format,
+}: TeamworkScoringProps & {
+  match: ScorerMatch;
+  alliances: ScoringAlliance[];
+  schema: ScoresheetField[];
+  format: ScoringMatchFormat;
+}) {
+  const scorerT = useScorerT();
+  const queryClient = useQueryClient();
+  const request = useScoringRequest();
+  const socketEvents = useScoringSocket(connected);
+  const [view, setView] = useScorerView();
+  useViewing(matchId);
+  const cooperative = format.game_model === "cooperative_score";
+  const defaults = useMemo(() => defaultValues(schema), [schema]);
+  const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative });
+
+  if (screen === "check" && !live.submitted && !live.gone) {
+    return (
+      <CheckTeams
+        alliances={alliances}
+        live={live}
+        cooperative={cooperative}
+        view={view}
+        onView={setView}
+        onContinue={() => onScreen("score")}
+      />
+    );
+  }
+
+  // A view naming a colour this match doesn't have scores everything.
+  const chosen = view === "both" ? [] : alliances.filter((alliance) => alliance.station === view).map((alliance) => alliance.alliance_id);
+  const split = chosen.length > 0 && !cooperative;
+  return (
+    <LiveScoringView
+      matchId={matchId}
+      t={scorerT}
+      match={match}
+      alliances={alliances}
+      schema={schema}
+      matchFormat={format}
+      request={request}
+      onClockChanged={() => void queryClient.invalidateQueries({ queryKey: ["matches", sessionId] })}
+      reviewStep
+      visibleAllianceIds={split ? chosen : undefined}
+      doneMarks={split}
+      doneHeader={!split && !cooperative}
+      onSubmitted={onSubmitted}
+      live={live}
+    />
+  );
+}
+
+/** A submitted match: the official score read-only (spec §3.4). */
+function SubmittedMatch({
+  sessionId,
+  match,
+  alliances,
+  schema,
+}: {
+  sessionId: number;
+  match: ScorerMatch;
+  alliances: ScoringAlliance[];
+  schema: ScoresheetField[];
+}) {
+  const { t } = useTranslation();
+  const scorerT = useScorerT();
+  const scores = useScores(sessionId);
+  const rows = scores.data?.filter((row) => row.match_id === match.id);
+  return (
+    <div className="scoring scoring--review" data-testid="submitted-match">
+      <p className="alert alert-warning" role="status">
+        {t("scorer.adminOnly")}
+      </p>
+      {rows ? (
+        <ScoreReview
+          t={scorerT}
+          schema={schema}
+          secondsLeft={match.seconds_left_at_finish ?? null}
+          sheets={[...alliances]
+            .sort((a, b) => a.alliance_id - b.alliance_id)
+            .map((alliance) => {
+              const row = rows.find((entry) => entry.alliance_id === alliance.alliance_id);
+              const flags = (teamId: number) => row?.teams.find((team) => team.team_id === teamId);
+              return {
+                title: t(`scoring.station.${alliance.station}`, { defaultValue: alliance.station }),
+                station: alliance.station,
+                teams: alliance.teams.map((team) => ({
+                  number: team.number,
+                  noShow: flags(team.id)?.no_show ?? false,
+                  dq: flags(team.id)?.dq ?? false,
+                })),
+                values: { ...defaultValues(schema), ...(row?.data ?? {}) },
+                total: row?.score ?? 0,
+              };
+            })}
+        />
+      ) : (
+        <p>{t("scoring.loading")}</p>
+      )}
+    </div>
+  );
+}

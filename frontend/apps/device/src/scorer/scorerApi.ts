@@ -1,5 +1,6 @@
 import { useContext, useMemo } from "react";
-import { getJson, readJson, readNullableJson, sendAuthorized } from "../deviceApi";
+import { ApiError, type ApiRequestOptions, type ScoringRequest } from "@tournament-admin/shared";
+import { Unreachable, getJson, readJson, readNullableJson, sendAuthorized } from "../deviceApi";
 import { TokenContext, paths, type Field, type FieldSet } from "../display/api";
 
 export type FieldPurpose = "teamwork" | "skills";
@@ -67,6 +68,46 @@ export function createScorerApi(getToken: () => string) {
   };
 }
 export type ScorerApi = ReturnType<typeof createScorerApi>;
+
+/**
+ * The shared scoring page's requests, made with the device's token. A refused
+ * request throws the shared ApiError (status, detail and body, so the page can
+ * read a 422's violations); one that never reached the server throws
+ * Unreachable, which the page's queue retries.
+ */
+export function createScoringRequest(getToken: () => string): ScoringRequest {
+  return async <T,>(path: string, options: ApiRequestOptions = {}): Promise<T> => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${getToken()}` };
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method: options.method ?? "GET",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch {
+      throw new Unreachable();
+    }
+    if (!response.ok) {
+      let body: unknown = null;
+      try {
+        body = await response.json();
+      } catch {
+        // No readable body.
+      }
+      const detail = (body as { detail?: unknown } | null)?.detail;
+      throw new ApiError(response.status, typeof detail === "string" ? detail : response.statusText, body);
+    }
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  };
+}
+
+export function useScoringRequest(): ScoringRequest {
+  const getToken = useContext(TokenContext);
+  return useMemo(() => createScoringRequest(getToken), [getToken]);
+}
 
 export function useScorerApi(): ScorerApi {
   const getToken = useContext(TokenContext);

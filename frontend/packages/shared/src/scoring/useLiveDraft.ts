@@ -54,6 +54,8 @@ class ChangeQueue {
   sending = false;
   failed = false;
   disposed = false;
+  /** After dispose: still sending what was queued. */
+  draining = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -71,7 +73,7 @@ class ChangeQueue {
   }
 
   pump() {
-    if (this.sending || this.disposed) return;
+    if (this.sending || (this.disposed && !this.draining)) return;
     const head = this.entries[0];
     if (!head) {
       this.onIdle();
@@ -80,7 +82,17 @@ class ChangeQueue {
     this.sending = true;
     void this.send(head).then((outcome) => {
       this.sending = false;
-      if (this.disposed) return;
+      if (this.disposed) {
+        // Left the page: what is already queued still goes out while the
+        // server answers, but nothing is retried.
+        if (outcome !== "ack" || !this.draining) {
+          this.draining = false;
+          return;
+        }
+        if (this.entries[0] === head) this.entries.shift();
+        this.pump();
+        return;
+      }
       if (outcome === "retry") {
         this.failed = true;
         this.changed();
@@ -131,10 +143,20 @@ class ChangeQueue {
     this.pending = {};
   }
 
+  /** Stops retries and timers. Changes already queued keep going out one at a
+   * time until one fails, so a scorer leaving the match loses nothing the
+   * server can still take. */
   dispose() {
     this.disposed = true;
+    this.draining = !this.failed;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     this.retryTimer = null;
+  }
+
+  /** Back in use (a remount of the same page): normal sending again. */
+  revive() {
+    this.disposed = false;
+    this.draining = false;
   }
 }
 
@@ -432,7 +454,7 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
   return {
     start() {
       state.alive = true;
-      queue.disposed = false;
+      queue.revive();
       void load();
     },
     stop() {
@@ -738,7 +760,7 @@ function createSkillsController(get: () => UseSkillsRunOptions, rerender: () => 
   return {
     start() {
       state.alive = true;
-      queue.disposed = false;
+      queue.revive();
       void load();
     },
     stop() {

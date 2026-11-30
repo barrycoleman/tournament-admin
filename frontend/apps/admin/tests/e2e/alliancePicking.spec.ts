@@ -104,7 +104,9 @@ test.describe.serial("alliance picking", () => {
     // A scorer tablet in the device app, and an audience TV showing alliance selection.
     const pairedTablet = await pairBrowser(browser, request, "scorer", "Picking Tablet", { width: 1024, height: 768 });
     tablet = pairedTablet.page;
-    await expect(tablet.getByText("Picking Tablet")).toBeVisible({ timeout: 15_000 });
+    // The scorer shell is up (the device name now sits in its gear menu).
+    await expect(tablet.getByTestId("field-question")).toBeVisible({ timeout: 15_000 });
+    await expect(tablet.getByTestId("scorer-menu")).toContainText("Picking Tablet");
     const pairedTv = await pairBrowser(browser, request, "display_device", "Stage TV", { width: 1920, height: 1080 });
     tv = pairedTv.page;
     await expect(tv.getByText("Stage TV")).toBeVisible({ timeout: 15_000 });
@@ -216,8 +218,8 @@ test.describe.serial("alliance picking", () => {
     await tablet.getByTestId("accept-invite").click();
 
     await expect(tablet.getByTestId("picking-screen")).toHaveCount(0, { timeout: 15_000 });
-    await expect(tablet.getByText("Paired as")).toBeVisible();
-    await expect(tablet.getByText("Picking Tablet")).toBeVisible();
+    // Back to the scorer shell's field question, the tablet's screen before picking.
+    await expect(tablet.getByTestId("field-question")).toBeVisible();
 
     await expect(admin.getByText("Finals are in progress.")).toBeVisible({ timeout: 15_000 });
     const progress = admin.getByRole("table", { name: "Alliances in finals" });

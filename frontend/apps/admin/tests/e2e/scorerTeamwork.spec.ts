@@ -1,0 +1,292 @@
+import fs from "node:fs";
+import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { buildExampleGamePluginZip } from "./fixtures/buildPluginZip";
+import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
+
+const PASSWORD = "scorer-teamwork-e2e-pw";
+
+interface MatchInfo {
+  id: number;
+  label: string;
+  status: string;
+  seconds_left_at_finish: number | null;
+  alliances: { id: number; station: string; team_ids: number[] }[];
+}
+
+/** The scorer tablet's teamwork flow end to end (scorer app spec §3.1–§3.6, §7, §8):
+ * two tablets paired in the device app, one teamwork set with three fields and
+ * eight qualification matches. */
+test.describe.serial("scorer tablet: teamwork", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  let server: IsolatedServer;
+  let token = "";
+  let session = 0;
+  const fields: Record<string, number> = {};
+  const numberOf: Record<number, string> = {};
+  const matches: Record<string, MatchInfo> = {};
+  let tabletA: Page;
+  let tabletB: Page;
+  let tabletBId = 0;
+  const api = (route: string) => `${server.apiUrl}${route}`;
+
+  async function call(request: APIRequestContext, method: "get" | "post" | "put" | "patch" | "delete", route: string, data?: unknown) {
+    const response = await request[method](api(route), { headers: { Authorization: `Bearer ${token}` }, data });
+    const text = await response.text();
+    expect(response.ok(), `${method.toUpperCase()} ${route}: ${text}`).toBeTruthy();
+    return text ? JSON.parse(text) : null;
+  }
+
+  /** A browser on the device app, paired through the API as a scorer. */
+  async function pairTablet(browser: Browser, request: APIRequestContext, name: string) {
+    const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+    await page.goto(`${server.baseUrl}/pair`);
+    const code = (await page.getByTestId("pairing-code").textContent())!.replace(" ", "");
+    const paired = await call(request, "post", "/api/devices/pair", { code, role: "scorer", name });
+    return { page, id: paired.id as number };
+  }
+
+  const row = (page: Page, label: string) => page.getByTestId(`match-row-${label}`);
+  const teamsOf = (label: string, station: string) =>
+    matches[label].alliances.find((alliance) => alliance.station === station)!.team_ids.map((id) => numberOf[id]);
+  const increase = (page: Page, station: "Red" | "Blue") =>
+    page.getByRole("region", { name: station, exact: true }).getByRole("button", { name: "Increase High Balls" });
+  const draftOf = async (request: APIRequestContext, label: string, station: string) => {
+    const alliance = matches[label].alliances.find((entry) => entry.station === station)!;
+    const draft = (await call(request, "get", `/api/matches/${matches[label].id}/draft`)) as {
+      alliances: { alliance_id: number; data: Record<string, unknown> }[];
+    };
+    return draft.alliances.find((entry) => entry.alliance_id === alliance.id)?.data ?? {};
+  };
+  const chooseField = async (page: Page, name: string) => {
+    await page.getByTestId("scorer-field-button").click();
+    await page.getByTestId("field-question").getByRole("button", { name, exact: true }).click();
+  };
+
+  test.beforeAll(async ({ request, browser }) => {
+    server = await startIsolatedServer({ backendPort: 8223, frontendPort: 5284, devicePort: 5285 });
+    expect((await request.post(api("/api/event"), { data: { name: "Scorer League", password: PASSWORD } })).status()).toBe(201);
+    token = (await (await request.post(api("/api/auth/login"), { data: { role: "admin", password: PASSWORD } })).json()).access_token;
+    const uploaded = await request.post(api("/api/plugins/games"), {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { file: { name: "plugin.zip", mimeType: "application/zip", buffer: fs.readFileSync(await buildExampleGamePluginZip()) } },
+    });
+    expect(uploaded.status()).toBe(201);
+    await call(request, "post", "/api/event/game-plugin", { name: "example-game" });
+    session = (await call(request, "post", "/api/sessions", { label: "Saturday" })).id;
+    await call(request, "post", "/api/event/active-session", { session_id: session });
+    const set = (await call(request, "post", "/api/field-sets", { session_id: session, name: "Main Fields" })).id;
+    for (const name of ["Field 1", "Field 2", "Field 3"]) {
+      fields[name] = (await call(request, "post", "/api/fields", { session_id: session, field_set_id: set, name })).id;
+    }
+    const teams: number[] = [];
+    for (let i = 1; i <= 6; i++) {
+      const number = `77${i}0S`;
+      const id = (await call(request, "post", "/api/teams", { number, name: `Scorer Team ${i}` })).id;
+      teams.push(id);
+      numberOf[id] = number;
+      await call(request, "post", `/api/sessions/${session}/participants`, { team_id: id, checked_in: true });
+    }
+    // Field 1: Q1, Q4, Q7. Field 2: Q2, Q5, Q8. Field 3: Q3, Q6.
+    const sides: [number[], number[]][] = [
+      [[0, 1], [2, 3]],
+      [[4, 5], [0, 2]],
+      [[1, 3], [4, 5]],
+    ];
+    for (let n = 1; n <= 8; n++) {
+      const [red, blue] = sides[(n - 1) % 3];
+      const field = ["Field 1", "Field 2", "Field 3"][(n - 1) % 3];
+      const match = (await call(request, "post", "/api/matches", {
+        session_id: session,
+        round_type: "qualification",
+        match_number: n,
+        field_id: fields[field],
+        alliances: [
+          { station: "red", team_ids: red.map((i) => teams[i]) },
+          { station: "blue", team_ids: blue.map((i) => teams[i]) },
+        ],
+      })) as MatchInfo;
+      matches[match.label] = match;
+    }
+    expect(Object.keys(matches)).toEqual(["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8"]);
+
+    tabletA = (await pairTablet(browser, request, "Tablet A")).page;
+    const pairedB = await pairTablet(browser, request, "Tablet B");
+    tabletB = pairedB.page;
+    tabletBId = pairedB.id;
+  });
+
+  test.afterAll(() => server?.stop());
+
+  test("golden path: pick a field, check teams with a no-show, run the clock, review, submit and jump to the next match", async ({ request }) => {
+    const question = tabletA.getByTestId("field-question");
+    await expect(question.getByRole("heading", { name: "Which field are you on?" })).toBeVisible({ timeout: 20_000 });
+    await question.getByRole("button", { name: "Field 1", exact: true }).click();
+    await expect(tabletA.getByTestId("scorer-field-button")).toHaveText("Field 1 ▾");
+    await expect(row(tabletA, "Q1")).toHaveAttribute("aria-current", "true");
+    await expect(row(tabletA, "Q1")).toContainText("Next");
+    await expect(row(tabletA, "Q2")).toHaveCount(0);
+
+    await row(tabletA, "Q1").click();
+    await expect(tabletA.getByRole("heading", { name: "Q1 · Field 1" })).toBeVisible();
+    const [red1, red2] = teamsOf("Q1", "red");
+    await tabletA.getByRole("group", { name: `${red2} Scorer Team 2` }).getByRole("button", { name: "No-show" }).click();
+    await expect(tabletA.getByRole("group", { name: `${red2} Scorer Team 2` }).getByRole("button", { name: "No-show" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await call(request, "get", `/api/matches/${matches.Q1.id}/draft`)).alliances[0].teams, { timeout: 10_000 }).toEqual([
+      expect.objectContaining({ no_show: true }),
+    ]);
+    await tabletA.getByRole("button", { name: "Both", exact: true }).click();
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+
+    await tabletA.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(tabletA.getByText("Autonomous", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await tabletA.getByRole("button", { name: "End", exact: true }).click();
+    await tabletA.getByRole("button", { name: "End now" }).click();
+    await expect(tabletA.getByText("Ended", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await increase(tabletA, "Red").click();
+    await increase(tabletA, "Red").click();
+    await increase(tabletA, "Blue").click();
+    await expect(tabletA.getByRole("region", { name: "Red", exact: true }).getByText("Score so far: 6")).toBeVisible();
+
+    await tabletA.getByRole("button", { name: "Review with teams →" }).click();
+    const reviewRed = tabletA.getByRole("region", { name: "Red", exact: true });
+    await expect(reviewRed).toContainText(red1);
+    await expect(reviewRed).toContainText("High Balls");
+    await expect(reviewRed).toContainText("Robot Parked");
+    await expect(reviewRed).toContainText(`No-show ${red2}`);
+    await expect(reviewRed).toContainText("Total: 6");
+    await expect(tabletA.getByRole("region", { name: "Blue", exact: true })).toContainText("Total: 3");
+    await expect(tabletA.getByText(/^Stopped early: 0:\d\d left$/)).toBeVisible();
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+
+    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q1 now.")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Up next on Field 1: Q4")).toBeVisible();
+    await expect(tabletA.getByRole("heading", { name: "Q4 · Field 1" })).toBeVisible({ timeout: 6_000 });
+    await expect(tabletA.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
+
+    const q1 = (await call(request, "get", `/api/matches/${matches.Q1.id}`)) as MatchInfo;
+    expect(q1.status).toBe("completed");
+    expect(q1.seconds_left_at_finish).toBeGreaterThan(0);
+    const scores = (await call(request, "get", `/api/scores?session_id=${session}`)) as { match_id: number; teams: { no_show: boolean }[] }[];
+    expect(scores.filter((score) => score.match_id === matches.Q1.id).flatMap((score) => score.teams).filter((team) => team.no_show)).toHaveLength(1);
+  });
+
+  test("Stay here cancels the jump and goes to the match list", async () => {
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await increase(tabletA, "Red").click();
+    await increase(tabletA, "Blue").click();
+    await tabletA.getByRole("button", { name: "Review with teams →" }).click();
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+    await expect(tabletA.getByText("Up next on Field 1: Q7")).toBeVisible({ timeout: 10_000 });
+    await tabletA.getByRole("button", { name: "Stay here" }).click();
+    await expect(row(tabletA, "Q7")).toHaveAttribute("aria-current", "true");
+    await tabletA.waitForTimeout(3_500);
+    await expect(row(tabletA, "Q7")).toBeVisible();
+    await expect(row(tabletA, "Q4")).toContainText("Done");
+  });
+
+  test("leapfrog: a second roaming tablet's next skips the match the first has open", async () => {
+    await expect(tabletB.getByTestId("field-question")).toBeVisible({ timeout: 20_000 });
+    await tabletB.getByRole("button", { name: "I move around (no field)" }).click();
+    await chooseField(tabletA, "I move around (no field)");
+    await expect(tabletA.getByTestId("scorer-field-button")).toHaveText("All fields ▾");
+    await expect(row(tabletA, "Q2")).toHaveAttribute("aria-current", "true");
+    await expect(row(tabletA, "Q2")).toContainText("Field 2");
+    await expect(row(tabletA, "Q1")).toHaveCount(0);
+    await expect(row(tabletB, "Q2")).toHaveAttribute("aria-current", "true");
+
+    await row(tabletA, "Q2").click();
+    await expect(tabletA.getByRole("heading", { name: "Q2 · Field 2" })).toBeVisible();
+    await expect(row(tabletB, "Q2")).toContainText("Being scored", { timeout: 10_000 });
+    await expect(row(tabletB, "Q3")).toHaveAttribute("aria-current", "true");
+    await expect(row(tabletB, "Q2")).not.toHaveAttribute("aria-current");
+  });
+
+  test("red and blue split: done marks, the not-done warning, and one submit for both tablets", async () => {
+    // Tablet A is on Q2's check teams screen; tablet B opens it too, though it is being scored.
+    await tabletA.getByRole("button", { name: "Red only" }).click();
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await row(tabletB, "Q2").click();
+    await tabletB.getByRole("button", { name: "Blue only" }).click();
+    await tabletB.getByRole("button", { name: "Teams are correct → Score" }).click();
+
+    await expect(tabletA.getByRole("region", { name: "Blue", exact: true })).toHaveCount(0);
+    await expect(tabletB.getByRole("region", { name: "Red", exact: true })).toHaveCount(0);
+    await increase(tabletA, "Red").click();
+    await increase(tabletB, "Blue").click();
+    await expect(tabletB.getByRole("region", { name: "Blue", exact: true }).getByText("Score so far: 3")).toBeVisible();
+
+    await tabletA.getByRole("button", { name: "Red done" }).click();
+    await expect(tabletB.getByText("Red done ✓")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Blue: scoring…")).toBeVisible();
+
+    await tabletA.getByRole("button", { name: "Review with teams →" }).click();
+    await expect(tabletA.getByRole("region", { name: "Blue", exact: true })).toContainText("Total: 3", { timeout: 10_000 });
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+    const warning = tabletA.getByRole("alertdialog", { name: "Not marked done" });
+    await expect(warning).toContainText("Blue isn't marked done. Submit anyway?");
+    await warning.getByRole("button", { name: "Cancel" }).click();
+
+    await tabletB.getByRole("button", { name: "Blue done" }).click();
+    await expect(tabletA.getByText("Blue done ✓")).toBeVisible({ timeout: 10_000 });
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+    await expect(tabletA.getByRole("alertdialog", { name: "Not marked done" })).toHaveCount(0);
+    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletB.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeVisible({ timeout: 10_000 });
+    // Without a field both go back to the list.
+    await expect(row(tabletA, "Q3")).toBeVisible({ timeout: 6_000 });
+    await expect(row(tabletB, "Q3")).toBeVisible({ timeout: 6_000 });
+  });
+
+  test("a submitted match opens read-only", async () => {
+    await tabletA.getByRole("checkbox", { name: "Show done" }).check();
+    await expect(row(tabletA, "Q1")).toContainText("Done");
+    await row(tabletA, "Q1").click();
+    await expect(tabletA.getByText("Only an admin can change this score.")).toBeVisible();
+    await expect(tabletA.getByRole("region", { name: "Red", exact: true })).toContainText("Total: 6");
+    await expect(tabletA.getByText(/^Stopped early: 0:\d\d left$/)).toBeVisible();
+    await expect(tabletA.getByRole("button", { name: /Submit|Review with teams|Increase/ })).toHaveCount(0);
+    await tabletA.getByRole("button", { name: "← Matches" }).click();
+    await expect(row(tabletA, "Q3")).toBeVisible();
+  });
+
+  test("offline while scoring: the banner shows, and the change reaches the server once back", async ({ request }) => {
+    await row(tabletA, "Q3").click();
+    // The view is still Red only from the split test.
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await expect(increase(tabletA, "Red")).toBeVisible();
+    await tabletA.route("**/api/**", (route) => route.abort());
+    await increase(tabletA, "Red").click();
+    await expect(tabletA.getByText("Offline, changes not saved yet")).toBeVisible({ timeout: 10_000 });
+    expect(await draftOf(request, "Q3", "red")).not.toHaveProperty("high_balls", 1);
+    await tabletA.unroute("**/api/**");
+    await expect.poll(async () => (await draftOf(request, "Q3", "red")).high_balls, { timeout: 15_000 }).toBe(1);
+    await expect(tabletA.getByText("Offline, changes not saved yet")).toHaveCount(0, { timeout: 10_000 });
+    await tabletA.getByRole("button", { name: "← Matches" }).click();
+    await expect(row(tabletA, "Q3")).toContainText("Started", { timeout: 10_000 });
+  });
+
+  test("an admin clearing the binding while scoring waits until the match is submitted, then asks for the field", async ({ request }) => {
+    await chooseField(tabletB, "Field 3");
+    await expect(tabletB.getByTestId("scorer-field-button")).toHaveText("Field 3 ▾");
+    await expect(row(tabletB, "Q3")).toHaveAttribute("aria-current", "true", { timeout: 10_000 });
+    await row(tabletB, "Q3").click();
+    await tabletB.getByRole("button", { name: "Both", exact: true }).click();
+    await tabletB.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await expect(tabletB.getByRole("button", { name: "Review with teams →" })).toBeVisible();
+
+    await call(request, "delete", `/api/devices/${tabletBId}/binding`);
+    await tabletB.waitForTimeout(1_500);
+    await expect(tabletB.getByRole("button", { name: "Review with teams →" })).toBeVisible();
+    await expect(tabletB.getByTestId("field-question")).toHaveCount(0);
+    await expect(tabletB.getByTestId("scorer-field-button")).toHaveText("Field 3 ▾");
+
+    await tabletB.getByRole("button", { name: "Review with teams →" }).click();
+    await tabletB.getByRole("button", { name: "Teams agree: Submit" }).click();
+    // Blue has no draft yet: the existing save-with-zero question names it.
+    await tabletB.getByRole("button", { name: "Save with zero points and submit" }).click();
+    await expect(tabletB.getByTestId("field-question")).toBeVisible({ timeout: 10_000 });
+    const q3 = (await call(request, "get", `/api/matches/${matches.Q3.id}`)) as MatchInfo;
+    expect(q3.status).toBe("completed");
+  });
+});

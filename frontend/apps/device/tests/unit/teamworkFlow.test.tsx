@@ -1,0 +1,346 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode, useState, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "../../src/i18nSetup";
+import { TokenContext } from "../../src/display/api";
+import { EventBusContext, createEventBus } from "../../src/display/events";
+import { TeamworkFlow } from "../../src/scorer/TeamworkFlow";
+import { SavedNext } from "../../src/scorer/SavedNext";
+import { TeamworkScoring } from "../../src/scorer/TeamworkScoring";
+import { useViewing } from "../../src/scorer/useViewing";
+
+const ME = 7;
+
+const team = (id: number, number: string) => ({ id, number, name: `Team ${number}`, division_id: null, city: null, state: null, country: null });
+const TEAMS = [team(1, "1001"), team(2, "1002"), team(3, "1003"), team(4, "1004")];
+
+function liveMatch(id: number, label: string, fieldId: number, extra: Record<string, unknown> = {}) {
+  return {
+    id, session_id: 1, division_id: null, round_type: "qualification", match_number: id, label, field_id: fieldId,
+    time_slot: id, scheduled_time: null, status: "scheduled", phase: "not_started", phase_deadline: null, paused: false,
+    remaining_seconds_at_pause: null, ended_early: false, remaining_seconds_at_end: null, seconds_left_at_finish: null,
+    is_finals: false,
+    alliances: [
+      { id: id * 10 + 1, station: "red", team_ids: [1, 2] },
+      { id: id * 10 + 2, station: "blue", team_ids: [3, 4] },
+    ],
+    ...extra,
+  };
+}
+
+const SCHEMA = [
+  { name: "high_balls", label: "High Balls", data_type: "integer", widget: "counter", min: 0, max: 50, default: 0 },
+  { name: "parked", label: "Robot Parked", data_type: "boolean", widget: "toggle", default: false },
+];
+
+const emptyDraft = (allianceId: number, extra: Record<string, unknown> = {}) => ({
+  alliance_id: allianceId, data: {}, teams: [], item_meta: {}, version: 0, score: 0, done: false, done_by: null, ...extra,
+});
+
+interface Served {
+  matches: ReturnType<typeof liveMatch>[];
+  status: { match_id: number; has_draft: boolean; viewer_device_ids: number[] }[];
+  drafts: Record<number, unknown>;
+}
+
+function serve(init: Partial<Served> = {}) {
+  const state: Served = {
+    matches: init.matches ?? [
+      liveMatch(1, "Q1", 11, { status: "completed" }),
+      liveMatch(2, "Q2", 11),
+      liveMatch(3, "Q3", 11),
+      liveMatch(4, "Q4", 12),
+    ],
+    status: init.status ?? [],
+    drafts: init.drafts ?? {},
+  };
+  const writes: { method: string; url: string; body: unknown }[] = [];
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method !== "GET") writes.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url === "/api/matches?session_id=1") return json(state.matches);
+    if (url === "/api/sessions/1/scoring-status") return json(state.status);
+    if (url === "/api/teams") return json(TEAMS);
+    if (url === "/api/fields?session_id=1") return json([{ id: 11, field_set_id: 1, name: "Field 1" }, { id: 12, field_set_id: 1, name: "Field 2" }]);
+    if (url === "/api/event/scoresheet-schema") return json(SCHEMA);
+    if (url === "/api/event/match-format") return json({ game_model: "head_to_head", autonomous_seconds: 15, driver_seconds: 105 });
+    if (url === "/api/scores?session_id=1") return json([]);
+    if (/^\/api\/matches\/\d+\/viewing$/.test(url)) return new Response(null, { status: 204 });
+    const draftGet = /^\/api\/matches\/(\d+)\/draft$/.exec(url);
+    if (draftGet) {
+      const id = Number(draftGet[1]);
+      return json(state.drafts[id] ?? { match_id: id, submitted: false, alliances: [emptyDraft(id * 10 + 1), emptyDraft(id * 10 + 2)] });
+    }
+    const patch = /^\/api\/matches\/(\d+)\/alliances\/(\d+)\/draft$/.exec(url);
+    if (patch && method === "PATCH") {
+      const body = JSON.parse(String(init!.body)) as { changes: Record<string, unknown>; teams?: unknown[] };
+      return json(emptyDraft(Number(patch[2]), { data: body.changes, teams: body.teams ?? [], version: 1 }));
+    }
+    return json({ detail: "Not found" }, 404);
+  });
+  return { state, writes, spy };
+}
+
+function Providers({ children, bus }: { children: ReactNode; bus: ReturnType<typeof createEventBus> }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
+  return (
+    <QueryClientProvider client={client}>
+      <TokenContext.Provider value={() => "tok"}>
+        <EventBusContext.Provider value={bus}>{children}</EventBusContext.Provider>
+      </TokenContext.Provider>
+    </QueryClientProvider>
+  );
+}
+
+function renderFlow(field: { id: number; name: string } | null = { id: 11, name: "Field 1" }) {
+  const bus = createEventBus();
+  const onIdleChange = vi.fn();
+  const view = render(
+    <Providers bus={bus}>
+      <TeamworkFlow
+        sessionId={1}
+        field={field ? { ...field, purpose: "teamwork" } : null}
+        onIdleChange={onIdleChange}
+        deviceId={ME}
+        deviceName="Tablet 1"
+        connected
+      />
+    </Providers>
+  );
+  return { bus, onIdleChange, ...view };
+}
+
+const row = (label: string) => screen.getByTestId(`match-row-${label}`);
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe("Teamwork flow: match list", () => {
+  it("lists the field's matches with their status and highlights the next one", async () => {
+    serve();
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    expect(screen.queryByTestId("match-row-Q4")).not.toBeInTheDocument();
+    expect(row("Q1")).toHaveTextContent("Done");
+    expect(row("Q2")).toHaveTextContent("Next");
+    expect(row("Q2")).toHaveAttribute("aria-current", "true");
+    expect(row("Q3")).toHaveTextContent("Not started");
+    expect(row("Q3")).not.toHaveAttribute("aria-current");
+    expect(row("Q2")).toHaveTextContent("1001");
+    expect(row("Q2")).toHaveTextContent("1004");
+
+    fireEvent.click(screen.getByRole("button", { name: "Other fields…" }));
+    expect(row("Q4")).toHaveTextContent("Field 2");
+  });
+
+  it("shows being scored for another tablet's match and started for a draft, which can still be next", async () => {
+    serve({
+      status: [
+        { match_id: 2, has_draft: false, viewer_device_ids: [99] },
+        { match_id: 3, has_draft: true, viewer_device_ids: [] },
+      ],
+    });
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toHaveTextContent("Being scored"));
+    expect(row("Q3")).toHaveTextContent("Started");
+    expect(row("Q3")).toHaveAttribute("aria-current", "true");
+    expect(row("Q2")).not.toHaveAttribute("aria-current");
+  });
+
+  it("without a field lists every match not done with its field, and Show done adds the rest", async () => {
+    serve();
+    renderFlow(null);
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    expect(screen.queryByTestId("match-row-Q1")).not.toBeInTheDocument();
+    expect(row("Q4")).toHaveTextContent("Field 2");
+    expect(row("Q2")).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show done" }));
+    expect(row("Q1")).toHaveTextContent("Done");
+  });
+
+  it("refetches who is scoring on match_viewers_changed", async () => {
+    const { state } = serve();
+    const { bus } = renderFlow();
+    await waitFor(() => expect(row("Q2")).toHaveTextContent("Next"));
+    state.status = [{ match_id: 2, has_draft: false, viewer_device_ids: [99] }];
+    act(() => bus.emit({ event: "match_viewers_changed", data: { match_id: 2 } }));
+    await waitFor(() => expect(row("Q2")).toHaveTextContent("Being scored"));
+    expect(row("Q3")).toHaveAttribute("aria-current", "true");
+  });
+});
+
+describe("Teamwork flow: check teams and scoring", () => {
+  it("opening a match marks it viewed, No-show saves a team flag, and leaving releases it", async () => {
+    const { writes } = serve();
+    const { onIdleChange } = renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    expect(await screen.findByRole("heading", { name: /Q2/ })).toBeInTheDocument();
+    await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(writes).toContainEqual({ method: "POST", url: "/api/matches/2/viewing", body: undefined }));
+
+    const red = await screen.findByRole("group", { name: "1001 Team 1001" });
+    fireEvent.click(within(red).getByRole("button", { name: "No-show" }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        url: "/api/matches/2/alliances/21/draft",
+        body: { changes: {}, teams: [{ team_id: 1, no_show: true, dq: false }] },
+      })
+    );
+    await waitFor(() => expect(within(red).getByRole("button", { name: "No-show" })).toHaveAttribute("aria-pressed", "true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
+    await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", url: "/api/matches/2/viewing", body: undefined }));
+    await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it("Red only shows only the red sheet with its done button, and the choice is remembered", async () => {
+    serve();
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Red only" }));
+    expect(localStorage.getItem("scorer.view")).toBe("red");
+    fireEvent.click(screen.getByRole("button", { name: "Teams are correct → Score" }));
+    expect(await screen.findByRole("region", { name: "Red" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Blue" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Red done" })).toBeInTheDocument();
+    expect(screen.getByText("Blue: scoring…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review with teams →" })).toBeInTheDocument();
+  });
+
+  it("Both view has no done button but still shows each alliance's done state", async () => {
+    localStorage.setItem("scorer.view", "both");
+    serve();
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    expect(await screen.findByRole("region", { name: "Blue" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Red" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Red done" })).not.toBeInTheDocument();
+    expect(screen.getByText("Red: scoring…")).toBeInTheDocument();
+  });
+
+  it("a submitted match opens read-only", async () => {
+    serve();
+    renderFlow();
+    await waitFor(() => expect(row("Q1")).toBeInTheDocument());
+    fireEvent.click(row("Q1"));
+    expect(await screen.findByText("Only an admin can change this score.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Teams are correct → Score" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review with teams →" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Teamwork scoring: remount", () => {
+  it("a remount on the same match (a reload) reads the draft from the server again", async () => {
+    const { state, spy } = serve();
+    const bus = createEventBus();
+    const props = {
+      sessionId: 1,
+      matchId: 2,
+      screen: "score" as const,
+      onScreen: () => {},
+      onBack: () => {},
+      onSubmitted: () => {},
+      fieldName: "Field 1",
+      deviceName: "Tablet 1",
+      connected: true,
+    };
+    const first = render(
+      <Providers bus={bus}>
+        <TeamworkScoring {...props} />
+      </Providers>
+    );
+    await waitFor(() => expect(screen.getAllByText("Score so far: 0").length).toBeGreaterThan(0));
+    first.unmount();
+
+    state.drafts[2] = { match_id: 2, submitted: false, alliances: [emptyDraft(21, { data: { high_balls: 4 }, version: 3, score: 4 }), emptyDraft(22)] };
+    render(
+      <Providers bus={bus}>
+        <TeamworkScoring {...props} />
+      </Providers>
+    );
+    expect(await screen.findByText("Score so far: 4")).toBeInTheDocument();
+    const draftReads = spy.mock.calls.filter(([u]) => String(u) === "/api/matches/2/draft").length;
+    expect(draftReads).toBe(2);
+  });
+});
+
+describe("Saved and next", () => {
+  it("jumps to the next match after 3 s", () => {
+    vi.useFakeTimers();
+    const onNext = vi.fn();
+    const onList = vi.fn();
+    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={{ id: 3, label: "Q3" }} onNext={onNext} onList={onList} />);
+    expect(screen.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeInTheDocument();
+    expect(screen.getByText("Up next on Field 1: Q3")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(2999));
+    expect(onNext).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onNext).toHaveBeenCalledWith(3);
+    expect(onList).not.toHaveBeenCalled();
+  });
+
+  it("Stay here cancels the jump and goes to the list", () => {
+    vi.useFakeTimers();
+    const onNext = vi.fn();
+    const onList = vi.fn();
+    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={{ id: 3, label: "Q3" }} onNext={onNext} onList={onList} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stay here" }));
+    expect(onList).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onList).toHaveBeenCalledTimes(1);
+  });
+
+  it("with nothing next it goes to the list after 3 s", () => {
+    vi.useFakeTimers();
+    const onNext = vi.fn();
+    const onList = vi.fn();
+    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={null} onNext={onNext} onList={onList} />);
+    expect(screen.getByText("Nothing left to score here.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stay here" })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(onList).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+});
+
+describe("useViewing", () => {
+  it("sends a quick leave and return in order, so the server ends up with the match open", async () => {
+    const sent: string[] = [];
+    const answers: (() => void)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+      sent.push(init?.method ?? "GET");
+      return new Promise((resolve) => answers.push(() => resolve(new Response(null, { status: 204 }))));
+    });
+    function Viewer() {
+      useViewing(5);
+      return null;
+    }
+    // Strict mode mounts, unmounts and mounts again at once.
+    render(
+      <StrictMode>
+        <Providers bus={createEventBus()}>
+          <Viewer />
+        </Providers>
+      </StrictMode>
+    );
+    await waitFor(() => expect(sent).toEqual(["POST"]));
+    await act(async () => answers.shift()!());
+    await waitFor(() => expect(sent).toEqual(["POST", "DELETE"]));
+    await act(async () => answers.shift()!());
+    await waitFor(() => expect(sent).toEqual(["POST", "DELETE", "POST"]));
+    await act(async () => answers.shift()!());
+  });
+});

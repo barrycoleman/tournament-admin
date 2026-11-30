@@ -48,12 +48,15 @@ test.describe.serial("device pairing", () => {
     const admin = await adminPage(browser);
     await pair(admin, device.code.toLowerCase(), "Field 1 Tablet");
 
-    await expect(device.page.getByText("Paired as")).toBeVisible({ timeout: 10_000 });
-    await expect(device.page.getByText("Field 1 Tablet")).toBeVisible();
-    await expect(device.page.getByText(/Scorer/)).toBeVisible();
+    // A scorer runs the scorer shell: with no session yet it waits, and its gear menu names the device.
+    const waiting = device.page.getByText("Waiting for the organiser to start a session");
+    const menu = device.page.getByTestId("scorer-menu");
+    await expect(waiting).toBeVisible({ timeout: 10_000 });
+    await expect(menu).toContainText("Field 1 Tablet");
+    await expect(menu).toContainText("Scorer");
     await device.page.reload();
-    await expect(device.page.getByText("Paired as")).toBeVisible();
-    await expect(device.page.getByText("Field 1 Tablet")).toBeVisible();
+    await expect(waiting).toBeVisible();
+    await expect(menu).toContainText("Field 1 Tablet");
 
     const row = admin.getByRole("row").filter({ hasText: "Field 1 Tablet" });
     await row.getByRole("button", { name: "Disable" }).click();
@@ -62,9 +65,9 @@ test.describe.serial("device pairing", () => {
 
     await row.getByRole("button", { name: "Enable" }).click();
     // The blocked screen names the device too ("Ask an admin to enable ..."),
-    // so wait for the home screen itself. A disabled device rechecks every 30 s.
-    await expect(device.page.getByText("Paired as")).toBeVisible({ timeout: 40_000 });
-    await expect(device.page.getByText("Field 1 Tablet")).toBeVisible();
+    // so wait for the scorer screen itself. A disabled device rechecks every 30 s.
+    await expect(waiting).toBeVisible({ timeout: 40_000 });
+    await expect(menu).toContainText("Field 1 Tablet");
 
     await row.getByRole("button", { name: "Delete" }).click();
     const dialog = admin.getByRole("alertdialog");

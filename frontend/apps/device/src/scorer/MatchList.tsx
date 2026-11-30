@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Team } from "../display/api";
+import { isFinished, nextMatch, scheduleOrder, viewedByOther, type MatchStatus } from "./nextMatch";
+import type { ScorerMatch } from "./useTeamworkData";
+
+export interface MatchListProps {
+  matches: ScorerMatch[];
+  status: Map<number, MatchStatus>;
+  /** The bound teamwork field, or null when the tablet moves around. */
+  fieldId: number | null;
+  fieldNames: Map<number, string>;
+  teamsById: Map<number, Team>;
+  myDeviceId: number;
+  onOpen: (match: ScorerMatch) => void;
+}
+
+type RowState = "done" | "beingScored" | "started" | "notStarted";
+
+function rowState(match: ScorerMatch, status: MatchStatus | undefined, myDeviceId: number): RowState {
+  if (match.status === "completed") return "done";
+  if (viewedByOther(status, myDeviceId)) return "beingScored";
+  if (status?.has_draft) return "started";
+  return "notStarted";
+}
+
+/**
+ * The teamwork match list (scorer app spec §3.2). With a field: that field's
+ * matches, the next one highlighted, and "Other fields…" for the rest. Without
+ * one: every match not done, with its field, and "Show done" for the rest.
+ * Matches marked not played are never listed.
+ */
+export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myDeviceId, onOpen }: MatchListProps) {
+  const { t } = useTranslation();
+  const [showOthers, setShowOthers] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const listed = matches.filter((match) => match.status !== "not_played").sort(scheduleOrder);
+  const next = nextMatch(listed, status, fieldId, myDeviceId);
+
+  const renderRow = (match: ScorerMatch, withField: boolean) => {
+    const state = rowState(match, status.get(match.id), myDeviceId);
+    const isNext = match.id === next;
+    const side = (station: string) => match.alliances.find((alliance) => alliance.station === station)?.team_ids ?? [];
+    const numbers = (ids: number[]) => ids.map((id) => teamsById.get(id)?.number ?? String(id));
+    return (
+      <li key={match.id}>
+        <button
+          type="button"
+          className={`match-row match-row--${state}${isNext ? " match-row--next" : ""}`}
+          data-testid={`match-row-${match.label}`}
+          aria-current={isNext ? "true" : undefined}
+          onClick={() => onOpen(match)}
+        >
+          <span className="match-row__label">{match.label}</span>
+          <span className="match-row__teams">
+            <span className="match-row__side match-row__side--red">{numbers(side("red")).join(" ")}</span>
+            <span className="match-row__side match-row__side--blue">{numbers(side("blue")).join(" ")}</span>
+          </span>
+          {withField && (
+            <span className="match-row__field">
+              {match.field_id !== null ? fieldNames.get(match.field_id) ?? "" : t("scorer.noField")}
+            </span>
+          )}
+          <span className="match-row__status">
+            {isNext && <span className="match-row__next">{t("scorer.next")}</span>}
+            {t(`scorer.${state}`)}
+          </span>
+        </button>
+      </li>
+    );
+  };
+
+  if (listed.length === 0) return <p className="scorer-waiting">{t("scorer.noMatches")}</p>;
+
+  if (fieldId !== null) {
+    const own = listed.filter((match) => match.field_id === fieldId);
+    const others = listed.filter((match) => match.field_id !== fieldId);
+    return (
+      <div className="match-list">
+        <ul className="match-list__rows">{own.map((match) => renderRow(match, false))}</ul>
+        {others.length > 0 && (
+          <>
+            <button type="button" className="scorer-button scorer-button--quiet" aria-expanded={showOthers} onClick={() => setShowOthers((s) => !s)}>
+              {t("scorer.otherFields")}
+            </button>
+            {showOthers && <ul className="match-list__rows">{others.map((match) => renderRow(match, true))}</ul>}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const shown = showDone ? listed : listed.filter((match) => !isFinished(match));
+  return (
+    <div className="match-list">
+      <label className="match-list__toggle">
+        <input type="checkbox" checked={showDone} onChange={(event) => setShowDone(event.target.checked)} /> {t("scorer.showDone")}
+      </label>
+      <ul className="match-list__rows">{shown.map((match) => renderRow(match, true))}</ul>
+    </div>
+  );
+}

@@ -482,6 +482,20 @@ describe("review fixes", () => {
     expect(server.calls).toHaveLength(1);
   });
 
+  it("still sends changes queued before unmount while the server answers (a scorer leaving the match)", async () => {
+    const server = fakeServer({ "/api/matches/1/draft": MATCH_DRAFT });
+    const { result, unmount } = renderDraft(server);
+    await waitFor(() => expect(result.current.draft).not.toBeNull());
+    act(() => result.current.setItem(11, "balls", 3));
+    act(() => result.current.setItem(11, "parked", true));
+    unmount();
+    await act(async () => server.calls[0].resolve(draft({ data: { balls: 3 }, version: 4 })));
+    await waitFor(() => expect(server.calls).toHaveLength(2));
+    expect(server.calls[1].options).toEqual({ method: "PATCH", body: { changes: { parked: true } } });
+    await act(async () => server.calls[1].resolve(draft({ data: { balls: 3, parked: true }, version: 5 })));
+    expect(server.calls).toHaveLength(2);
+  });
+
   it("keeps a change queued on a 503 instead of dropping it", async () => {
     const server = fakeServer({ "/api/matches/1/draft": MATCH_DRAFT });
     const { result } = renderDraft(server);

@@ -12,7 +12,7 @@ import { errorText, scoringPaths } from "./api";
 import { ClockControls, humanize } from "./ClockControls";
 import { teamFlagKey } from "./mergeDraft";
 import { ScoreReview } from "./ScoreReview";
-import { flashKey, useLiveDraft } from "./useLiveDraft";
+import { flashKey, useLiveDraft, type LiveDraftState } from "./useLiveDraft";
 import type {
   AllianceDraft,
   MatchClockAction,
@@ -89,16 +89,27 @@ interface Sheet {
  * narrow screen), each change saved at once as a draft, clock controls, and
  * Submit. Cooperative games score one shared sheet. Key it by match id.
  */
-export function LiveScoringPage({
+export function LiveScoringPage(props: LiveScoringPageProps) {
+  const { matchId, sessionId, myDeviceName, schema, matchFormat, socketEvents, request } = props;
+  const cooperative = matchFormat.game_model === "cooperative_score";
+  const defaults = useMemo(() => defaultValues(schema), [schema]);
+  const live = useLiveDraft({ matchId, sessionId, myDeviceName, socketEvents, request, defaults, cooperative });
+  return <LiveScoringView {...props} live={live} />;
+}
+
+export interface LiveScoringViewProps extends Omit<LiveScoringPageProps, "sessionId" | "myDeviceName" | "socketEvents"> {
+  /** The match's drafts from the caller's own `useLiveDraft`, so another screen (the tablet's team check) can share its queue. */
+  live: LiveDraftState;
+}
+
+/** LiveScoringPage's screen around drafts the caller holds. */
+export function LiveScoringView({
   matchId,
-  sessionId,
   t,
-  myDeviceName,
   match,
   alliances,
   schema,
   matchFormat,
-  socketEvents,
   request,
   onClockChanged,
   reviewStep = false,
@@ -106,10 +117,10 @@ export function LiveScoringPage({
   doneMarks = false,
   doneHeader = false,
   onSubmitted,
-}: LiveScoringPageProps) {
+  live,
+}: LiveScoringViewProps) {
   const cooperative = matchFormat.game_model === "cooperative_score";
   const defaults = useMemo(() => defaultValues(schema), [schema]);
-  const live = useLiveDraft({ matchId, sessionId, myDeviceName, socketEvents, request, defaults, cooperative });
   const narrow = useNarrow();
   const [tab, setTab] = useState(0);
   const [clockBusy, setClockBusy] = useState(false);
