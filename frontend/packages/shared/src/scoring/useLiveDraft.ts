@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ApiError, apiRequest } from "../api-client";
 import type { RealtimeEvent } from "../realtime";
 import type { AllianceScore } from "../display";
@@ -539,13 +539,18 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
  * One match's live drafts: every change is sent at once as a PATCH of that
  * item (one in flight, in order), incoming `score_draft_changed` events with
  * a newer version replace an alliance's copy, and items another device
- * changed flash for FLASH_MS. Key the calling component by match id.
+ * changed flash for FLASH_MS. A new match id starts over with a fresh controller.
  */
 export function useLiveDraft(options: UseLiveDraftOptions): LiveDraftState {
   const latest = useRef(options);
   latest.current = options;
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const [controller] = useState(() => createMatchController(() => latest.current, rerender));
+  // A new match id gets a fresh controller (the tablet reuses its page for the next match).
+  const controller = useMemo(
+    () => createMatchController(() => latest.current, rerender),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [options.matchId]
+  );
   useController(controller, options.socketEvents);
   return controller.snapshot(options.socketEvents.connected);
 }

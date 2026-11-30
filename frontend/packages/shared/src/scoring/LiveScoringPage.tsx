@@ -55,6 +55,8 @@ export interface LiveScoringPageProps {
   visibleAllianceIds?: number[];
   /** Split scoring: each visible alliance gets a done button, the header shows every alliance's state, and Submit warns about one not done. Ignored for cooperative games. */
   doneMarks?: boolean;
+  /** Only the header line per alliance ("Blue: scoring…" / "Blue done ✓"), with no done buttons and no Submit check. Implied by `doneMarks`. */
+  doneHeader?: boolean;
   /** Called once when the match becomes submitted, from this device or another. */
   onSubmitted?: () => void;
 }
@@ -102,6 +104,7 @@ export function LiveScoringPage({
   reviewStep = false,
   visibleAllianceIds,
   doneMarks = false,
+  doneHeader = false,
   onSubmitted,
 }: LiveScoringPageProps) {
   const cooperative = matchFormat.game_model === "cooperative_score";
@@ -112,17 +115,27 @@ export function LiveScoringPage({
   const [clockBusy, setClockBusy] = useState(false);
   const [clockError, setClockError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const [askNotDone, setAskNotDone] = useState<number[] | null>(null);
+  const [askingNotDone, setAskingNotDone] = useState(false);
   const showDone = doneMarks && !cooperative;
+  const showDoneHeader = (doneMarks || doneHeader) && !cooperative;
+
+  // The tablet reuses this page for the next match: start its screen over.
+  const [pageMatchId, setPageMatchId] = useState(matchId);
+  if (pageMatchId !== matchId) {
+    setPageMatchId(matchId);
+    setReviewing(false);
+    setAskingNotDone(false);
+    setTab(0);
+  }
 
   const onSubmittedRef = useRef(onSubmitted);
   onSubmittedRef.current = onSubmitted;
-  const reportedSubmitted = useRef(false);
+  const reportedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!live.submitted || reportedSubmitted.current) return;
-    reportedSubmitted.current = true;
+    if (!live.submitted || reportedFor.current === matchId) return;
+    reportedFor.current = matchId;
     onSubmittedRef.current?.();
-  }, [live.submitted]);
+  }, [live.submitted, matchId]);
 
   const stationLabel = (station: string) => t(`scoring.station.${station}`, { defaultValue: humanize(station) });
   const ordered = [...alliances].sort((a, b) => a.alliance_id - b.alliance_id);
@@ -216,22 +229,32 @@ export function LiveScoringPage({
     (match.phase === "ended" && match.ended_early ? match.remaining_seconds_at_end ?? null : null);
   const busy = live.pending > 0 || live.submitting || live.offline;
 
-  /** Submit, first asking about any scored alliance not marked done (an unscored one gets the save-with-zero question). */
-  const requestSubmit = () => {
-    if (showDone) {
-      const notDone = ordered
+  /** Scored alliances not marked done, worked out afresh each render (an unscored one gets the save-with-zero question). */
+  const notDone = showDone
+    ? ordered
         .map((alliance) => draftFor(alliance.alliance_id))
         .filter((entry) => entry.version > 0 && !entry.done)
-        .map((entry) => entry.alliance_id);
-      if (notDone.length > 0) {
-        setAskNotDone(notDone);
-        return;
-      }
+        .map((entry) => entry.alliance_id)
+    : [];
+  const askNotDone = askingNotDone && notDone.length > 0;
+  // Once every alliance is done the question is answered; a later unmark doesn't reopen it.
+  if (askingNotDone && notDone.length === 0) setAskingNotDone(false);
+
+  /** Submit, first asking about any scored alliance not marked done. */
+  const requestSubmit = () => {
+    if (notDone.length > 0) {
+      setAskingNotDone(true);
+      return;
     }
     live.submit();
   };
 
-  const doneHeader = showDone && (
+  const backToEdit = () => {
+    setReviewing(false);
+    setAskingNotDone(false);
+  };
+
+  const doneStates = showDoneHeader && (
     <ul className="list-plain scoring__done-states" aria-live="polite">
       {ordered.map((alliance) => {
         const name = stationLabel(alliance.station);
@@ -264,19 +287,19 @@ export function LiveScoringPage({
     <>
       {askNotDone && (
         <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.notDoneHeading")}>
-          <p>{t("scoring.notDoneWarning", { alliance: askNotDone.map(stationOf).join(", ") })}</p>
+          <p>{t("scoring.notDoneWarning", { alliance: notDone.map(stationOf).join(", ") })}</p>
           <div className="form-actions">
             <button
               className="btn btn-primary"
               type="button"
               onClick={() => {
-                setAskNotDone(null);
+                setAskingNotDone(false);
                 live.submit();
               }}
             >
               {t("scoring.submitAnyway")}
             </button>
-            <button className="btn" type="button" onClick={() => setAskNotDone(null)}>
+            <button className="btn" type="button" onClick={() => setAskingNotDone(false)}>
               {t("scoring.clock.cancel")}
             </button>
           </div>
@@ -319,7 +342,7 @@ export function LiveScoringPage({
     return (
       <div className="scoring scoring--review">
         {banners}
-        {doneHeader}
+        {doneStates}
         <ScoreReview
           t={t}
           schema={schema}
@@ -342,7 +365,7 @@ export function LiveScoringPage({
         />
         {prompts}
         <div className="form-actions">
-          <button className="btn btn-large" type="button" onClick={() => setReviewing(false)}>
+          <button className="btn btn-large" type="button" onClick={backToEdit}>
             {t("scoring.backToEdit")}
           </button>
           <button className="btn btn-primary btn-large" type="button" disabled={busy} onClick={requestSubmit}>
@@ -362,7 +385,7 @@ export function LiveScoringPage({
         </p>
       )}
       {banners}
-      {doneHeader}
+      {doneStates}
       {narrow && shown.length > 1 && (
         <div className="division-tabs" role="tablist" aria-label={t("scoring.alliances")}>
           {shown.map((sheet, index) => (

@@ -380,6 +380,120 @@ describe("LiveScoringPage review, split view and done marks", () => {
   });
 });
 
+describe("LiveScoringPage done marks, fix round", () => {
+  it("doneHeader alone shows each alliance's state with no done button and no Submit check", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ extra: { doneHeader: true } });
+    expect(await screen.findByText("Blue: scoring…")).toBeInTheDocument();
+    emit({
+      event: "score_draft_changed",
+      data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 1 }, version: 2, done: true, done_by: "Tablet B" }) },
+    });
+    expect(screen.getByText("Blue done ✓")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /done/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Saved" })).toBeInTheDocument();
+  });
+
+  it("drops the not-done question on Back to edit", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2, done: true }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true, reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "← Back to edit" }));
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+  });
+
+  it("drops the not-done question when the other tablet marks that alliance done", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2, done: true }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toHaveTextContent("Blue isn't marked done.");
+    emit({
+      event: "score_draft_changed",
+      data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 1 }, version: 2, done: true, done_by: "Tablet B" }) },
+    });
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+    // A later unmark doesn't bring back a question nobody asked again.
+    emit({
+      event: "score_draft_changed",
+      data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 2 }, version: 3, done: false }) },
+    });
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith("/api/matches/1/submit", expect.anything());
+  });
+
+  it("names every alliance still not done while the question is open", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toHaveTextContent("Red, Blue isn't marked done.");
+    emit({
+      event: "score_draft_changed",
+      data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 1 }, version: 2, done: true, done_by: "Tablet B" }) },
+    });
+    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toHaveTextContent("Red isn't marked done.");
+  });
+
+  it("clears an alliance's done mark at once when one of its items changes", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2, done: true, done_by: "Admin" }), draft({ alliance_id: 12 })];
+    refuse["PATCH /api/matches/1/alliances/11/draft"] = new TypeError("Failed to fetch");
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    expect(await screen.findByText("Red done ✓")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase Balls" }));
+    expect(screen.getByText("Red: scoring…")).toBeInTheDocument();
+    expect(screen.queryByText("Red done ✓")).not.toBeInTheDocument();
+    expect(await screen.findByText("Offline, changes not saved yet")).toBeInTheDocument();
+    expect(screen.getByText("Red: scoring…")).toBeInTheDocument();
+  });
+
+  it("starts fresh for a new match id: review closed and onSubmitted fires again", async () => {
+    const onSubmitted = vi.fn();
+    const props = (matchId: number) => (
+      <LiveScoringPage
+        matchId={matchId}
+        sessionId={5}
+        t={t}
+        myDeviceName="Admin"
+        match={liveMatch({ id: matchId })}
+        alliances={ALLIANCES}
+        schema={[BALLS]}
+        matchFormat={HEAD_TO_HEAD}
+        socketEvents={{ connected: true, subscribe: hub.subscribe }}
+        request={request as unknown as ScoringRequest}
+        reviewStep
+        onSubmitted={onSubmitted}
+      />
+    );
+    const view = render(props(1));
+    emit({ event: "match_submitted", data: { match_id: 1 } });
+    await screen.findByRole("region", { name: "Saved" });
+    expect(onSubmitted).toHaveBeenCalledTimes(1);
+
+    const realRequest = request.getMockImplementation()!;
+    request.mockImplementation(async (path: string, options?: ApiRequestOptions) => {
+      const other = /^\/api\/matches\/(\d+)\/draft$/.exec(path);
+      if (other && other[1] !== "1" && !options) return { match_id: Number(other[1]), submitted: false, alliances: drafts };
+      return realRequest(path, options);
+    });
+    view.rerender(props(2));
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    expect(screen.getByRole("button", { name: "Teams agree: Submit" })).toBeInTheDocument();
+
+    view.rerender(props(3));
+    expect(await screen.findByRole("button", { name: "Review with teams →" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Teams agree: Submit" })).not.toBeInTheDocument();
+
+    emit({ event: "match_submitted", data: { match_id: 3 } });
+    await screen.findByRole("region", { name: "Saved" });
+    expect(onSubmitted).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("ClockControls", () => {
   function renderClock(match: LiveMatch, format: ScoringMatchFormat) {
     const onAction = vi.fn();
