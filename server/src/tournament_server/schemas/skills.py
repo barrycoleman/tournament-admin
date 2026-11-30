@@ -49,12 +49,15 @@ class SkillsAttemptCreate(BaseModel):
     team_id: StrictInt
     skills_type: str
     data: dict[str, Any]
+    seconds_left: StrictInt | None = Field(default=None, ge=0)
 
 
 class SkillsAttemptUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     data: dict[str, Any]
+    # Left out keeps the stored value; null clears it.
+    seconds_left: StrictInt | None = Field(default=None, ge=0)
 
 
 class SkillsAttemptRead(BaseModel):
@@ -63,6 +66,8 @@ class SkillsAttemptRead(BaseModel):
     skills_type: str
     # The skills field the attempt was run on; None when entered directly.
     field_id: int | None = None
+    # Whole seconds left when the run was ended early; None otherwise.
+    seconds_left: int | None = None
     # 1, 2, 3, ... per team and type in this session, by (recorded_at, id).
     number: int
     score: int

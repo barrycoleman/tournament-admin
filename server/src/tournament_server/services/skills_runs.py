@@ -496,6 +496,8 @@ def _submit_run(db: Session, plugin: LoadedPlugin, field: Field, *, force: bool)
     skills_set_for_field(db, field)
     run = _run_or_404(db, field.id)
     run_id, session_id, team_id, skills_type = run.id, run.session_id, run.team_id, run.skills_type
+    state = effective_timer(run, find_set_timer(db, field.field_set_id))
+    seconds_left = state.remaining if state.phase == ENDED and state.ended_early else None
     schema = plugin.module.skills_scoresheet_schema(skills_type)
     # Items nobody touched count at their default, as the scoresheet shows them.
     data = sheet_with_defaults(schema, json.loads(run.data_json))
@@ -519,7 +521,7 @@ def _submit_run(db: Session, plugin: LoadedPlugin, field: Field, *, force: bool)
     if refusal is not None:
         db.rollback()
         raise RunRefused(409, refusal)
-    attempt = skills.new_attempt(plugin, session_id, team_id, skills_type, data, score, field_id=field.id)
+    attempt = skills.new_attempt(plugin, session_id, team_id, skills_type, data, score, field_id=field.id, seconds_left=seconds_left)
     db.add(attempt)
     db.commit()
     db.refresh(attempt)

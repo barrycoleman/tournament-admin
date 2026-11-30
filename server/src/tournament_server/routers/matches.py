@@ -102,6 +102,7 @@ def _to_match_read(match: Match, db: Session) -> MatchRead:
         remaining_seconds_at_pause=match.remaining_seconds_at_pause,
         ended_early=match.ended_early,
         remaining_seconds_at_end=match.remaining_seconds_at_end,
+        seconds_left_at_finish=match.seconds_left_at_finish,
         is_finals=match.finals_bracket_id is not None,
         bracket_matchup_id=match.bracket_matchup_id,
         bracket_alliance_id=match.bracket_alliance_id,

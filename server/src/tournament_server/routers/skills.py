@@ -184,6 +184,7 @@ def _attempt_read(attempt: SkillsAttempt, number: int) -> SkillsAttemptRead:
         team_id=attempt.team_id,
         skills_type=attempt.skills_type,
         field_id=attempt.field_id,
+        seconds_left=attempt.seconds_left,
         number=number,
         score=attempt.score,
         data=json.loads(attempt.data_json),
@@ -237,7 +238,9 @@ def create_skills_attempt(
     if violations:
         return _violations_response(violations)
     score = _score(plugin, payload.skills_type, payload.data)
-    attempt = skills.new_attempt(plugin, session_id, team.id, payload.skills_type, payload.data, score)
+    attempt = skills.new_attempt(
+        plugin, session_id, team.id, payload.skills_type, payload.data, score, seconds_left=payload.seconds_left
+    )
     db.add(attempt)
     db.commit()
     db.refresh(attempt)
@@ -269,6 +272,8 @@ def update_skills_attempt(
     attempt.data_json = json.dumps(payload.data)
     attempt.plugin_name = plugin.name
     attempt.plugin_version = plugin.version
+    if "seconds_left" in payload.model_fields_set:
+        attempt.seconds_left = payload.seconds_left
     attempt.updated_at = utc_now()
     db.commit()
     db.refresh(attempt)

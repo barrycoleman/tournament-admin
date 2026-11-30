@@ -50,3 +50,7 @@ class Match(Base):
     # Whole seconds left on the period clock when the operator ended the match
     # early (null otherwise, and when no period clock was running).
     remaining_seconds_at_end: Mapped[int | None] = mapped_column(Integer, default=None)
+    # The same whole seconds, kept when the match's scores are submitted so a
+    # tie-break can still use them after the timer is reset (null when the
+    # clock ran out or no period clock was running).
+    seconds_left_at_finish: Mapped[int | None] = mapped_column(Integer, default=None)

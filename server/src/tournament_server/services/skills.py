@@ -141,9 +141,11 @@ def new_attempt(
     score: int,
     *,
     field_id: int | None = None,
+    seconds_left: int | None = None,
 ) -> SkillsAttempt:
     """A recorded attempt, not yet added to the session. `field_id` is set when
-    it comes from a skills run on that field."""
+    it comes from a skills run on that field; `seconds_left` when that run
+    was ended early."""
     now = utc_now()
     return SkillsAttempt(
         session_id=session_id,
@@ -154,6 +156,7 @@ def new_attempt(
         plugin_name=plugin.name,
         plugin_version=plugin.version,
         field_id=field_id,
+        seconds_left=seconds_left,
         recorded_at=now,
         updated_at=now,
     )

@@ -53,6 +53,8 @@ class MatchRead(BaseModel):
     ended_early: bool = False
     # Whole seconds left when the match was ended early; the clock freezes there.
     remaining_seconds_at_end: int | None = None
+    # Kept with the submitted scores after an early end; survives a timer reset.
+    seconds_left_at_finish: int | None = None
     is_finals: bool
     bracket_matchup_id: int | None = None
     bracket_alliance_id: int | None = None

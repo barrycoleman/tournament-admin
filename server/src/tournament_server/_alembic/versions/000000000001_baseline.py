@@ -390,6 +390,7 @@ def upgrade() -> None:
     sa.Column('recorded_at', tournament_server.db.UTCDateTime(), nullable=False),
     sa.Column('updated_at', tournament_server.db.UTCDateTime(), nullable=False),
     sa.Column('field_id', sa.Integer(), nullable=True),
+    sa.Column('seconds_left', sa.Integer(), nullable=True),
     sa.ForeignKeyConstraint(['session_id'], ['sessions.id'], ),
     sa.ForeignKeyConstraint(['team_id'], ['teams.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -472,6 +473,7 @@ def upgrade() -> None:
     sa.Column('remaining_seconds_at_pause', sa.Float(), nullable=True),
     sa.Column('ended_early', sa.Boolean(), server_default=sa.false(), nullable=False),
     sa.Column('remaining_seconds_at_end', sa.Integer(), nullable=True),
+    sa.Column('seconds_left_at_finish', sa.Integer(), nullable=True),
     sa.ForeignKeyConstraint(['bracket_alliance_id'], ['bracket_alliances.id'], ),
     sa.ForeignKeyConstraint(['bracket_matchup_id'], ['bracket_matchups.id'], ),
     sa.ForeignKeyConstraint(['division_id'], ['divisions.id'], ),

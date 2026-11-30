@@ -47,3 +47,5 @@ class SkillsAttempt(Base):
     # A plain integer, not a foreign key: a field can be deleted and the
     # attempt stays.
     field_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Whole seconds left when the run was ended early; null otherwise.
+    seconds_left: Mapped[int | None] = mapped_column(Integer, default=None)

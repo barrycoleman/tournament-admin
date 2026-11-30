@@ -209,6 +209,11 @@ def after_scores_written(
         ).scalars().all()
     )
     if len(scored_alliance_ids) == len(all_alliance_ids):
+        if match.status != "completed":
+            match.seconds_left_at_finish = match.remaining_seconds_at_end if match.ended_early else None
+        elif match.ended_early:
+            # An admin correction: refresh only while the early end still stands.
+            match.seconds_left_at_finish = match.remaining_seconds_at_end
         match.status = "completed"
         cleared = displays.clear_queued_matches(db, [match.id])
         db.commit()
