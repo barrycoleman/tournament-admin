@@ -27,6 +27,8 @@ export interface LiveMatch {
   /** Whole seconds left on the period clock when the match was ended early;
    * null otherwise (and when it was ended outside a period). */
   remaining_seconds_at_end?: number | null;
+  /** Whole seconds left at an early end, kept with the submitted score; null when the clock ran out. */
+  seconds_left_at_finish?: number | null;
   is_finals: boolean;
   bracket_matchup_id?: number | null;
   bracket_alliance_id?: number | null;

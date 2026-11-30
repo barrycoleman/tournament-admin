@@ -9,6 +9,7 @@ import {
   LiveScoringPage,
   createScoringHub,
   type AllianceDraft,
+  type LiveScoringPageProps,
   type ScoringAlliance,
   type ScoringMatchFormat,
   type ScoringRequest,
@@ -41,7 +42,7 @@ function liveMatch(overrides: Partial<LiveMatch> = {}): LiveMatch {
 }
 
 function draft(overrides: Partial<AllianceDraft>): AllianceDraft {
-  return { alliance_id: 11, data: {}, teams: [], item_meta: {}, version: 0, score: 0, ...overrides };
+  return { alliance_id: 11, data: {}, teams: [], item_meta: {}, version: 0, score: 0, done: false, done_by: null, ...overrides };
 }
 
 let drafts: AllianceDraft[];
@@ -74,8 +75,14 @@ beforeEach(() => {
     if (patch) {
       const id = Number(patch[1]);
       const held = drafts.find((entry) => entry.alliance_id === id) ?? draft({ alliance_id: id });
-      const body = options?.body as { changes: Record<string, number> };
-      const next = { ...held, data: { ...held.data, ...body.changes }, version: held.version + 1 };
+      const body = options?.body as { changes: Record<string, number>; done?: boolean };
+      const next = {
+        ...held,
+        data: { ...held.data, ...body.changes },
+        version: held.version + 1,
+        done: body.done === true,
+        done_by: body.done === true ? "Admin" : null,
+      };
       drafts = drafts.map((entry) => (entry.alliance_id === id ? next : entry));
       return next;
     }
@@ -87,7 +94,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPage(overrides: { match?: LiveMatch; format?: ScoringMatchFormat; alliances?: ScoringAlliance[] } = {}) {
+function renderPage(
+  overrides: {
+    match?: LiveMatch;
+    format?: ScoringMatchFormat;
+    alliances?: ScoringAlliance[];
+    extra?: Partial<LiveScoringPageProps>;
+  } = {}
+) {
   return render(
     <LiveScoringPage
       matchId={1}
@@ -100,6 +114,7 @@ function renderPage(overrides: { match?: LiveMatch; format?: ScoringMatchFormat;
       matchFormat={overrides.format ?? HEAD_TO_HEAD}
       socketEvents={{ connected: true, subscribe: hub.subscribe }}
       request={request as unknown as ScoringRequest}
+      {...overrides.extra}
     />
   );
 }
@@ -263,6 +278,105 @@ describe("LiveScoringPage", () => {
     const clock = await screen.findByRole("region", { name: "Timer" });
     fireEvent.click(within(clock).getByRole("button", { name: "Start driver" }));
     await waitFor(() => expect(request).toHaveBeenCalledWith("/api/matches/1/start-driver", { method: "POST" }));
+  });
+});
+
+describe("LiveScoringPage review, split view and done marks", () => {
+  it("reviews every alliance before submitting; Back returns to editing", async () => {
+    renderPage({ extra: { reviewStep: true } });
+    await screen.findByRole("region", { name: "Red" });
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+
+    const red = screen.getByRole("region", { name: "Red" });
+    expect(within(red).getByText("Balls").nextSibling).toHaveTextContent("2");
+    expect(within(red).getByText("Total: 2")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Blue" })).getByText("102B")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Increase Balls" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "← Back to edit" }));
+    expect(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase Balls" })).toBeInTheDocument();
+  });
+
+  it("submits from the review with Teams agree and asks about an unscored alliance there", async () => {
+    renderPage({ extra: { reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    const question = await screen.findByRole("alertdialog", { name: "Missing scores" });
+    fireEvent.click(within(question).getByRole("button", { name: "Save with zero points and submit" }));
+    expect(await screen.findByRole("region", { name: "Saved" })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith("/api/matches/1/submit", { method: "POST", body: { force: false } });
+  });
+
+  it("shows the stopped-early time on the review", async () => {
+    renderPage({
+      extra: { reviewStep: true },
+      match: liveMatch({ phase: "ended", phase_deadline: null, ended_early: true, remaining_seconds_at_end: 7 }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    expect(screen.getByText("Stopped early: 0:07 left")).toBeInTheDocument();
+  });
+
+  it("renders only the visible alliances but still merges the hidden one", async () => {
+    renderPage({ extra: { visibleAllianceIds: [11], reviewStep: true } });
+    await screen.findByRole("region", { name: "Red" });
+    expect(screen.queryByRole("region", { name: "Blue" })).not.toBeInTheDocument();
+    emit({ event: "score_draft_changed", data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 5 }, version: 1, score: 5 }) } });
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+    expect(within(screen.getByRole("region", { name: "Blue" })).getByText("Total: 5")).toBeInTheDocument();
+  });
+
+  it("marks a visible alliance done with an empty change", async () => {
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    await screen.findByRole("region", { name: "Red" });
+    expect(screen.getByText("Red: scoring…")).toBeInTheDocument();
+    expect(screen.getByText("Blue: scoring…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Blue done" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Red done" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/11/draft", { method: "PATCH", body: { changes: {}, done: true } })
+    );
+    expect(await screen.findByText("Red done ✓")).toBeInTheDocument();
+  });
+
+  it("follows another device's done mark from the live event", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 3, done: true, done_by: "Tablet B" })];
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    expect(await screen.findByText("Blue done ✓")).toBeInTheDocument();
+    emit({
+      event: "score_draft_changed",
+      data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 2 }, version: 4, done: false, done_by: null }) },
+    });
+    expect(screen.getByText("Blue: scoring…")).toBeInTheDocument();
+    expect(screen.queryByText("Blue done ✓")).not.toBeInTheDocument();
+  });
+
+  it("asks before submitting while an alliance isn't marked done", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2, done: true, done_by: "Admin" }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true, reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    const warning = screen.getByRole("alertdialog", { name: "Not marked done" });
+    expect(warning).toHaveTextContent("Blue isn't marked done. Submit anyway?");
+    expect(request).not.toHaveBeenCalledWith("/api/matches/1/submit", expect.anything());
+
+    fireEvent.click(within(warning).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Not marked done" })).getByRole("button", { name: "Submit anyway" }));
+    expect(await screen.findByRole("region", { name: "Saved" })).toBeInTheDocument();
+  });
+
+  it("calls onSubmitted once when another device submits", async () => {
+    const onSubmitted = vi.fn();
+    renderPage({ extra: { onSubmitted } });
+    await screen.findByRole("region", { name: "Red" });
+    emit({ event: "match_submitted", data: { match_id: 1 } });
+    await screen.findByRole("region", { name: "Saved" });
+    emit({ event: "match_submitted", data: { match_id: 1 } });
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/scores?session_id=5", undefined));
+    expect(onSubmitted).toHaveBeenCalledTimes(1);
   });
 });
 

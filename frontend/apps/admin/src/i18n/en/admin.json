@@ -1141,6 +1141,18 @@
     "missingMany": "{{alliances}} have no score. Save them with zero points?",
     "saveZero": "Save with zero points and submit",
     "allianceFallback": "Alliance {{id}}",
+    "review": "Review with teams →",
+    "backToEdit": "← Back to edit",
+    "teamsAgreeSubmit": "Teams agree: Submit",
+    "stoppedEarly": "Stopped early: {{time}} left",
+    "total": "Total: {{score}}",
+    "markDone": "{{alliance}} done",
+    "done": "{{alliance}} done ✓",
+    "stillScoring": "{{alliance}}: scoring…",
+    "notDoneHeading": "Not marked done",
+    "notDoneWarning": "{{alliance}} isn't marked done. Submit anyway?",
+    "yes": "Yes",
+    "no": "No",
     "station": {
       "red": "Red",
       "blue": "Blue"

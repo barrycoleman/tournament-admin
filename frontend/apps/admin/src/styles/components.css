@@ -1391,6 +1391,22 @@
 .scoring > .alert-danger ul { margin: var(--space-2) 0 var(--space-3); padding-inline-start: var(--space-5); }
 
 .scoring > .division-tabs { margin-block-end: 0; }
+.scoring__done-states { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-weight: 600; }
+.scoring__done-state { color: var(--color-text-secondary); }
+.scoring__done-state--done { color: var(--color-text); }
+.scoring__done { min-height: 48px; margin-block-end: var(--space-3); }
+
+/* Shared review sheet (teamwork review before Submit; later the skills review). */
+.score-review { display: grid; gap: var(--space-3); }
+.score-review__sheets { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.score-review__sheet { margin: 0; }
+.score-review__teams { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); font-size: var(--text-lg); font-weight: 600; }
+.score-review__items { display: grid; grid-template-columns: 1fr max-content; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--text-lg); }
+.score-review__item { display: contents; }
+.score-review__items dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+.score-review__marks { margin: 0 0 var(--space-3); font-weight: 600; color: var(--color-danger); }
+.score-review__total { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
+.score-review__stopped { margin: 0; font-weight: 600; }
 @media (max-width: 719px) {
   .scoring__columns { grid-template-columns: 1fr; }
   .scoring > .form-actions .btn-large { flex: 1; }

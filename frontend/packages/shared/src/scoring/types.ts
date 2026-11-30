@@ -27,6 +27,10 @@ export interface AllianceDraft {
   version: number;
   /** The plugin's score of the draft so far (0 when it can't be calculated yet). */
   score: number;
+  /** A split-scoring tablet marked this alliance finished; any later edit clears it. */
+  done: boolean;
+  /** The device that marked it done; null when not done. */
+  done_by: string | null;
 }
 
 export interface MatchDraft {

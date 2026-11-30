@@ -33,6 +33,8 @@ interface QueueEntry {
   scope: number;
   changes: Record<string, unknown>;
   teams?: TeamFlags[];
+  /** Marks or unmarks the alliance done (teamwork split scoring). */
+  done?: boolean;
   /** The item keys this entry carries, for releasing them from `pending` once acknowledged. */
   keys: string[];
 }
@@ -177,8 +179,14 @@ function isGoneError(error: unknown): boolean {
 }
 
 function emptyDraft(allianceId: number): AllianceDraft {
-  return { alliance_id: allianceId, data: {}, teams: [], item_meta: {}, version: 0, score: 0 };
+  return { alliance_id: allianceId, data: {}, teams: [], item_meta: {}, version: 0, score: 0, done: false, done_by: null };
 }
+
+/**
+ * The pending-map key for an alliance's done mark. Every queued edit carries it
+ * too (as false), since the server clears the mark on any edit.
+ */
+const DONE_KEY = "__done";
 
 /** Runs `controller.start()` on mount, feeds it socket events and reconnects, and stops it on unmount. */
 function useController(
@@ -220,6 +228,8 @@ export interface LiveDraftState {
   loading: boolean;
   setItem: (allianceId: number, key: string, value: ScoresheetValue) => void;
   setTeamFlag: (allianceId: number, teamId: number, flag: TeamFlag, value: boolean) => void;
+  /** Marks or unmarks an alliance done for split scoring, queued like any change. */
+  setDone: (allianceId: number, done: boolean) => void;
   /** Changes made here and not yet acknowledged by the server. */
   pending: number;
   /** The socket is down or the last PATCH never reached the server. */
@@ -268,11 +278,24 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
   const queue = new ChangeQueue(send, onIdle, notify);
 
   function displayed(allianceId: number): AllianceDraft {
-    return withPending(state.server.get(allianceId) ?? emptyDraft(allianceId), queue.pending[allianceId] ?? {});
+    const { [DONE_KEY]: done, ...pending } = queue.pending[allianceId] ?? {};
+    const draft = withPending(state.server.get(allianceId) ?? emptyDraft(allianceId), pending);
+    return done === undefined ? draft : { ...draft, done: done === true };
+  }
+
+  /** Queues an edit; for a match with done marks it also shows the alliance as not done until acknowledged. */
+  function pushEdit(entry: QueueEntry, values: Record<string, unknown>) {
+    if (get().cooperative) {
+      queue.push(entry, values);
+      return;
+    }
+    queue.push({ ...entry, keys: [...entry.keys, DONE_KEY] }, { ...values, [DONE_KEY]: false });
   }
 
   async function send(entry: QueueEntry): Promise<Outcome> {
-    const body = entry.teams ? { changes: entry.changes, teams: entry.teams } : { changes: entry.changes };
+    const body: { changes: Record<string, unknown>; teams?: TeamFlags[]; done?: boolean } = { changes: entry.changes };
+    if (entry.teams) body.teams = entry.teams;
+    if (entry.done !== undefined) body.done = entry.done;
     try {
       const draft = await request<AllianceDraft>(scoringPaths.allianceDraft(get().matchId, entry.scope), {
         method: "PATCH",
@@ -431,7 +454,7 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
     setItem(allianceId: number, key: string, value: ScoresheetValue) {
       if (state.submitted || state.gone) return;
       state.error = null;
-      queue.push({ scope: allianceId, changes: { [key]: value }, keys: [key] }, { [key]: value });
+      pushEdit({ scope: allianceId, changes: { [key]: value }, keys: [key] }, { [key]: value });
     },
     setTeamFlag(allianceId: number, teamId: number, flag: TeamFlag, value: boolean) {
       if (state.submitted || state.gone) return;
@@ -442,10 +465,12 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
         dq: false,
       };
       const key = teamFlagKey(teamId, flag);
-      queue.push(
-        { scope: allianceId, changes: {}, teams: [{ ...current, [flag]: value }], keys: [key] },
-        { [key]: value }
-      );
+      pushEdit({ scope: allianceId, changes: {}, teams: [{ ...current, [flag]: value }], keys: [key] }, { [key]: value });
+    },
+    setDone(allianceId: number, done: boolean) {
+      if (state.submitted || state.gone || get().cooperative) return;
+      state.error = null;
+      queue.push({ scope: allianceId, changes: {}, done, keys: [DONE_KEY] }, { [DONE_KEY]: done });
     },
     submit(force = false) {
       if (state.submitted || state.gone || state.submitting) return;
@@ -491,6 +516,7 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
         loading: !state.loaded && !state.gone,
         setItem: this.setItem,
         setTeamFlag: this.setTeamFlag,
+        setDone: this.setDone,
         pending: queue.entries.length,
         offline: !connected || queue.failed,
         flashing: flasher.current,

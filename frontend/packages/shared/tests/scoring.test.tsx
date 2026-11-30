@@ -22,7 +22,7 @@ import {
 const AT = "2026-10-19T10:00:00Z";
 
 function draft(overrides: Partial<AllianceDraft>): AllianceDraft {
-  return { alliance_id: 11, data: {}, teams: [], item_meta: {}, version: 0, score: 0, ...overrides };
+  return { alliance_id: 11, data: {}, teams: [], item_meta: {}, version: 0, score: 0, done: false, done_by: null, ...overrides };
 }
 
 interface Call {

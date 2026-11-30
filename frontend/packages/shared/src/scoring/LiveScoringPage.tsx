@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api-client";
 import type { LiveMatch } from "../display/types";
 import {
@@ -11,6 +11,7 @@ import {
 import { errorText, scoringPaths } from "./api";
 import { ClockControls, humanize } from "./ClockControls";
 import { teamFlagKey } from "./mergeDraft";
+import { ScoreReview } from "./ScoreReview";
 import { flashKey, useLiveDraft } from "./useLiveDraft";
 import type {
   AllianceDraft,
@@ -48,6 +49,14 @@ export interface LiveScoringPageProps {
   request?: ScoringRequest;
   /** Called after a clock action succeeds, so the caller can refetch the match. */
   onClockChanged?: () => void;
+  /** Submit becomes "Review with teams →", which shows every alliance read-only before "Teams agree: Submit". */
+  reviewStep?: boolean;
+  /** Only these alliances get a scoring column (the review still shows all); every draft still merges. */
+  visibleAllianceIds?: number[];
+  /** Split scoring: each visible alliance gets a done button, the header shows every alliance's state, and Submit warns about one not done. Ignored for cooperative games. */
+  doneMarks?: boolean;
+  /** Called once when the match becomes submitted, from this device or another. */
+  onSubmitted?: () => void;
 }
 
 const NARROW_QUERY = "(max-width: 719px)";
@@ -90,6 +99,10 @@ export function LiveScoringPage({
   socketEvents,
   request,
   onClockChanged,
+  reviewStep = false,
+  visibleAllianceIds,
+  doneMarks = false,
+  onSubmitted,
 }: LiveScoringPageProps) {
   const cooperative = matchFormat.game_model === "cooperative_score";
   const defaults = useMemo(() => defaultValues(schema), [schema]);
@@ -98,6 +111,18 @@ export function LiveScoringPage({
   const [tab, setTab] = useState(0);
   const [clockBusy, setClockBusy] = useState(false);
   const [clockError, setClockError] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [askNotDone, setAskNotDone] = useState<number[] | null>(null);
+  const showDone = doneMarks && !cooperative;
+
+  const onSubmittedRef = useRef(onSubmitted);
+  onSubmittedRef.current = onSubmitted;
+  const reportedSubmitted = useRef(false);
+  useEffect(() => {
+    if (!live.submitted || reportedSubmitted.current) return;
+    reportedSubmitted.current = true;
+    onSubmittedRef.current?.();
+  }, [live.submitted]);
 
   const stationLabel = (station: string) => t(`scoring.station.${station}`, { defaultValue: humanize(station) });
   const ordered = [...alliances].sort((a, b) => a.alliance_id - b.alliance_id);
@@ -162,6 +187,8 @@ export function LiveScoringPage({
       item_meta: {},
       version: 0,
       score: 0,
+      done: false,
+      done_by: null,
     };
   const flagOf = (teamId: number, flag: TeamFlag): boolean =>
     live.draft?.alliances.some((alliance) => alliance.teams.some((team) => team.team_id === teamId && team[flag])) ?? false;
@@ -177,16 +204,49 @@ export function LiveScoringPage({
     if (!alliance) return t("scoring.allianceFallback", { id: allianceId });
     return `${stationLabel(alliance.station)} ${alliance.teams.map((team) => team.number).join(" ")}`.trim();
   };
-  const visible = narrow && sheets.length > 1 ? [sheets[Math.min(tab, sheets.length - 1)]] : sheets;
+  const shown =
+    visibleAllianceIds && !cooperative ? sheets.filter((sheet) => visibleAllianceIds.includes(sheet.allianceId)) : sheets;
+  const visible = narrow && shown.length > 1 ? [shown[Math.min(tab, shown.length - 1)]] : shown;
+  const stationOf = (allianceId: number) => {
+    const alliance = alliances.find((entry) => entry.alliance_id === allianceId);
+    return alliance ? stationLabel(alliance.station) : t("scoring.allianceFallback", { id: allianceId });
+  };
+  const secondsLeft =
+    match.seconds_left_at_finish ??
+    (match.phase === "ended" && match.ended_early ? match.remaining_seconds_at_end ?? null : null);
+  const busy = live.pending > 0 || live.submitting || live.offline;
 
-  return (
-    <div className="scoring">
-      <ClockControls match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
-      {clockError && (
-        <p className="alert alert-danger" role="alert">
-          {clockError}
-        </p>
-      )}
+  /** Submit, first asking about any scored alliance not marked done (an unscored one gets the save-with-zero question). */
+  const requestSubmit = () => {
+    if (showDone) {
+      const notDone = ordered
+        .map((alliance) => draftFor(alliance.alliance_id))
+        .filter((entry) => entry.version > 0 && !entry.done)
+        .map((entry) => entry.alliance_id);
+      if (notDone.length > 0) {
+        setAskNotDone(notDone);
+        return;
+      }
+    }
+    live.submit();
+  };
+
+  const doneHeader = showDone && (
+    <ul className="list-plain scoring__done-states" aria-live="polite">
+      {ordered.map((alliance) => {
+        const name = stationLabel(alliance.station);
+        const done = draftFor(alliance.alliance_id).done;
+        return (
+          <li key={alliance.alliance_id} className={done ? "scoring__done-state scoring__done-state--done" : "scoring__done-state"}>
+            {t(done ? "scoring.done" : "scoring.stillScoring", { alliance: name })}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const banners = (
+    <>
       {live.offline && (
         <p className="alert alert-warning" role="status">
           {live.pending > 0 ? t("scoring.offline") : t("scoring.reconnecting")}
@@ -197,15 +257,121 @@ export function LiveScoringPage({
           {live.error || t("scoring.error")}
         </p>
       )}
-      {narrow && sheets.length > 1 && (
+    </>
+  );
+
+  const prompts = (
+    <>
+      {askNotDone && (
+        <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.notDoneHeading")}>
+          <p>{t("scoring.notDoneWarning", { alliance: askNotDone.map(stationOf).join(", ") })}</p>
+          <div className="form-actions">
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                setAskNotDone(null);
+                live.submit();
+              }}
+            >
+              {t("scoring.submitAnyway")}
+            </button>
+            <button className="btn" type="button" onClick={() => setAskNotDone(null)}>
+              {t("scoring.clock.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+      {live.missing.length > 0 && (
+        <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.missingHeading")}>
+          <p>
+            {t(live.missing.length === 1 ? "scoring.missingOne" : "scoring.missingMany", {
+              alliances: live.missing.map(allianceName).join(", "),
+            })}
+          </p>
+          <div className="form-actions">
+            <button className="btn btn-primary" type="button" onClick={() => live.confirmZeroAndSubmit()}>
+              {t("scoring.saveZero")}
+            </button>
+            <button className="btn" type="button" onClick={() => live.cancelMissing()}>
+              {t("scoring.clock.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+      {live.violations && (
+        <div className="alert alert-danger" role="alert">
+          <p>{t("scoring.violationsHeading")}</p>
+          <ul>
+            {live.violations.map((violation) => (
+              <li key={String(violation.alliance_id)}>{`${violationLabel(violation)}: ${violation.messages.join(" ")}`}</li>
+            ))}
+          </ul>
+          <button className="btn btn-danger" type="button" disabled={live.submitting} onClick={() => live.submit(true)}>
+            {t("scoring.submitAnyway")}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  if (reviewStep && reviewing) {
+    return (
+      <div className="scoring scoring--review">
+        {banners}
+        {doneHeader}
+        <ScoreReview
+          t={t}
+          schema={schema}
+          secondsLeft={secondsLeft}
+          sheets={sheets.map((sheet) => {
+            const draft = draftFor(sheet.allianceId);
+            const station = cooperative ? undefined : alliances.find((entry) => entry.alliance_id === sheet.allianceId)?.station;
+            return {
+              title: sheet.title,
+              station,
+              teams: sheet.teams.map((team) => ({
+                number: team.number,
+                noShow: flagOf(team.id, "no_show"),
+                dq: flagOf(team.id, "dq"),
+              })),
+              values: { ...defaults, ...draft.data },
+              total: draft.score,
+            };
+          })}
+        />
+        {prompts}
+        <div className="form-actions">
+          <button className="btn btn-large" type="button" onClick={() => setReviewing(false)}>
+            {t("scoring.backToEdit")}
+          </button>
+          <button className="btn btn-primary btn-large" type="button" disabled={busy} onClick={requestSubmit}>
+            {live.submitting ? t("scoring.submitting") : t("scoring.teamsAgreeSubmit")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="scoring">
+      <ClockControls match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
+      {clockError && (
+        <p className="alert alert-danger" role="alert">
+          {clockError}
+        </p>
+      )}
+      {banners}
+      {doneHeader}
+      {narrow && shown.length > 1 && (
         <div className="division-tabs" role="tablist" aria-label={t("scoring.alliances")}>
-          {sheets.map((sheet, index) => (
+          {shown.map((sheet, index) => (
             <button
               key={sheet.allianceId}
               type="button"
               role="tab"
               className="division-tabs__tab"
-              aria-selected={index === Math.min(tab, sheets.length - 1)}
+              aria-selected={index === Math.min(tab, shown.length - 1)}
               onClick={() => setTab(index)}
             >
               {sheet.title}
@@ -226,6 +392,16 @@ export function LiveScoringPage({
             <section key={sheet.allianceId} className="panel scoring__column" role="region" aria-label={sheet.title}>
               <h2>{sheet.title}</h2>
               <p className="scoring__total">{t("scoring.scoreSoFar", { score: draft.score })}</p>
+              {showDone && (
+                <button
+                  className={draft.done ? "btn btn-primary scoring__done" : "btn scoring__done"}
+                  type="button"
+                  aria-pressed={draft.done}
+                  onClick={() => live.setDone(sheet.allianceId, !draft.done)}
+                >
+                  {t("scoring.markDone", { alliance: sheet.title })}
+                </button>
+              )}
               <ul className="list-plain scoring__teams">
                 {sheet.teams.map((team) => (
                   <li key={team.id}>
@@ -269,45 +445,17 @@ export function LiveScoringPage({
           );
         })}
       </div>
-      {live.missing.length > 0 && (
-        <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.missingHeading")}>
-          <p>
-            {t(live.missing.length === 1 ? "scoring.missingOne" : "scoring.missingMany", {
-              alliances: live.missing.map(allianceName).join(", "),
-            })}
-          </p>
-          <div className="form-actions">
-            <button className="btn btn-primary" type="button" onClick={() => live.confirmZeroAndSubmit()}>
-              {t("scoring.saveZero")}
-            </button>
-            <button className="btn" type="button" onClick={() => live.cancelMissing()}>
-              {t("scoring.clock.cancel")}
-            </button>
-          </div>
-        </div>
-      )}
-      {live.violations && (
-        <div className="alert alert-danger" role="alert">
-          <p>{t("scoring.violationsHeading")}</p>
-          <ul>
-            {live.violations.map((violation) => (
-              <li key={String(violation.alliance_id)}>{`${violationLabel(violation)}: ${violation.messages.join(" ")}`}</li>
-            ))}
-          </ul>
-          <button className="btn btn-danger" type="button" disabled={live.submitting} onClick={() => live.submit(true)}>
-            {t("scoring.submitAnyway")}
-          </button>
-        </div>
-      )}
+      {prompts}
       <div className="form-actions">
-        <button
-          className="btn btn-primary btn-large"
-          type="button"
-          disabled={live.pending > 0 || live.submitting || live.offline}
-          onClick={() => live.submit()}
-        >
-          {live.submitting ? t("scoring.submitting") : t("scoring.submit")}
-        </button>
+        {reviewStep ? (
+          <button className="btn btn-primary btn-large" type="button" onClick={() => setReviewing(true)}>
+            {t("scoring.review")}
+          </button>
+        ) : (
+          <button className="btn btn-primary btn-large" type="button" disabled={busy} onClick={requestSubmit}>
+            {live.submitting ? t("scoring.submitting") : t("scoring.submit")}
+          </button>
+        )}
       </div>
     </div>
   );

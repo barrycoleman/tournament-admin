@@ -1138,6 +1138,18 @@
     "missingMany": "{{alliances}} 没有分数。以零分保存吗？",
     "saveZero": "以零分保存并提交",
     "allianceFallback": "联盟 {{id}}",
+    "review": "与队伍核对 →",
+    "backToEdit": "← 返回修改",
+    "teamsAgreeSubmit": "队伍确认：提交",
+    "stoppedEarly": "提前结束：剩余 {{time}}",
+    "total": "总分：{{score}}",
+    "markDone": "{{alliance}} 已完成",
+    "done": "{{alliance}} 已完成 ✓",
+    "stillScoring": "{{alliance}}：计分中…",
+    "notDoneHeading": "未标记完成",
+    "notDoneWarning": "{{alliance}} 尚未标记完成。仍要提交吗？",
+    "yes": "是",
+    "no": "否",
     "station": {
       "red": "红方",
       "blue": "蓝方"
