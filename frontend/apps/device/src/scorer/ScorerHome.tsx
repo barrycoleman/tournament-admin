@@ -65,7 +65,8 @@ export function ScorerHome({
   else if (view.state === "ask") body = <FieldQuestion fields={scorer.fields ?? []} onChoose={scorer.choose} />;
   else {
     const Flow = view.field?.purpose === "skills" ? SkillsFlow : TeamworkFlow;
-    body = <Flow sessionId={view.sessionId!} field={view.field} onIdleChange={setIdle} />;
+    // Keyed so a new session or field starts the flow afresh.
+    body = <Flow key={`${view.sessionId}:${view.field?.id ?? "all"}`} sessionId={view.sessionId!} field={view.field} onIdleChange={setIdle} />;
   }
 
   return (

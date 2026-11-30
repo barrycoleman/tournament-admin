@@ -5,11 +5,15 @@ import "../../src/i18nSetup";
 import type { FinalsBracket } from "../../src/display/api";
 import { createEventBus } from "../../src/display/events";
 import { ScorerApp } from "../../src/scorer/ScorerApp";
+import { applyStoredLanguage } from "../../src/language";
 
 // A stand-in teamwork flow that reports busy or idle on demand, so the shell's
-// "wait until idle" rule can be driven from the test.
-vi.mock("../../src/scorer/TeamworkFlow", () => ({
-  TeamworkFlow: ({
+// "wait until idle" rule can be driven from the test, and counts its mounts.
+const flowMounts = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../../src/scorer/TeamworkFlow", async () => {
+  const { useEffect } = await import("react");
+  return { TeamworkFlow: FakeFlow };
+  function FakeFlow({
     sessionId,
     field,
     onIdleChange,
@@ -17,19 +21,24 @@ vi.mock("../../src/scorer/TeamworkFlow", () => ({
     sessionId: number;
     field: { name: string } | null;
     onIdleChange: (idle: boolean) => void;
-  }) => (
-    <div data-testid="teamwork-flow">
-      <span data-testid="flow-session">{sessionId}</span>
-      <span data-testid="flow-field">{field?.name ?? "roaming"}</span>
-      <button type="button" onClick={() => onIdleChange(false)}>
-        busy
-      </button>
-      <button type="button" onClick={() => onIdleChange(true)}>
-        free
-      </button>
-    </div>
-  ),
-}));
+  }) {
+    useEffect(() => {
+      flowMounts.count += 1;
+    }, []);
+    return (
+      <div data-testid="teamwork-flow">
+        <span data-testid="flow-session">{sessionId}</span>
+        <span data-testid="flow-field">{field?.name ?? "roaming"}</span>
+        <button type="button" onClick={() => onIdleChange(false)}>
+          busy
+        </button>
+        <button type="button" onClick={() => onIdleChange(true)}>
+          free
+        </button>
+      </div>
+    );
+  }
+});
 
 beforeEach(() => localStorage.clear());
 afterEach(async () => {
@@ -73,7 +82,7 @@ function selectingBracket(): FinalsBracket {
 
 type Binding = { field_id: number; field_name: string } | null;
 
-function serve(opts: { session?: number | null; binding?: Binding; finals?: FinalsBracket[] } = {}) {
+function serve(opts: { session?: number | null; binding?: Binding; finals?: FinalsBracket[]; failDelete?: boolean } = {}) {
   const state = {
     session: opts.session === undefined ? 1 : opts.session,
     binding: (opts.binding ?? null) as Binding,
@@ -94,6 +103,7 @@ function serve(opts: { session?: number | null; binding?: Binding; finals?: Fina
       }
       if (method === "DELETE") {
         writes.push({ method, url, body: undefined });
+        if (opts.failDelete) return json({ detail: "Not now" }, 409);
         state.binding = null;
         return new Response(null, { status: 204 });
       }
@@ -122,6 +132,10 @@ function renderScorer() {
 }
 
 const fieldButton = () => screen.getByTestId("scorer-field-button");
+const reads = (spy: { mock: { calls: unknown[][] } }, url: string) =>
+  spy.mock.calls.filter(([u, i]) => String(u) === url && ((i as RequestInit | undefined)?.method ?? "GET") === "GET").length;
+/** Lets settled reads render. */
+const flush = () => act(async () => {});
 
 describe("Scorer shell: the field question", () => {
   it("lists teamwork fields by set, then skills fields, then I move around", async () => {
@@ -190,11 +204,32 @@ describe("Scorer shell: the field question", () => {
     expect(writes.map((w) => w.method)).toEqual(["PUT", "DELETE"]);
   });
 
+  it("keeps no roaming flag when clearing the binding fails", async () => {
+    serve({ binding: { field_id: 11, field_name: "Field 1" }, failDelete: true });
+    renderScorer();
+    fireEvent.click(await screen.findByTestId("scorer-field-button"));
+    fireEvent.click(await screen.findByRole("button", { name: "I move around (no field)" }));
+    expect(await screen.findByText("That did not go through. Try again.")).toBeInTheDocument();
+    expect(localStorage.getItem("scorer.roaming.1")).toBeNull();
+    expect(screen.getByTestId("field-question")).toBeInTheDocument();
+  });
+
   it("a bound tablet skips the question", async () => {
     serve({ binding: { field_id: 13, field_name: "Field 3" } });
     renderScorer();
     expect(await screen.findByTestId("teamwork-flow")).toBeInTheDocument();
     expect(fieldButton()).toHaveTextContent("Field 3 ▾");
+  });
+
+  it("starts the flow afresh when the binding moves to another field while idle", async () => {
+    const { state } = serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const { bus } = renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    const mounted = flowMounts.count;
+    state.binding = { field_id: 12, field_name: "Field 2" };
+    act(() => bus.emit({ event: "scorer_binding_changed", data: { device_id: 7 } }));
+    await waitFor(() => expect(screen.getByTestId("flow-field")).toHaveTextContent("Field 2"));
+    expect(flowMounts.count).toBe(mounted + 1);
   });
 
   it("asks again when the binding is cleared while the flow is idle", async () => {
@@ -217,9 +252,7 @@ describe("Scorer shell: the field question", () => {
     const before = bindingReads();
     act(() => bus.emit({ event: "scorer_binding_changed", data: { device_id: 7 } }));
     await waitFor(() => expect(bindingReads()).toBeGreaterThan(before));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    await flush();
     expect(screen.getByTestId("teamwork-flow")).toBeInTheDocument();
     expect(fieldButton()).toHaveTextContent("Field 1 ▾");
     expect(screen.queryByTestId("field-question")).not.toBeInTheDocument();
@@ -230,16 +263,18 @@ describe("Scorer shell: the field question", () => {
   });
 
   it("waits for the flow to be idle before asking for the new session's field", async () => {
-    const { state } = serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const { state, spy } = serve({ binding: { field_id: 11, field_name: "Field 1" } });
     const { bus } = renderScorer();
     await screen.findByTestId("teamwork-flow");
     fireEvent.click(screen.getByRole("button", { name: "busy" }));
     state.session = 2;
     state.binding = null;
+    const eventReads = reads(spy, "/api/event");
     act(() => bus.emit({ event: "active_session_changed", data: { session_id: 2 } }));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
+    await waitFor(() => expect(reads(spy, "/api/event")).toBeGreaterThan(eventReads));
+    await waitFor(() => expect(reads(spy, "/api/fields?session_id=2")).toBe(1));
+    await waitFor(() => expect(reads(spy, "/api/field-sets?session_id=2")).toBe(1));
+    await flush();
     expect(screen.getByTestId("teamwork-flow")).toBeInTheDocument();
     expect(screen.getByTestId("flow-session")).toHaveTextContent("1");
     expect(screen.queryByTestId("field-question")).not.toBeInTheDocument();
@@ -250,15 +285,15 @@ describe("Scorer shell: the field question", () => {
   });
 
   it("waits for the flow to be idle before showing the waiting screen when the session ends", async () => {
-    const { state } = serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const { state, spy } = serve({ binding: { field_id: 11, field_name: "Field 1" } });
     const { bus } = renderScorer();
     await screen.findByTestId("teamwork-flow");
     fireEvent.click(screen.getByRole("button", { name: "busy" }));
     state.session = null;
+    const eventReads = reads(spy, "/api/event");
     act(() => bus.emit({ event: "active_session_changed", data: { session_id: null } }));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
+    await waitFor(() => expect(reads(spy, "/api/event")).toBeGreaterThan(eventReads));
+    await flush();
     expect(screen.getByTestId("teamwork-flow")).toBeInTheDocument();
     expect(screen.queryByText("Waiting for the organiser to start a session")).not.toBeInTheDocument();
 
@@ -301,6 +336,41 @@ describe("Scorer shell: the gear menu", () => {
     fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "我的场地" }));
     expect(await screen.findByTestId("field-question")).toBeInTheDocument();
     expect(screen.getByText("你在哪个场地？")).toBeInTheDocument();
+  });
+
+  it("keeps the chosen language after a reload", async () => {
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const first = renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "中文" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "设置" })).toBeInTheDocument());
+    expect(localStorage.getItem("device.language")).toBe("zh");
+    first.unmount();
+
+    // A reload starts i18n afresh in English, then applies the stored choice.
+    await i18n.changeLanguage("en");
+    await applyStoredLanguage();
+    renderScorer();
+    expect(await screen.findByRole("button", { name: "设置" })).toBeInTheDocument();
+  });
+
+  it("closes the menu on a tap outside it and on Escape, but not on a tap inside", async () => {
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    const gear = screen.getByRole("button", { name: "Settings" });
+    fireEvent.click(gear);
+    fireEvent.pointerDown(within(screen.getByTestId("scorer-menu")).getByText("Tablet 1"));
+    expect(gear).toHaveAttribute("aria-expanded", "true");
+    fireEvent.pointerDown(screen.getByTestId("teamwork-flow"));
+    expect(gear).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("scorer-menu")).not.toBeVisible();
+
+    fireEvent.click(gear);
+    expect(gear).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(gear).toHaveAttribute("aria-expanded", "false");
   });
 
   it("My field opens the question even while the flow is busy", async () => {

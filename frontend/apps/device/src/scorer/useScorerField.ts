@@ -90,9 +90,10 @@ export function useScorerField(): ScorerFieldInfo {
       if (sessionId === null) return false;
       try {
         if (choice === "roaming") {
+          if (queryClient.getQueryData(["scorerBinding", sessionId])) await api.clearBinding();
+          // Only once the binding is gone, so a failed clear leaves no flag.
           writeRoaming(sessionId, true);
           setRoaming((r) => ({ ...r, [sessionId]: true }));
-          if (queryClient.getQueryData(["scorerBinding", sessionId])) await api.clearBinding();
           queryClient.setQueryData(["scorerBinding", sessionId], null);
         } else {
           const result = await api.setBinding(choice);
