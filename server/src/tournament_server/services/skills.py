@@ -43,6 +43,16 @@ def plugin_types(plugin: LoadedPlugin | None) -> list[dict[str, Any]]:
     ]
 
 
+def time_left_types(plugin: LoadedPlugin | None) -> frozenset[str]:
+    """Keys of the skills types whose plugin entry sets time_left_breaks_ties
+    to True: for those, time left is the last tie-breaker."""
+    if plugin is None:
+        return frozenset()
+    return frozenset(
+        item["key"] for item in plugin.module.skills_types() if item.get("time_left_breaks_ties") is True
+    )
+
+
 def run_seconds(plugin: LoadedPlugin | None, skills_type: str) -> int | None:
     """One skills type's run length in seconds, or None when there is no
     plugin, no such type, or no usable length; a caller that needs it
@@ -113,7 +123,11 @@ def attempt_numbers(attempts: Iterable[SkillsAttempt]) -> dict[int, int]:
 
 
 def compute_rankings(
-    db: Session, type_keys: list[str], tab: str, sessions: list[TournamentSession]
+    db: Session,
+    type_keys: list[str],
+    tab: str,
+    sessions: list[TournamentSession],
+    time_types: frozenset[str] = frozenset(),
 ) -> list[SkillsRankingRow]:
     """Skills rankings over the given sessions' attempts, as the rankings
     endpoint shows them. Awards reuse this."""
@@ -123,12 +137,13 @@ def compute_rankings(
     ).scalars().all()
     team_numbers = {team.id: team.number for team in db.execute(select(Team)).scalars().all()}
     return rank_skills(
-        [AttemptScore(a.session_id, a.team_id, a.skills_type, a.score) for a in attempts],
+        [AttemptScore(a.session_id, a.team_id, a.skills_type, a.score, a.seconds_left) for a in attempts],
         type_keys,
         tab,
         skills_depth(allowed.values()),
         {s.id: session_order_key(s.session_date, s.id) for s in sessions},
         team_numbers,
+        time_types,
     )
 
 

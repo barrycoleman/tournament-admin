@@ -664,3 +664,31 @@ def test_moments_invalid_entries_fail_naming_the_key(tmp_path, moments, needle):
     check = _match_format_check_with_moments(tmp_path, moments)
     assert not check.passed
     assert needle in check.message
+
+
+def _with_flag(value):
+    return _GOOD_SKILLS.replace('"run_seconds": 45}', f'"run_seconds": 45, "time_left_breaks_ties": {value}}}')
+
+
+def test_time_left_breaks_ties_must_be_a_boolean(tmp_path):
+    report = run_conformance_checks(_write_skills_plugin(tmp_path, _with_flag('"yes"')))
+    check = _named(report, "skills_types() shape")
+    assert not check.passed and "time_left_breaks_ties" in check.message
+
+
+def test_time_left_breaks_ties_boolean_passes(tmp_path):
+    report = run_conformance_checks(_write_skills_plugin(tmp_path, _with_flag("True")))
+    assert report.passed, [c for c in report.checks if not c.passed]
+
+
+def test_finals_time_left_breaks_ties_is_checked(tmp_path):
+    for value, passes in (("1", False), ("True", True)):
+        folder = tmp_path / f"p{passes}"
+        folder.mkdir()
+        _write_skills_plugin(folder, _GOOD_SKILLS)
+        code = (folder / "plugin.py").read_text()
+        (folder / "plugin.py").write_text(
+            code + f"\n_mf = match_format\ndef match_format():\n    return {{**_mf(), 'finals_time_left_breaks_ties': {value}}}\n"
+        )
+        check = _named(run_conformance_checks(folder), "match_format() shape")
+        assert check.passed is passes

@@ -28,6 +28,7 @@ _SKILLS_KEY_PATTERN = re.compile(r"[a-z0-9_]+")
 # "overall" names the rankings tab that sums every type, so no type may use it.
 RESERVED_SKILLS_KEYS = {"overall"}
 _SKILLS_TYPE_KEYS = {"key", "label", "run_seconds"}
+_SKILLS_TYPE_OPTIONAL_KEYS = {"time_left_breaks_ties"}
 _REQUIRED_FIELD_KEYS = {
     "name",
     "label",
@@ -224,6 +225,12 @@ def _check_match_format(module: Any) -> CheckResult:
             f"finals_format must be one of {sorted(VALID_FINALS_FORMATS)}, got "
             f"{result['finals_format']!r}",
         )
+    if "finals_time_left_breaks_ties" in result and not isinstance(
+        result["finals_time_left_breaks_ties"], bool
+    ):
+        return CheckResult(
+            "match_format() shape", False, "finals_time_left_breaks_ties must be true or false"
+        )
     default_cycle = result.get("default_cycle_time_seconds")
     if default_cycle is not None:
         match_seconds = result["autonomous_seconds"] + result["driver_seconds"]
@@ -373,9 +380,20 @@ def _check_skills_types(module: Any) -> CheckResult:
         return CheckResult(name, False, "must return a list")
     seen: set[str] = set()
     for item in types:
-        if not isinstance(item, dict) or set(item) != _SKILLS_TYPE_KEYS:
+        if (
+            not isinstance(item, dict)
+            or not _SKILLS_TYPE_KEYS <= set(item)
+            or set(item) - _SKILLS_TYPE_KEYS - _SKILLS_TYPE_OPTIONAL_KEYS
+        ):
             return CheckResult(
-                name, False, "each type must be a dict with exactly 'key', 'label' and 'run_seconds'"
+                name,
+                False,
+                "each type must be a dict with exactly 'key', 'label' and 'run_seconds', "
+                "and optionally 'time_left_breaks_ties'",
+            )
+        if "time_left_breaks_ties" in item and not isinstance(item["time_left_breaks_ties"], bool):
+            return CheckResult(
+                name, False, f"type {item['key']!r} time_left_breaks_ties must be true or false"
             )
         key, label, run_seconds = item["key"], item["label"], item["run_seconds"]
         if not isinstance(key, str) or not _SKILLS_KEY_PATTERN.fullmatch(key):

@@ -31,6 +31,7 @@ class AttemptScore:
     team_id: int
     skills_type: str
     score: int
+    seconds_left: int | None = None
 
 
 @dataclass
@@ -62,15 +63,34 @@ def _type_lists(attempts: Iterable[AttemptScore]) -> dict[str, list[int]]:
     return {key: sorted(scores, reverse=True) for key, scores in lists.items()}
 
 
+def _best_times(attempts: Iterable[AttemptScore]) -> dict[str, int]:
+    """Per type, the time left (a missing one counts 0) of its best attempt:
+    among equal top scores, the highest time."""
+    best: dict[str, tuple[int, int]] = {}
+    for attempt in attempts:
+        candidate = (attempt.score, attempt.seconds_left or 0)
+        if attempt.skills_type not in best or candidate > best[attempt.skills_type]:
+            best[attempt.skills_type] = candidate
+    return {key: value[1] for key, value in best.items()}
+
+
 def _tab_entry(
-    lists: dict[str, list[int]], type_keys: Sequence[str], tab: str, depth: int
+    lists: dict[str, list[int]],
+    type_keys: Sequence[str],
+    tab: str,
+    depth: int,
+    times: Mapping[str, int] = {},
+    time_types: frozenset[str] = frozenset(),
 ) -> tuple[tuple, int, list[int]] | None:
     """(key, displayed score, attempts best-first) for one team in one session, or None if unlisted."""
     if tab != OVERALL:
         scores = lists.get(tab)
         if not scores:
             return None
-        return tuple(_present(score) for score in scores), scores[0], list(scores)
+        key = [_present(score) for score in scores]
+        if tab in time_types:
+            key.append(_present(times.get(tab, 0)))
+        return tuple(key), scores[0], list(scores)
     if not any(lists.get(key) for key in type_keys):
         return None
     bests = [lists[key][0] if lists.get(key) else None for key in type_keys]
@@ -80,6 +100,9 @@ def _tab_entry(
     for index in range(1, depth):
         at_depth = [lists[k][index] for k in type_keys if len(lists.get(k, ())) > index]
         key.append(_present(sum(at_depth)) if at_depth else _MISSING)
+    opted_in = [k for k in type_keys if k in time_types and lists.get(k)]
+    if opted_in:
+        key.append(_present(sum(times.get(k, 0) for k in opted_in)))
     flat = [value for k in type_keys for value in lists.get(k, [])]
     return tuple(key), score, flat
 
@@ -91,14 +114,18 @@ def rank_skills(
     depth: int,
     session_order: Mapping[int, tuple],
     team_numbers: Mapping[int, str],
+    time_types: frozenset[str] = frozenset(),
 ) -> list[SkillsRankingRow]:
+    """`time_types` are the type keys whose plugin entry lets time left break
+    ties: it adds one last element to a key, so it only separates teams that
+    tie on every score."""
     by_team_session: dict[tuple[int, int], list[AttemptScore]] = defaultdict(list)
     for attempt in attempts:
         by_team_session[(attempt.team_id, attempt.session_id)].append(attempt)
 
     best: dict[int, tuple[tuple, int, int, list[int]]] = {}
     for (team_id, session_id), group in by_team_session.items():
-        entry = _tab_entry(_type_lists(group), type_keys, tab, depth)
+        entry = _tab_entry(_type_lists(group), type_keys, tab, depth, _best_times(group), time_types)
         if entry is None:
             continue
         key, score, flat = entry

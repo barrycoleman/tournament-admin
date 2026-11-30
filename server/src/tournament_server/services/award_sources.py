@@ -166,7 +166,9 @@ def _skills(db: Session, plugin: LoadedPlugin | None, award: Award, division_id:
         sessions = list(
             db.execute(select(TournamentSession).where(TournamentSession.event_id == event.id)).scalars().all()
         )
-    rows = skills_service.compute_rankings(db, type_keys, tab, sessions)
+    rows = skills_service.compute_rankings(
+        db, type_keys, tab, sessions, skills_service.time_left_types(plugin)
+    )
     if division_id is not None:
         in_division = set(db.execute(select(Team.id).where(Team.division_id == division_id)).scalars().all())
         rows = [row for row in rows if row.team_id in in_division]

@@ -318,7 +318,9 @@ def get_skills_rankings(
         )
     else:
         sessions = [_session_or_404(db, session_id)]
-    rows = skills.compute_rankings(db, type_keys, tab, sessions)
+    rows = skills.compute_rankings(
+        db, type_keys, tab, sessions, skills.time_left_types(get_optional_game_plugin(request, event))
+    )
     return [
         SkillsRankingRowRead(
             rank=row.rank, team_id=row.team_id, score=row.score, attempts=row.attempts, session_id=row.session_id

@@ -227,7 +227,10 @@ Interface (documented as a `typing.Protocol`/ABC):
   *As built: both take the skills type key, and a required
   `skills_types()` lists the types in tie-break priority order, each as
   `{key, label, run_seconds}` (`run_seconds`, a positive integer, is a
-  skills run's timer length on a skills field).*
+  skills run's timer length on a skills field). An entry may add an
+  optional boolean `time_left_breaks_ties`, and `match_format()` an optional
+  boolean `finals_time_left_breaks_ties`, making the time left at an early
+  end the last tie-breaker for skills rankings and score-chase finals).*
 
 Plugin authors are told to keep field `name`s stable across versions:
 because scoresheets are stored as plain JSON using those names, old data

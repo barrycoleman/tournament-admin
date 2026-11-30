@@ -408,6 +408,7 @@ def recompute_finals_results(db: Session, bracket: FinalsBracket, game_plugin) -
     ).scalars().all()
 
     scores: dict[int, int] = {}
+    seconds_left: dict[int, int] = {}
     for match in matches:
         alliance = db.execute(
             select(Alliance).where(Alliance.match_id == match.id)
@@ -423,6 +424,7 @@ def recompute_finals_results(db: Session, bracket: FinalsBracket, game_plugin) -
             game_plugin, score_record, team_flags.alliance_team_ids(db, alliance.id), finals=True
         )
         scores[match.bracket_alliance_id] = effective_score
+        seconds_left[match.bracket_alliance_id] = match.seconds_left_at_finish or 0
 
     if not scores:
         return
@@ -434,8 +436,15 @@ def recompute_finals_results(db: Session, bracket: FinalsBracket, game_plugin) -
         ).scalars().all()
     }
 
+    # Time left is the last tie-breaker, before the seed, only when the plugin opts in.
+    time_breaks_ties = game_plugin.module.match_format().get("finals_time_left_breaks_ties") is True
     ordered = sorted(
-        scores.items(), key=lambda item: (-item[1], seeds[item[0]])
+        scores.items(),
+        key=lambda item: (
+            -item[1],
+            -seconds_left[item[0]] if time_breaks_ties else 0,
+            seeds[item[0]],
+        ),
     )
 
     for rank, (bracket_alliance_id, score) in enumerate(ordered, start=1):
