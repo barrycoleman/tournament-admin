@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/i18nSetup";
 
@@ -313,6 +313,8 @@ describe("device app", () => {
     });
     render(<App />);
     await screen.findByText("Field 1 Tablet");
+    // The socket opens in an effect after the first paint of the home screen.
+    await waitFor(() => expect(sockets).toHaveLength(1));
     expect(sockets[0].url).toContain("/ws/active-session?token=a");
     act(() => sockets[0].onclose?.({ code: 4403 }));
     expect(await screen.findByText("This device is disabled.")).toBeInTheDocument();
@@ -339,6 +341,8 @@ describe("device app", () => {
     );
     render(<App />);
     await screen.findByText("Field 1 Tablet");
+    // The socket opens in an effect after the first paint of the home screen.
+    await waitFor(() => expect(sockets).toHaveLength(1));
     act(() => sockets[0].onopen?.());
     expect(screen.queryByText("Can't reach the server. Retrying…")).not.toBeInTheDocument();
     act(() => sockets[0].onclose?.({ code: 1006 }));
@@ -360,6 +364,8 @@ describe("device app", () => {
     });
     render(<App />);
     await screen.findByText("Field 1 Tablet");
+    // The socket opens in an effect after the first paint of the home screen.
+    await waitFor(() => expect(sockets).toHaveLength(1));
     expect(signIns).toBe(1);
     act(() => sockets[0].onclose?.({ code: 1008 }));
     await act(() => vi.advanceTimersByTimeAsync(0));

@@ -16,6 +16,17 @@
     "askAdmin": "请管理员启用 {{name}}。"
   },
   "scorer": {
+    "whichField": "你在哪个场地？",
+    "teamworkFields": "团队赛场地",
+    "skillsFields": "技能赛场地",
+    "roaming": "我会四处走动（不固定场地）",
+    "allFields": "所有场地",
+    "myField": "我的场地",
+    "language": "语言",
+    "waitingSession": "等待组织者开始一个场次",
+    "settings": "设置",
+    "placeholder": "计分功能即将在此开放。",
+    "languageNames": { "en": "English", "zh": "中文" },
     "picking": {
       "captain": "联盟 {{n}} · 队长",
       "whoInvite": "你邀请哪支队伍？",

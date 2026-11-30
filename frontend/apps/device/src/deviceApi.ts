@@ -93,7 +93,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 /** A body that isn't the JSON we expect (an HTML page from a proxy, a cut-off
  * answer) is treated like no answer at all, so callers retry instead of
  * stalling on an error they don't expect. */
-async function readJson<T>(response: Response): Promise<T> {
+export async function readJson<T>(response: Response): Promise<T> {
   try {
     const body: unknown = await response.json();
     if (body === null || typeof body !== "object") throw new Error("not an object");
@@ -170,13 +170,13 @@ export async function getAudio(path: string, accessToken: string): Promise<Array
   return response.arrayBuffer();
 }
 
-/** An authorized POST with an optional JSON body; a non-2xx answer throws an
- * ApiStatusError carrying the status and the server's `detail` text. */
-export async function postJson<T>(path: string, body: unknown, accessToken: string): Promise<T> {
+/** An authorized request with an optional JSON body; a non-2xx answer throws
+ * an ApiStatusError carrying the status and the server's `detail` text. */
+export async function sendAuthorized(method: string, path: string, accessToken: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await send(path, {
-    method: "POST",
+    method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -190,5 +190,25 @@ export async function postJson<T>(path: string, body: unknown, accessToken: stri
     }
     throw new ApiStatusError(response.status, detail);
   }
-  return readJson<T>(response);
+  return response;
+}
+
+/** A JSON answer that may be a literal `null`; anything else unreadable is
+ * treated like no answer at all (see readJson). */
+export async function readNullableJson<T>(response: Response): Promise<T | null> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Unreachable();
+  }
+  if (body === null) return null;
+  if (typeof body !== "object") throw new Unreachable();
+  return body as T;
+}
+
+/** An authorized POST with an optional JSON body; a non-2xx answer throws an
+ * ApiStatusError carrying the status and the server's `detail` text. */
+export async function postJson<T>(path: string, body: unknown, accessToken: string): Promise<T> {
+  return readJson<T>(await sendAuthorized("POST", path, accessToken, body));
 }

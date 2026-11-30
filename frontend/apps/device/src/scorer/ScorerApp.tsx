@@ -1,19 +1,18 @@
 import { useCallback, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import type { DeviceSelf } from "../deviceApi";
 import { TokenContext } from "../display/api";
 import { EventBusContext, useLiveEvents, type EventBus } from "../display/events";
 import { useLiveRefresh } from "../display/useLiveRefresh";
-import { HomeScreen } from "../screens/HomeScreen";
 import { PickingScreen } from "./PickingScreen";
+import { ScorerHome } from "./ScorerHome";
 import { useSelectingFinals } from "./useActiveFinals";
 
 const RETRY_MS = 5_000;
 const SAFETY_REFETCH_MS = 60_000;
 
-/** A paired scorer or referee tablet. A screen switch picks what to show;
- * the scoring screens will join the picking screen here. */
+/** A paired scorer or referee tablet: partner picking while a finals bracket
+ * is selecting, otherwise the scorer home (field question and scoring flows). */
 export function ScorerApp({
   accessToken,
   device,
@@ -54,7 +53,6 @@ export function ScorerApp({
 }
 
 function ScorerScreens({ device, unreachable }: { device: DeviceSelf; unreachable: boolean }) {
-  const { t } = useTranslation();
   const queryClient = useQueryClient();
   useLiveRefresh();
   // The event read carries the active session, which the display refresh map
@@ -63,12 +61,7 @@ function ScorerScreens({ device, unreachable }: { device: DeviceSelf; unreachabl
   const selecting = useSelectingFinals();
   return (
     <main className="device-screen scorer">
-      {unreachable && (
-        <p className="device-banner" role="status">
-          {t("unreachable")}
-        </p>
-      )}
-      {selecting ? <PickingScreen bracket={selecting} /> : <HomeScreen device={device} />}
+      <ScorerHome device={device} unreachable={unreachable} override={selecting ? <PickingScreen bracket={selecting} /> : null} />
     </main>
   );
 }

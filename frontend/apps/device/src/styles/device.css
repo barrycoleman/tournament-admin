@@ -81,3 +81,38 @@ body {
 .picking__answer--decline { background: #d33a3a; }
 .picking__answer:disabled, .picking__team:disabled { cursor: not-allowed; }
 .picking__cancel { min-height: 3rem; padding: 0.5rem 1.5rem; background: none; border: 0; color: var(--device-muted); font: inherit; font-size: 1.1rem; text-decoration: underline; cursor: pointer; }
+
+/* Scorer / referee tablet: shell (top bar, gear menu, field question).
+ * Touch targets are at least 48px; layouts work from 768px wide. */
+.device-screen.scorer { justify-content: flex-start; align-items: stretch; padding: 0; gap: 0; }
+.scorer-topbar { position: sticky; top: 0; z-index: 10; background: var(--device-bg); border-bottom: 1px solid color-mix(in srgb, var(--device-muted) 35%, transparent); }
+.scorer-topbar__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1rem; }
+.scorer-topbar__field, .scorer-topbar__gear, .scorer-menu__item {
+  min-height: 48px; min-width: 48px; padding: 0.5rem 1rem; border: 2px solid var(--device-accent); border-radius: 0.75rem;
+  background: transparent; color: inherit; font: inherit; font-size: 1.25rem; cursor: pointer;
+}
+.scorer-topbar__field { font-weight: 700; }
+.scorer-topbar__gear { font-size: 1.5rem; line-height: 1; padding: 0.5rem 0.75rem; }
+.scorer-topbar__offline { margin: 0; padding: 0.75rem 1rem; background: var(--device-banner-bg); color: var(--device-banner-fg); font-size: 1.25rem; }
+.scorer-menu { position: absolute; right: 1rem; top: calc(100% + 0.25rem); display: flex; flex-direction: column; gap: 0.75rem; min-width: 16rem; padding: 1rem; border-radius: 0.75rem; background: var(--device-bg); border: 1px solid color-mix(in srgb, var(--device-muted) 50%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); text-align: left; }
+.scorer-menu[hidden] { display: none; }
+.scorer-menu__group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.scorer-menu__label { width: 100%; color: var(--device-muted); }
+.scorer-menu__item[aria-pressed="true"] { background: var(--device-accent); color: var(--device-bg); }
+.scorer-menu__device { display: flex; flex-direction: column; margin: 0; padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--device-muted) 35%, transparent); }
+.scorer-menu__device-name { font-weight: 700; font-size: 1.25rem; }
+.scorer-menu__device-role { color: var(--device-muted); }
+.scorer-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 1.5rem 1rem; }
+.scorer-waiting { margin: 0; font-size: clamp(1.5rem, 4vw, 2.5rem); color: var(--device-muted); }
+.field-question { display: flex; flex-direction: column; gap: 1.5rem; width: 100%; max-width: 64rem; text-align: left; }
+.field-question__title { margin: 0; text-align: center; font-size: clamp(1.75rem, 4vw, 2.75rem); }
+.field-question__section { display: flex; flex-direction: column; gap: 0.75rem; }
+.field-question__purpose { margin: 0; font-size: 1.5rem; }
+.field-question__set-name { margin: 0 0 0.5rem; font-size: 1.1rem; font-weight: 600; color: var(--device-muted); }
+.field-question__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.75rem; }
+.field-question__field, .field-question__roaming {
+  min-height: 4.5rem; padding: 0.75rem; border: 2px solid var(--device-accent); border-radius: 0.75rem;
+  background: transparent; color: inherit; font: inherit; font-size: 1.5rem; font-weight: 700; cursor: pointer;
+}
+.field-question__roaming { border-style: dashed; font-weight: 600; }
+.field-question__field:disabled, .field-question__roaming:disabled { opacity: 0.6; cursor: wait; }

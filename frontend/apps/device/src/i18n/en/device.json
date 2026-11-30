@@ -16,6 +16,17 @@
     "askAdmin": "Ask an admin to enable {{name}}."
   },
   "scorer": {
+    "whichField": "Which field are you on?",
+    "teamworkFields": "Teamwork fields",
+    "skillsFields": "Skills fields",
+    "roaming": "I move around (no field)",
+    "allFields": "All fields",
+    "myField": "My field",
+    "language": "Language",
+    "waitingSession": "Waiting for the organiser to start a session",
+    "settings": "Settings",
+    "placeholder": "Scoring opens here soon.",
+    "languageNames": { "en": "English", "zh": "中文" },
     "picking": {
       "captain": "Alliance {{n}} · Captain",
       "whoInvite": "Who do you invite?",

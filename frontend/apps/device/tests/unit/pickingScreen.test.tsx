@@ -166,7 +166,9 @@ describe("Scorer shell picking screen", () => {
     expect(await screen.findByTestId("picking-screen")).toBeInTheDocument();
     current = [bracket(null, "in_progress")];
     act(() => bus.emit({ event: "finals_changed", data: {} }));
-    expect(await screen.findByText("Tablet 1")).toBeInTheDocument();
-    expect(screen.queryByTestId("picking-screen")).not.toBeInTheDocument();
+    // The device name stays in the top bar's menu on every screen, so wait
+    // for the picking screen itself to go.
+    await waitFor(() => expect(screen.queryByTestId("picking-screen")).not.toBeInTheDocument());
+    expect(screen.getByText("Tablet 1")).toBeInTheDocument();
   });
 });
