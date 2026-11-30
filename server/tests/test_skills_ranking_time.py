@@ -56,3 +56,8 @@ def test_no_opt_in_leaves_keys_unchanged():
     attempts = [a(1, "driver", 50, 7), a(2, "driver", 50, 2)]
     with_time = rank_skills(attempts, ["autonomous", "driver"], "driver", 3, ORDER, NUMBERS)
     assert [(r.rank, r.team_id) for r in with_time] == [(1, 1), (1, 2)]
+
+
+def test_time_is_compared_after_all_scores_even_with_different_attempt_counts():
+    attempts = [a(1, "driver", 50, 45), a(1, "driver", 40), a(2, "driver", 50), a(2, "driver", 40), a(2, "driver", 30)]
+    assert ranks(attempts, "driver", DRIVER) == [(1, 2), (2, 1)]

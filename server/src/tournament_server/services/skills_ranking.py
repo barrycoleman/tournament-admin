@@ -87,10 +87,11 @@ def _tab_entry(
         scores = lists.get(tab)
         if not scores:
             return None
-        key = [_present(score) for score in scores]
+        key = tuple(_present(score) for score in scores)
         if tab in time_types:
-            key.append(_present(times.get(tab, 0)))
-        return tuple(key), scores[0], list(scores)
+            # Nested so time is compared only after every score, never against another team's next attempt.
+            key = (key, _present(times.get(tab, 0)))
+        return key, scores[0], list(scores)
     if not any(lists.get(key) for key in type_keys):
         return None
     bests = [lists[key][0] if lists.get(key) else None for key in type_keys]
