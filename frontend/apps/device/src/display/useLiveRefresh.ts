@@ -18,7 +18,7 @@ const REFRESH: Record<string, readonly string[]> = {
   qualification_status_changed: ["matches"],
   ranking_updated: ["rankings"],
   skills_changed: ["skillsRankings", "skillsAttempts"],
-  skills_settings_changed: ["skillsSettings", "skillsRankings"],
+  skills_settings_changed: ["skillsSettings", "skillsRankings", "sessionSkills"],
   participation_changed: ["participants"],
   finals_changed: ["finals", "matches"],
   sounds_changed: ["sounds"],

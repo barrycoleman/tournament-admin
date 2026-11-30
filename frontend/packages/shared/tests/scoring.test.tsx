@@ -397,6 +397,16 @@ describe("useSkillsRun", () => {
     );
   }
 
+  it("refresh reads the set again without waiting for an event", async () => {
+    const server = fakeServer({ "/api/field-sets/9/skills": skillsSet(null) });
+    const { result } = renderRun(server);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.run).toBeNull();
+    server.gets["/api/field-sets/9/skills"] = skillsSet(RUN);
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.run?.id).toBe(40));
+  });
+
   it("sends nothing more after unmount, since a queued change could land on a later run", async () => {
     const server = fakeServer({ "/api/field-sets/9/skills": skillsSet(RUN) });
     const { result, unmount } = renderRun(server);

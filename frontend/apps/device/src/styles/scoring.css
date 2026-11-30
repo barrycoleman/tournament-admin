@@ -1,4 +1,4 @@
-/* Scorer tablet: the teamwork flow and the shared scoring page
+/* Scorer tablet: the teamwork and skills flows and the shared scoring page
  * (packages/shared/src/scoring), which uses the admin app's class names
  * (.btn, .panel, .alert, .scoring*, .score-review*, .scoresheet*). The admin
  * app styles those in its components.css; this file gives the tablet the same
@@ -184,7 +184,52 @@
 .scorer .score-review__total { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
 .scorer .score-review__stopped { margin: 0; font-size: var(--text-lg); font-weight: 700; }
 
+/* Skills flow: team list, team and run type, field timer, timer strip */
+.scorer .skills-teams { display: flex; flex-direction: column; gap: var(--space-3); }
+.scorer .skills-teams__search { width: 100%; max-width: 24rem; }
+.scorer .skills-teams__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.scorer .skills-team {
+  width: 100%; min-height: 64px; display: grid; grid-template-columns: 7rem 1fr auto; align-items: center; gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4); font: inherit; font-size: var(--text-lg); text-align: left; cursor: pointer; color: var(--color-text);
+  background: var(--color-bg-elevated); border: 2px solid var(--color-border); border-radius: var(--radius);
+}
+.scorer .skills-team:disabled { cursor: not-allowed; opacity: 0.6; }
+.scorer .skills-team__number { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.scorer .skills-team__name { color: var(--device-muted); overflow-wrap: anywhere; }
+.scorer .skills-team__left { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-4); font-weight: 600; font-variant-numeric: tabular-nums; }
+.scorer .skills-team__type.is-none { color: var(--device-muted); text-decoration: line-through; font-weight: 400; }
+.scorer .skills-team--none .skills-team__left { color: var(--device-muted); font-weight: 400; }
+.scorer .skills-pick { display: flex; flex-direction: column; gap: var(--space-4); }
+.scorer .skills-pick__types { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.scorer .skills-type { display: flex; flex-direction: column; gap: var(--space-2); }
+.scorer .skills-type__go {
+  min-height: 96px; font: inherit; font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 700; cursor: pointer;
+  border-radius: var(--radius); border: 2px solid var(--device-accent); background: var(--device-accent); color: var(--color-accent-contrast);
+}
+.scorer .skills-type__go:disabled { cursor: not-allowed; }
+.scorer .skills-type--none .skills-type__go { background: var(--color-bg-sunken); border-color: var(--color-border); color: var(--device-muted); text-decoration: line-through; }
+.scorer .skills-type__stats { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.scorer .skills-pick__total { margin: 0; font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.scorer .skills-timer { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); text-align: center; }
+.scorer .skills-timer__team { margin: 0; font-size: var(--text-xl); }
+.scorer .skills-timer__clock { margin: 0; font-size: clamp(4rem, 14vw, 8rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.scorer .skills-timer__phase { margin: 0; color: var(--device-muted); font-size: var(--text-lg); }
+.scorer .skills-timer .form-actions { justify-content: center; }
+.scorer .skills-strip {
+  position: sticky; top: 0; z-index: 2; width: 100%; min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4); font: inherit; font-size: var(--text-lg); text-align: left; cursor: pointer; color: var(--color-text);
+  background: var(--color-bg-elevated); border: 2px solid var(--device-accent); border-radius: var(--radius);
+}
+.scorer .skills-strip__team { font-weight: 700; }
+.scorer .skills-strip__clock { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.scorer .skills-strip .skills-timer__phase { margin-inline-start: auto; }
+.scorer .skills-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: var(--space-5) var(--space-4); background: rgb(0 0 0 / 0.45); overflow-y: auto; }
+.scorer .skills-overlay__sheet { width: 100%; max-width: 40rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); text-align: center; }
+.scorer .skills-overlay__sheet .form-actions { justify-content: center; }
+
 @media (max-width: 719px) {
   .scorer .scoring__columns { grid-template-columns: 1fr; }
   .scorer .match-row { grid-template-columns: 4rem 1fr; }
+  .scorer .skills-team { grid-template-columns: 5rem 1fr; }
+  .scorer .skills-team__left { grid-column: 1 / -1; justify-content: flex-start; }
 }

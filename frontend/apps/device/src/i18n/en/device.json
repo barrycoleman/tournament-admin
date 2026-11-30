@@ -61,6 +61,28 @@
       "stale": "Someone else just answered — updated.",
       "failed": "That did not go through. Try again.",
       "waiting": "Waiting for the organiser…"
+    },
+    "skills": {
+      "pickTeam": "Pick a team",
+      "search": "Search by team number",
+      "left": "{{type}} {{count}} left",
+      "leftCount": "{{count}} left",
+      "noneLeft": "No runs left",
+      "used": "{{count}} used",
+      "best": "Best: {{score}}",
+      "noBest": "—",
+      "total": "Skills total: {{score}}",
+      "runOf": "{{type}} run {{n}} of {{max}}",
+      "backToTeams": "← Teams",
+      "goScoring": "Go to scoring →",
+      "discard": "Discard run",
+      "leaveShared": "This field will leave the shared timer",
+      "leaveSharedGo": "Continue",
+      "noRunsLeft": "This team has no {{type}} runs left",
+      "nextTeam": "Next team",
+      "reviewWithTeam": "Review with team →",
+      "close": "Close",
+      "noTeams": "No checked-in teams yet."
     }
   },
   "scoring": {

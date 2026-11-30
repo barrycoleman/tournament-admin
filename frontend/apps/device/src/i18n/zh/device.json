@@ -61,6 +61,28 @@
       "stale": "其他人刚刚已回应，已更新。",
       "failed": "操作未成功，请重试。",
       "waiting": "等待组织者操作…"
+    },
+    "skills": {
+      "pickTeam": "选择队伍",
+      "search": "按队号搜索",
+      "left": "{{type}} 剩 {{count}} 次",
+      "leftCount": "剩 {{count}} 次",
+      "noneLeft": "没有剩余次数",
+      "used": "已用 {{count}} 次",
+      "best": "最高：{{score}}",
+      "noBest": "—",
+      "total": "技能赛总分：{{score}}",
+      "runOf": "{{type}} 第 {{n}} 次，共 {{max}} 次",
+      "backToTeams": "← 队伍列表",
+      "goScoring": "去计分 →",
+      "discard": "放弃挑战",
+      "leaveShared": "此场地将脱离共享计时",
+      "leaveSharedGo": "继续",
+      "noRunsLeft": "这支队伍已没有剩余的{{type}}次数",
+      "nextTeam": "下一支队伍",
+      "reviewWithTeam": "与队伍核对 →",
+      "close": "关闭",
+      "noTeams": "还没有已签到的队伍。"
     }
   },
   "scoring": {

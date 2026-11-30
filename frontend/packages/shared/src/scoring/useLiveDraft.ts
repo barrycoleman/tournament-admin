@@ -679,6 +679,8 @@ export interface SkillsRunState {
   violations: SubmitViolation[] | null;
   discard: () => void;
   timerAction: (target: "field" | "set", action: SkillsTimerAction) => void;
+  /** Reads the set again now (after this app created a run itself, say). */
+  refresh: () => void;
   /** The field is no longer a skills field of this set. */
   gone: boolean;
   error: string | null;
@@ -893,6 +895,9 @@ function createSkillsController(get: () => UseSkillsRunOptions, rerender: () => 
         void load();
       })();
     },
+    refresh() {
+      if (state.alive) void load();
+    },
     snapshot(connected: boolean): SkillsRunState {
       return {
         set: state.set,
@@ -908,6 +913,7 @@ function createSkillsController(get: () => UseSkillsRunOptions, rerender: () => 
         violations: state.violations,
         discard: this.discard,
         timerAction: this.timerAction,
+        refresh: this.refresh,
         gone: state.gone,
         error: state.error,
       };

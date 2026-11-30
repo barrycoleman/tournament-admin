@@ -86,6 +86,10 @@ export interface SkillsSettings {
   attempts: Record<string, number>;
   types: { key: string; label: string; run_seconds?: number | null }[];
 }
+/** GET /api/sessions/{id}/skills: each skills type with the runs a team may take in this session. */
+export interface SessionSkills {
+  types: { key: string; label: string; run_seconds: number | null; allowed: number }[];
+}
 export interface SkillsRankingRow {
   rank: number;
   team_id: number;
@@ -174,6 +178,8 @@ export const paths = {
   liveScores: (fieldSetId: number) => `/api/displays/live-scores?field_set_id=${fieldSetId}`,
   participants: (sessionId: number) => `/api/sessions/${sessionId}/participants`,
   skillsAttempts: (sessionId: number) => `/api/sessions/${sessionId}/skills/attempts`,
+  sessionSkills: (sessionId: number) => `/api/sessions/${sessionId}/skills`,
+  skillsSchema: (skillsType: string) => `/api/skills/types/${encodeURIComponent(skillsType)}/schema`,
   finals: (sessionId: number, divisionId: number | null) =>
     divisionId === null
       ? `/api/finals?session_id=${sessionId}`
@@ -226,6 +232,17 @@ export function useOptionalSkillsSet(fieldSetId: number | null) {
 export const useEventSounds = () => useJson<EventSound[]>(["sounds"], paths.sounds);
 export const useSkillsAttempts = (sessionId: number) =>
   useJson<SkillsAttempt[]>(["skillsAttempts", sessionId], paths.skillsAttempts(sessionId));
+export const useSessionSkills = (sessionId: number) =>
+  useJson<SessionSkills>(["sessionSkills", sessionId], paths.sessionSkills(sessionId));
+/** A skills type's scoresheet, or nothing (no request) before a type is known. */
+export function useSkillsSchema(skillsType: string | null) {
+  const fetchJson = useFetchJson();
+  return useQuery({
+    queryKey: ["skillsSchema", skillsType],
+    queryFn: () => fetchJson<ScoresheetFieldInfo[]>(paths.skillsSchema(skillsType!)),
+    enabled: skillsType !== null,
+  });
+}
 export const useParticipants = (sessionId: number) =>
   useJson<Participant[]>(["participants", sessionId], paths.participants(sessionId));
 export const useFinals = (sessionId: number, divisionId: number | null) =>

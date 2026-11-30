@@ -18,7 +18,8 @@ export interface SkillsRunPanelProps {
   typeLabel?: (key: string) => string;
 }
 
-function timerSeconds(
+/** Seconds left on a run's or set's timer at `now`; `fullLength` stands in while it has never started. */
+export function timerSeconds(
   timer: { phase: SkillsPhase; deadline: string | null; paused: boolean; remaining_seconds: number | null },
   fullLength: number | null,
   now: number
@@ -29,7 +30,7 @@ function timerSeconds(
 }
 
 /** A timer's buttons. End and Reset ask first, like the match clock's. */
-function TimerButtons({
+export function TimerButtons({
   label,
   phase,
   paused,
