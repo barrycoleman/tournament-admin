@@ -4,11 +4,13 @@ import type { DeviceSelf } from "../deviceApi";
 import { LANGUAGES, chooseLanguage } from "../language";
 
 /** The bar on every scorer screen (spec §3): the field choice, the offline
- * banner and the ⚙ menu (My field, Language, the device name). */
+ * banner and the ⚙ menu (My field, Skills… off a skills field, Language, the
+ * device name). */
 export function TopBar({
   device,
   fieldLabel,
   onChangeField,
+  onSkills = null,
   unreachable,
 }: {
   device: DeviceSelf;
@@ -16,6 +18,8 @@ export function TopBar({
   fieldLabel: string | null;
   /** Asks the field question again; absent when there is no session. */
   onChangeField: (() => void) | null;
+  /** Asks for a skills field only; absent on a skills field or with none in the session. */
+  onSkills?: (() => void) | null;
   unreachable: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -76,6 +80,18 @@ export function TopBar({
             }}
           >
             {t("scorer.myField")}
+          </button>
+        )}
+        {onSkills && (
+          <button
+            type="button"
+            className="scorer-menu__item"
+            onClick={() => {
+              setOpen(false);
+              onSkills();
+            }}
+          >
+            {t("scorer.skillsEntry")}
           </button>
         )}
         <div className="scorer-menu__group" role="group" aria-label={t("scorer.language")}>

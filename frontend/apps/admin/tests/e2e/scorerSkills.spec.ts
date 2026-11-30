@@ -173,4 +173,18 @@ test.describe.serial("scorer tablet: skills", () => {
     await expect(teamRow("82B")).toContainText("Autonomous 3 left", { timeout: 10_000 });
     expect(await attemptsOf(request, "82B")).toHaveLength(3);
   });
+
+  test("a roaming tablet reaches a skills field through Skills… in the gear menu", async () => {
+    await tablet.getByTestId("scorer-field-button").click();
+    await tablet.getByRole("button", { name: "I move around (no field)" }).click();
+    await expect(tablet.getByTestId("scorer-field-button")).toHaveText("All fields ▾");
+
+    await tablet.getByRole("button", { name: "Settings" }).click();
+    await tablet.getByTestId("scorer-menu").getByRole("button", { name: "Skills…" }).click();
+    const question = tablet.getByTestId("field-question");
+    await expect(question.getByRole("heading", { name: "Which skills field are you on?" })).toBeVisible();
+    await question.getByRole("button", { name: "S1", exact: true }).click();
+    await expect(tablet.getByTestId("scorer-field-button")).toHaveText("S1 ▾");
+    await expect(teamRow("81A")).toContainText("Driver 2 left");
+  });
 });

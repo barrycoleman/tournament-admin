@@ -373,6 +373,39 @@ describe("Scorer shell: the gear menu", () => {
     expect(gear).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("Skills… asks for a skills field only, and picking one binds it and opens the skills flow", async () => {
+    const { writes } = serve();
+    renderScorer();
+    fireEvent.click(await screen.findByRole("button", { name: "I move around (no field)" }));
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "busy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "Skills…" }));
+    const question = await screen.findByTestId("field-question");
+    expect(within(question).getByRole("heading", { level: 1 })).toHaveTextContent("Which skills field are you on?");
+    expect(within(question).getAllByRole("button").map((b) => b.textContent)).toEqual(["Skills A", "I move around (no field)"]);
+    fireEvent.click(within(question).getByRole("button", { name: "Skills A" }));
+    expect(await screen.findByTestId("skills-flow")).toBeInTheDocument();
+    expect(writes).toContainEqual({ method: "PUT", url: "/api/devices/me/binding", body: { field_id: 21 } });
+    expect(fieldButton()).toHaveTextContent("Skills A ▾");
+
+    // On a skills field the entry is gone; My field asks with every field again.
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const menu = screen.getByTestId("scorer-menu");
+    expect(within(menu).queryByRole("button", { name: "Skills…" })).not.toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("button", { name: "My field" }));
+    expect(await screen.findByRole("heading", { name: "Which field are you on?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Field 1" })).toBeInTheDocument();
+  });
+
+  it("has no Skills… entry when the session has no skills field", async () => {
+    serve({ session: 2 });
+    renderScorer();
+    await screen.findByTestId("field-question");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(within(screen.getByTestId("scorer-menu")).queryByRole("button", { name: "Skills…" })).not.toBeInTheDocument();
+  });
+
   it("My field opens the question even while the flow is busy", async () => {
     serve({ binding: { field_id: 11, field_name: "Field 1" } });
     renderScorer();

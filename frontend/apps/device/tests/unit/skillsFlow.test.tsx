@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "../../src/i18nSetup";
 import { TokenContext } from "../../src/display/api";
 import { EventBusContext, createEventBus } from "../../src/display/events";
+import { useLiveRefresh } from "../../src/display/useLiveRefresh";
 import { SkillsFlow } from "../../src/scorer/SkillsFlow";
 
 const team = (id: number, number: string) => ({ id, number, name: `Team ${number}`, division_id: null, city: null, state: null, country: null });
@@ -38,6 +39,8 @@ interface Served {
   run: Run | null;
   attempts: ReturnType<typeof attempt>[];
   submit: () => Response;
+  /** A created run shows on the field's read; false keeps it hidden, as before the read catches up. */
+  createShowsRun: boolean;
 }
 
 function serve(init: Partial<Served> = {}) {
@@ -46,6 +49,7 @@ function serve(init: Partial<Served> = {}) {
     run: init.run ?? null,
     attempts: init.attempts ?? [],
     submit: init.submit ?? (() => json({})),
+    createShowsRun: init.createShowsRun ?? true,
   };
   const writes: { method: string; url: string; body: unknown }[] = [];
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -68,7 +72,7 @@ function serve(init: Partial<Served> = {}) {
     if (/^\/api\/skills\/types\/\w+\/schema$/.test(url)) return json(SCHEMA);
     if (url === "/api/fields/21/skills-run" && method === "POST") {
       const created = run({ team_id: body.team_id, team_number: TEAMS[body.team_id - 1].number, skills_type: body.skills_type, follows_set: body.follows_set ?? true });
-      state.run = created;
+      if (state.createShowsRun) state.run = created;
       return json(created, 201);
     }
     if (url === "/api/fields/21/skills-run" && method === "DELETE") {
@@ -89,12 +93,21 @@ function serve(init: Partial<Served> = {}) {
 
 const getTok = () => "tok";
 
+/** The app's live refresh map, as ScorerApp mounts it. */
+function LiveRefresh() {
+  useLiveRefresh();
+  return null;
+}
+
 function Providers({ children, bus }: { children: ReactNode; bus: ReturnType<typeof createEventBus> }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
   return (
     <QueryClientProvider client={client}>
       <TokenContext.Provider value={getTok}>
-        <EventBusContext.Provider value={bus}>{children}</EventBusContext.Provider>
+        <EventBusContext.Provider value={bus}>
+          <LiveRefresh />
+          {children}
+        </EventBusContext.Provider>
       </TokenContext.Provider>
     </QueryClientProvider>
   );
@@ -179,6 +192,24 @@ describe("Skills flow: team list and run type", () => {
     expect(await screen.findByTestId("skills-timer")).toHaveTextContent("1:00");
     expect(screen.getByTestId("skills-timer")).toHaveTextContent("101A Team 101A · Driver");
     await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it("a double tap on a type creates one run, and the buttons stay busy until the run shows", async () => {
+    const { writes, state } = serve({ createShowsRun: false });
+    const { bus } = renderFlow();
+    await waitFor(() => expect(teamRow("101A")).toBeEnabled());
+    fireEvent.click(teamRow("101A"));
+    const driver = await screen.findByRole("button", { name: "Driver" });
+    fireEvent.click(driver);
+    fireEvent.click(driver);
+    await waitFor(() => expect(writes.filter((write) => write.url === "/api/fields/21/skills-run")).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Driver" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Autonomous" })).toBeDisabled();
+
+    state.run = run();
+    act(() => bus.emit({ event: "skills_run_changed", data: { field_set_id: 5, field_id: 21 } }));
+    expect(await screen.findByTestId("skills-timer")).toBeInTheDocument();
   });
 
   it("a run of the set's own type follows the set", async () => {
@@ -312,6 +343,66 @@ describe("Skills flow: a run on the field", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "Discard run" }));
     await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", url: "/api/fields/21/skills-run", body: undefined }));
     expect(await screen.findByTestId("skills-team-101A")).toBeInTheDocument();
+  });
+
+  it("another 409 on submit shows the server's reason, still with Discard", async () => {
+    const { state, json } = serve({ run: run({ phase: "ended", data: { score: 3 }, score: 3 }) });
+    state.submit = () => json({ detail: "Team 101A is not checked in for this session." }, 409);
+    renderFlow();
+    fireEvent.click(await screen.findByRole("button", { name: "Review with team →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Team 101A is not checked in for this session.");
+    expect(alert).not.toHaveTextContent("runs left");
+    expect(within(alert).getByRole("button", { name: "Discard run" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teams agree: Submit" })).toBeDisabled();
+  });
+
+  it.each([
+    { name: "a new best", earlier: 9, shown: "Best: 14 · 1 left" },
+    { name: "an earlier better score", earlier: 20, shown: "Best: 20 · 1 left" },
+  ])("the saved screen counts the run before the attempts are read again ($name)", async ({ earlier, shown }) => {
+    const { state, json } = serve({ run: run({ phase: "ended", data: { score: 14 }, score: 14 }), attempts: [attempt(1, 1, "driver", earlier)] });
+    // The server took the attempt, but the list read still answers the old one.
+    state.submit = () => {
+      state.run = null;
+      return json(attempt(2, 1, "driver", 14));
+    };
+    renderFlow();
+    fireEvent.click(await screen.findByRole("button", { name: "Review with team →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    const saved = await screen.findByTestId("skills-saved");
+    expect(saved).toHaveTextContent(shown);
+    await act(async () => {});
+    expect(saved).toHaveTextContent(shown);
+  });
+
+  it("keeps the review's run number when the attempts are read again while it shows", async () => {
+    const { state, bus, spy } = (() => {
+      const served = serve({ run: run({ phase: "ended", data: { score: 3 }, score: 3 }), attempts: [attempt(1, 1, "driver", 9)] });
+      return { ...served, ...renderFlow() };
+    })();
+    const attemptReads = () => spy.mock.calls.filter(([url]) => String(url) === "/api/sessions/1/skills/attempts").length;
+    fireEvent.click(await screen.findByRole("button", { name: "Review with team →" }));
+    expect(screen.getByRole("region", { name: "101A Team 101A · Driver run 2 of 3" })).toBeInTheDocument();
+    const before = attemptReads();
+    state.attempts = [attempt(1, 1, "driver", 9), attempt(2, 1, "driver", 7), attempt(3, 1, "driver", 8)];
+    act(() => bus.emit({ event: "skills_changed", data: { session_id: 1 } }));
+    await waitFor(() => expect(attemptReads()).toBe(before + 1));
+    await act(async () => {});
+    expect(screen.getByRole("region", { name: "101A Team 101A · Driver run 2 of 3" })).toBeInTheDocument();
+  });
+
+  it("the timer overlay takes focus, closes on Escape and gives focus back to the strip", async () => {
+    serve({ run: run({ phase: "ended", remaining_seconds: 0 }) });
+    renderFlow();
+    const strip = await screen.findByTestId("skills-timer-strip");
+    fireEvent.click(strip);
+    const dialog = screen.getByRole("dialog", { name: "Field timer" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByTestId("skills-timer-strip"));
   });
 
   it("goes back to the team list when the run is discarded elsewhere", async () => {

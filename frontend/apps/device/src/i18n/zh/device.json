@@ -17,6 +17,8 @@
   },
   "scorer": {
     "whichField": "你在哪个场地？",
+    "whichSkillsField": "你在哪个技能场地？",
+    "skillsEntry": "技能赛…",
     "teamworkFields": "团队赛场地",
     "skillsFields": "技能赛场地",
     "roaming": "我会四处走动（不固定场地）",

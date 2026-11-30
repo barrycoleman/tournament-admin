@@ -17,6 +17,8 @@
   },
   "scorer": {
     "whichField": "Which field are you on?",
+    "whichSkillsField": "Which skills field are you on?",
+    "skillsEntry": "Skills…",
     "teamworkFields": "Teamwork fields",
     "skillsFields": "Skills fields",
     "roaming": "I move around (no field)",

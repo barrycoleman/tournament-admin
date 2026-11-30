@@ -3,13 +3,16 @@ import { useTranslation } from "react-i18next";
 import type { FieldPurpose, ListedField } from "./scorerApi";
 
 /** "Which field are you on?" (scorer app spec §3.1): teamwork fields by set,
- * then skills fields by set, then "I move around". */
+ * then skills fields by set, then "I move around". With `only`, just that
+ * purpose's fields are offered ("Skills…" from the ⚙ menu, spec §3.7). */
 export function FieldQuestion({
   fields,
   onChoose,
+  only,
 }: {
   fields: ListedField[];
   onChoose: (choice: number | "roaming") => Promise<boolean>;
+  only?: FieldPurpose;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -55,14 +58,14 @@ export function FieldQuestion({
 
   return (
     <section className="field-question" data-testid="field-question">
-      <h1 className="field-question__title">{t("scorer.whichField")}</h1>
+      <h1 className="field-question__title">{only === "skills" ? t("scorer.whichSkillsField") : t("scorer.whichField")}</h1>
       {failed && (
         <p className="picking__notice" role="status">
           {t("scorer.picking.failed")}
         </p>
       )}
-      {section("teamwork", t("scorer.teamworkFields"))}
-      {section("skills", t("scorer.skillsFields"))}
+      {only !== "skills" && section("teamwork", t("scorer.teamworkFields"))}
+      {only !== "teamwork" && section("skills", t("scorer.skillsFields"))}
       <button type="button" className="field-question__roaming" disabled={busy} onClick={() => void choose("roaming")}>
         {t("scorer.roaming")}
       </button>

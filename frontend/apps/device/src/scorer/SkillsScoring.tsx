@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ScoreReview,
@@ -11,6 +11,12 @@ import {
 } from "@tournament-admin/shared";
 import { RunPhase, RunTimerControls, useRunSeconds } from "./SkillsTimer";
 import { useScorerT } from "./useTeamworkData";
+
+/** A Submit refused with 409 (spec §7): the team's runs of the type are used up, or the server's other reason. */
+export interface SubmitRefusal {
+  noRunsLeft: boolean;
+  detail: string;
+}
 
 export interface SkillsScoringProps {
   run: SkillsRun;
@@ -25,8 +31,8 @@ export interface SkillsScoringProps {
   reviewing: boolean;
   onReview: () => void;
   onBackToEdit: () => void;
-  /** The last Submit was refused because the team has no runs of this type left (spec §7). */
-  noRunsLeft: boolean;
+  /** Why the last Submit was refused with 409; Discard is offered. */
+  refusal: SubmitRefusal | null;
 }
 
 /**
@@ -61,10 +67,27 @@ function SkillsSheet({ run, live, schema, defaults, typeLabel, typeSeconds, onRe
   const scorerT = useScorerT();
   const seconds = useRunSeconds(run, live, typeSeconds);
   const [timerOpen, setTimerOpen] = useState(false);
+  const stripRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
   const values = { ...defaults, ...run.data };
+
+  // Focus moves into the timer controls on open and back to the strip on close; Escape closes them.
+  useEffect(() => {
+    if (timerOpen) dialogRef.current?.focus();
+    else if (wasOpen.current) stripRef.current?.focus();
+    wasOpen.current = timerOpen;
+    if (!timerOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTimerOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [timerOpen]);
   return (
     <div className="scoring skills-scoring">
       <button
+        ref={stripRef}
         type="button"
         className="skills-strip"
         data-testid="skills-timer-strip"
@@ -77,7 +100,14 @@ function SkillsSheet({ run, live, schema, defaults, typeLabel, typeSeconds, onRe
       </button>
       {timerOpen && (
         <div className="skills-overlay">
-          <div className="skills-overlay__sheet panel" role="dialog" aria-modal="true" aria-label={t("scoring.skills.fieldTimer")}>
+          <div
+            ref={dialogRef}
+            tabIndex={-1}
+            className="skills-overlay__sheet panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("scoring.skills.fieldTimer")}
+          >
             <h2>{t("scoring.skills.fieldTimer")}</h2>
             <p className="skills-timer__clock">{formatClock(seconds)}</p>
             <RunPhase run={run} />
@@ -115,14 +145,14 @@ function SkillsSheet({ run, live, schema, defaults, typeLabel, typeSeconds, onRe
   );
 }
 
-function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRuns, onBackToEdit, noRunsLeft }: SkillsScoringProps) {
+function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRuns, onBackToEdit, refusal }: SkillsScoringProps) {
   const { t } = useTranslation();
   const scorerT = useScorerT();
   const secondsLeft = run.phase === "ended" && run.ended_early ? run.remaining_seconds : null;
   const busy = live.pending > 0 || live.submitting || live.offline;
   return (
     <div className="scoring scoring--review">
-      <Banners live={live} hideError={noRunsLeft} />
+      <Banners live={live} hideError={refusal !== null} />
       <ScoreReview
         t={scorerT}
         schema={schema}
@@ -149,9 +179,9 @@ function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRu
           </button>
         </div>
       )}
-      {noRunsLeft && (
+      {refusal && (
         <div className="alert alert-danger" role="alert">
-          <p>{t("scorer.skills.noRunsLeft", { type: typeLabel })}</p>
+          <p>{refusal.noRunsLeft || !refusal.detail ? t("scorer.skills.noRunsLeft", { type: typeLabel }) : refusal.detail}</p>
           <button className="btn btn-danger" type="button" onClick={() => live.discard()}>
             {t("scorer.skills.discard")}
           </button>
@@ -161,7 +191,7 @@ function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRu
         <button className="btn btn-large" type="button" onClick={onBackToEdit}>
           {t("scoring.backToEdit")}
         </button>
-        <button className="btn btn-primary btn-large" type="button" disabled={busy || noRunsLeft} onClick={() => live.submit()}>
+        <button className="btn btn-primary btn-large" type="button" disabled={busy || refusal !== null} onClick={() => live.submit()}>
           {live.submitting ? t("scoring.submitting") : t("scoring.teamsAgreeSubmit")}
         </button>
       </div>

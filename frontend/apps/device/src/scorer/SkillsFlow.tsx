@@ -13,12 +13,25 @@ import {
 import { useFields, useParticipants, useSessionSkills, useSkillsAttempts, useSkillsSchema, useTeamsById } from "../display/api";
 import { useScoringRequest } from "./scorerApi";
 import { skillsCounts } from "./skillsCounts";
-import { SkillsScoring } from "./SkillsScoring";
+import { SkillsScoring, type SubmitRefusal } from "./SkillsScoring";
 import { SkillsTeamList, type SkillsTeamRow } from "./SkillsTeamList";
 import { SkillsTeamPick } from "./SkillsTeamPick";
 import { SkillsTimer } from "./SkillsTimer";
 import type { FlowProps } from "./TeamworkFlow";
 import { useScoringSocket } from "./useTeamworkData";
+
+/** The server's refusal when the team has used every run of the type (services/skills.py). */
+const RUNS_USED = /\bhas used all \d+ .+ attempts\.$/;
+
+/** The team's runs of the type when the review opened, so its title and the
+ * saved screen don't move when the attempts are read again meanwhile. */
+interface ReviewBase {
+  runId: number;
+  teamId: number;
+  skillsType: string;
+  used: number;
+  best: number | null;
+}
 
 type SkillsScreen =
   | { screen: "list" }
@@ -57,16 +70,20 @@ function SkillsField({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<SkillsScreen>({ screen: "list" });
+  // A run is being created: true from the tap until the run shows, so a double tap makes one run.
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [noRunsLeft, setNoRunsLeft] = useState(false);
+  const [refusal, setRefusal] = useState<SubmitRefusal | null>(null);
+  const [reviewBase, setReviewBase] = useState<ReviewBase | null>(null);
 
   const sessionSkills = useSessionSkills(sessionId).data;
   const attempts = useSkillsAttempts(sessionId).data;
   const participants = useParticipants(sessionId).data;
   const teams = useTeamsById();
 
-  // A submit refused with 409 means the team's last run of the type went elsewhere meanwhile (spec §7).
+  // A submit refused with 409: the team's last run of the type went elsewhere
+  // meanwhile (spec §7), or another reason the server gives (not checked in).
   const baseRequest = useScoringRequest();
   const request = useMemo<ScoringRequest>(() => {
     const submitPath = scoringPaths.skillsRunSubmit(fieldId);
@@ -74,7 +91,10 @@ function SkillsField({
       try {
         return await baseRequest(path, options);
       } catch (error) {
-        if (path === submitPath && error instanceof ApiError && error.status === 409) setNoRunsLeft(true);
+        if (path === submitPath && error instanceof ApiError && error.status === 409) {
+          const detail = typeof error.detail === "string" ? error.detail : "";
+          setRefusal({ noRunsLeft: RUNS_USED.test(detail), detail });
+        }
         throw error;
       }
     };
@@ -89,12 +109,8 @@ function SkillsField({
   const run = live.run;
   if (run && run.skills_type !== runType) setRunType(run.skills_type);
 
-  // The run last on this field, for the saved screen once it is gone.
-  const lastRun = useRef<{ teamId: number; skillsType: string } | null>(null);
-  if (run) lastRun.current = { teamId: run.team_id, skillsType: run.skills_type };
-
   const runId = run?.id ?? null;
-  useEffect(() => setNoRunsLeft(false), [runId]);
+  useEffect(() => setRefusal(null), [runId]);
 
   // A run on the field (reloaded, or started by the admin) opens at once from
   // any screen outside a run; one that is gone ends the run screens: saved
@@ -109,6 +125,12 @@ function SkillsField({
     if (hasRun && (screen === "list" || screen === "pick" || screen === "saved")) setState({ screen: ended ? "score" : "timer" });
     else if (!hasRun && (screen === "timer" || screen === "score" || screen === "review")) setState({ screen: saved ? "saved" : "list" });
   }, [loading, hasRun, ended, screen, saved]);
+
+  useEffect(() => {
+    if (screen === "pick") return;
+    creatingRef.current = false;
+    setCreating(false);
+  }, [screen]);
 
   const idle = screen === "list" || screen === "saved";
   useEffect(() => onIdleChange(idle), [idle, onIdleChange]);
@@ -135,6 +157,8 @@ function SkillsField({
       return <SkillsTimer run={run} live={live} typeLabel={typeLabel} typeSeconds={typeSeconds} onScoring={() => setState({ screen: "score" })} />;
     }
     if (!schema) return <p>{t("scoring.loading")}</p>;
+    const now = countsFor(run.team_id)[run.skills_type];
+    const base = reviewBase?.runId === run.id ? reviewBase : null;
     return (
       <SkillsScoring
         run={run}
@@ -143,20 +167,34 @@ function SkillsField({
         defaults={defaults}
         typeLabel={typeLabel}
         typeSeconds={typeSeconds}
-        runNumber={(countsFor(run.team_id)[run.skills_type]?.used ?? 0) + 1}
+        runNumber={(base?.used ?? now?.used ?? 0) + 1}
         maxRuns={type?.allowed ?? 0}
         reviewing={screen === "review"}
-        onReview={() => setState({ screen: "review" })}
+        onReview={() => {
+          setReviewBase({ runId: run.id, teamId: run.team_id, skillsType: run.skills_type, used: now?.used ?? 0, best: now?.best ?? null });
+          setState({ screen: "review" });
+        }}
         onBackToEdit={() => setState({ screen: "score" })}
-        noRunsLeft={noRunsLeft}
+        refusal={refusal}
       />
     );
   }
 
   if (screen === "saved" && live.saved) {
-    const last = lastRun.current;
-    const count = last ? countsFor(last.teamId)[last.skillsType] : undefined;
     const label = typeOf(live.saved.skills_type)?.label ?? live.saved.skills_type;
+    // Until the attempts are read again, count the saved run in by hand.
+    let count: { best: number | null; left: number } | undefined;
+    if (reviewBase) {
+      const read = countsFor(reviewBase.teamId)[reviewBase.skillsType];
+      const score = live.saved.score;
+      count =
+        read && read.used > reviewBase.used
+          ? read
+          : {
+              best: reviewBase.best === null ? score : Math.max(reviewBase.best, score),
+              left: Math.max(0, (allowed[reviewBase.skillsType] ?? 0) - reviewBase.used - 1),
+            };
+    }
     return (
       <div className="saved-next" data-testid="skills-saved">
         <p className="saved-next__done" role="status">
@@ -179,6 +217,8 @@ function SkillsField({
   if (screen === "pick") {
     const team = teams.get(state.teamId);
     const pick = async (skillsType: string) => {
+      if (creatingRef.current) return;
+      creatingRef.current = true;
       setCreating(true);
       setCreateError(null);
       const setType = live.set?.timer.skills_type ?? types[0]?.key;
@@ -187,10 +227,11 @@ function SkillsField({
           method: "POST",
           body: { team_id: state.teamId, skills_type: skillsType, follows_set: skillsType !== setType ? false : undefined },
         });
+        // Busy until the run shows, which moves on to the timer.
         live.refresh();
       } catch (error) {
         setCreateError(errorText(error) ?? t("scoring.error"));
-      } finally {
+        creatingRef.current = false;
         setCreating(false);
       }
     };
