@@ -39,7 +39,7 @@ const BOTH: SessionSkillsType[] = [
 ];
 
 function attempt(id: number, team_id: number, skills_type: string, number: number, score: number): SkillsAttemptRead {
-  return { id, team_id, skills_type, number, score, data: { score }, recorded_at: "", updated_at: "", field_id: null };
+  return { id, team_id, skills_type, number, score, data: { score }, recorded_at: "", updated_at: "", field_id: null, seconds_left: null };
 }
 
 interface StubOptions {
@@ -47,7 +47,7 @@ interface StubOptions {
   types?: SessionSkillsType[];
   override?: Record<string, number> | null;
   attempts?: SkillsAttemptRead[];
-  onPost?: (body: { team_id: number; skills_type: string; data: { score: number } }) => unknown;
+  onPost?: (body: { team_id: number; skills_type: string; data: { score: number }; seconds_left?: number | null }) => unknown;
   onPut?: (body: unknown) => unknown;
 }
 
@@ -188,7 +188,7 @@ describe("SessionSkillsRoute", () => {
     expect(await within(region).findByText("Saved: 25 points")).toBeInTheDocument();
     expect(calls("POST", "/api/sessions/1/skills/attempts")[0][1]).toEqual({
       method: "POST",
-      body: { team_id: 1, skills_type: "autonomous", data: { score: 25 } },
+      body: { team_id: 1, skills_type: "autonomous", data: { score: 25 }, seconds_left: null },
     });
     expect(within(region).getByLabelText("Score")).toHaveValue("0");
   });
@@ -302,5 +302,44 @@ describe("SessionSkillsRoute", () => {
     fireEvent.click(within(region).getByRole("button", { name: "Change team" }));
     await pickTeam(region, "101 Alpha");
     expect(await within(region).findByLabelText("Score")).toHaveValue("0");
+  });
+
+  it("sends the optional time left with a recorded attempt, and null when it is blank", async () => {
+    stub();
+    renderSkills();
+    const region = await recordRegion();
+    await pickTeam(region, "101 Alpha");
+    const timeLeft = await within(region).findByLabelText("Time left (seconds)");
+    expect(timeLeft).toHaveValue("");
+    fireEvent.change(await within(region).findByLabelText("Score"), { target: { value: "25" } });
+    fireEvent.change(timeLeft, { target: { value: "12" } });
+    fireEvent.click(within(region).getByRole("button", { name: "Save attempt" }));
+    await within(region).findByText("Saved: 25 points");
+    expect(calls("POST", "/api/sessions/1/skills/attempts")[0][1]).toEqual({
+      method: "POST",
+      body: { team_id: 1, skills_type: "autonomous", data: { score: 25 }, seconds_left: 12 },
+    });
+
+    fireEvent.change(within(region).getByLabelText("Score"), { target: { value: "30" } });
+    fireEvent.click(within(region).getByRole("button", { name: "Save attempt" }));
+    await waitFor(() => expect(calls("POST", "/api/sessions/1/skills/attempts")).toHaveLength(2));
+    expect(calls("POST", "/api/sessions/1/skills/attempts")[1][1]).toEqual({
+      method: "POST",
+      body: { team_id: 1, skills_type: "autonomous", data: { score: 30 }, seconds_left: null },
+    });
+  });
+
+  it("shows an attempt's time left in its row only when it has one", async () => {
+    stub({
+      attempts: [
+        { ...attempt(1, 1, "autonomous", 1, 20), seconds_left: 7 },
+        attempt(2, 1, "driver", 1, 34),
+      ],
+    });
+    renderSkills();
+    const table = await screen.findByRole("table", { name: "Attempts" });
+    expect(within(table).getAllByText("0:07 left")).toHaveLength(1);
+    const cells = within(table).getAllByRole("cell");
+    expect(cells.filter((cell) => cell.textContent?.includes("left"))).toHaveLength(1);
   });
 });

@@ -183,6 +183,8 @@
 .result-side__team { flex: 1 1 0; min-width: 0; height: 6vw; font-size: 3.6vw; font-weight: 800; }
 .result--combined .result-side__team { height: 9vw; font-size: 6vw; }
 .result__combined { flex: none; margin: 0; padding: 1vw 0; font-size: 12vw; font-weight: 900; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; background: var(--kiosk-surface); }
+.result__left { flex: none; margin: 0; padding: 0.6vw 0; font-size: 3vw; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; background: var(--kiosk-surface); }
+.results-table__left { display: block; font-size: 0.6em; font-weight: 700; opacity: 0.75; }
 .result .bottom-bar { min-height: 7vw; padding: 0.4vw 3vw; }
 .result .bottom-bar__id { font-size: 2.8vw; }
 

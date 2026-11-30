@@ -184,4 +184,17 @@ describe("SessionMatchesRoute", () => {
     expect(screen.getByRole("link", { name: "View score" })).toHaveAttribute("href", "/sessions/1/matches/2/score");
     expect(screen.getAllByRole("link")).toHaveLength(2);
   });
+
+  it("shows the time left beside a completed match's score link only when it ended early", async () => {
+    stub([
+      { ...MATCHES[0], seconds_left_at_finish: 7 },
+      { ...MATCHES[1], status: "completed", seconds_left_at_finish: null },
+    ]);
+    renderMatches();
+    await screen.findByRole("gridcell", { name: "P1" });
+    expect(screen.getAllByText("0:07 left")).toHaveLength(1);
+    const early = screen.getByRole("row", { name: /Q1/ });
+    expect(early).toHaveTextContent("0:07 left");
+    expect(screen.getByRole("row", { name: /P1/ })).not.toHaveTextContent("left");
+  });
 });

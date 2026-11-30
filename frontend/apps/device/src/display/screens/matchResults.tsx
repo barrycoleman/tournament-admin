@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { scoredMatches } from "@tournament-admin/shared";
+import { formatTimeLeft, scoredMatches } from "@tournament-admin/shared";
 import { useDivisionFilter, useMatchFormat, useMatches, useRanks, useScores, useTeamsById } from "../api";
 import { ScreenFrame, ScreenNotice, WaitingForData } from "../components/ScreenFrame";
 import { FitLine } from "../components/FitText";
@@ -44,7 +44,12 @@ function MatchResultsScreen({ context, onDone, fitSeconds }: ScreenProps) {
               const dim = (side: "red" | "blue") => (outcome !== null && outcome !== "tie" && outcome !== side ? " is-loser" : "");
               return (
                 <tr key={match.id}>
-                  <th scope="row" className="results-table__match">{match.label}</th>
+                  <th scope="row" className="results-table__match">
+                    {match.label}
+                    {match.seconds_left_at_finish != null && (
+                      <span className="results-table__left">{t("display.timeLeft", { time: formatTimeLeft(match.seconds_left_at_finish) })}</span>
+                    )}
+                  </th>
                   <td className={`results-teams results-teams--red${dim("red")}`}>
                     <FitLine align="end">
                       <span className="team-numbers">{numbers(sides.red)}</span>

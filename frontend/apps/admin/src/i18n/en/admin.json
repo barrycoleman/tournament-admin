@@ -352,7 +352,8 @@
       "goToSchedule": "Go to Schedule",
       "columnScore": "Score",
       "score": "Score",
-      "viewScore": "View score"
+      "viewScore": "View score",
+      "timeLeft": "{{time}} left"
     },
     "fields": {
       "empty": "This session has no fields yet.",
@@ -665,6 +666,8 @@
     }
   },
   "skills": {
+    "timeLeft": "{{time}} left",
+    "timeLeftField": "Time left (seconds)",
     "rankings": {
       "overallTab": "Overall Skills",
       "loading": "Loading skills rankings...",

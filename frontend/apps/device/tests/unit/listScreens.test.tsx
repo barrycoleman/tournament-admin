@@ -198,6 +198,24 @@ describe("match lists", () => {
     expect(rows[1].querySelector(".score-red")).not.toHaveClass("is-loser");
   });
 
+  it("Match Results shows the time left under the match label only when the match ended early", async () => {
+    serveDisplay({
+      ...baseRoutes(),
+      "/api/displays/me": me(pitGroup({ screen: "match_results" })),
+      "/api/matches?session_id=1": [
+        { ...matches[0], seconds_left_at_finish: 7 },
+        { ...matches[1], seconds_left_at_finish: null },
+      ],
+      "/api/scores?session_id=1": scores,
+    });
+    renderDisplay();
+    const rows = within(await screen.findByRole("table", { name: "Match Results" })).getAllByRole("row").slice(1);
+    const early = rows.find((row) => row.querySelector("th")?.textContent?.includes("Q1"))!;
+    const full = rows.find((row) => row.querySelector("th")?.textContent?.includes("Q2"))!;
+    expect(early).toHaveTextContent("0:07 left");
+    expect(full).not.toHaveTextContent("left");
+  });
+
   it("Match Results dims neither side on a tie", async () => {
     serveDisplay({
       ...baseRoutes(),

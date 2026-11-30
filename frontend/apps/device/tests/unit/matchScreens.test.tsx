@@ -145,6 +145,22 @@ describe("Last Scored Match", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("shows the time left under the scores when the match ended early, and nothing otherwise", async () => {
+    serveResult([scoreRow(201, 48), scoreRow(202, 52)], {
+      "/api/matches?session_id=1": [{ ...scored(), seconds_left_at_finish: 7 }],
+    });
+    const first = renderDisplay();
+    expect(await screen.findByTestId("time-left")).toHaveTextContent("0:07 left");
+    first.unmount();
+
+    serveResult([scoreRow(201, 48), scoreRow(202, 52)], {
+      "/api/matches?session_id=1": [{ ...scored(), seconds_left_at_finish: null }],
+    });
+    renderDisplay();
+    await screen.findByTestId("score-red");
+    expect(screen.queryByTestId("time-left")).not.toBeInTheDocument();
+  });
+
   it("tags the red side when it wins", async () => {
     serveResult([scoreRow(201, 60), scoreRow(202, 10)]);
     renderDisplay();

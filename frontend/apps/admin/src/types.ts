@@ -81,6 +81,8 @@ export interface MatchRead {
   status: string;
   is_finals: boolean;
   alliances: AllianceRead[];
+  /** Whole seconds left when the match ended early; null otherwise. */
+  seconds_left_at_finish?: number | null;
 }
 
 export interface MatchFormat {
@@ -236,6 +238,8 @@ export interface SkillsAttemptRead {
   updated_at: string;
   /** The skills field it was scored on; null when entered on the Skills page. */
   field_id: number | null;
+  /** Whole seconds left when the run ended early; null otherwise. */
+  seconds_left?: number | null;
 }
 
 export interface SkillsRankingRead {

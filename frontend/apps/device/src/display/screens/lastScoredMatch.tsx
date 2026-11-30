@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { lastScoredMatch } from "@tournament-admin/shared";
+import { formatTimeLeft, lastScoredMatch } from "@tournament-admin/shared";
 import { useFields, useMatchFormat, useMatches, useRanks, useScores, useTeamsById } from "../api";
 import { FitText } from "../components/FitText";
 import { BottomBar, MatchFrame } from "../components/MatchFrame";
@@ -71,6 +71,11 @@ function LastScoredMatchScreen({ context }: ScreenProps) {
       {combined && (
         <p className="result__combined" data-testid="score-combined">
           {groupScore(combined, byAlliance) ?? "–"}
+        </p>
+      )}
+      {match.seconds_left_at_finish != null && (
+        <p className="result__left" data-testid="time-left">
+          {t("display.timeLeft", { time: formatTimeLeft(match.seconds_left_at_finish) })}
         </p>
       )}
     </MatchFrame>

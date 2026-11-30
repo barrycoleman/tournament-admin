@@ -217,6 +217,7 @@
     "alliance": { "red": "Red alliance", "blue": "Blue alliance" },
     "breakdown": "Score breakdown",
     "noMoreMatches": "No more matches here",
+    "timeLeft": "{{time}} left",
     "nothingScored": "No match has been scored yet",
     "notSetUp": "Not set up for this session",
     "noSession": "No session is running",

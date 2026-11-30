@@ -350,7 +350,8 @@
       "goToSchedule": "前往赛程",
       "columnScore": "分数",
       "score": "计分",
-      "viewScore": "查看分数"
+      "viewScore": "查看分数",
+      "timeLeft": "剩余 {{time}}"
     },
     "fields": {
       "empty": "该场次还没有场地。",
@@ -662,6 +663,8 @@
     }
   },
   "skills": {
+    "timeLeft": "剩余 {{time}}",
+    "timeLeftField": "剩余时间（秒）",
     "rankings": {
       "overallTab": "技能赛总分",
       "loading": "正在加载技能赛排名...",

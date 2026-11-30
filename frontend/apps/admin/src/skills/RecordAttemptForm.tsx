@@ -14,6 +14,7 @@ interface RecordBody {
   team_id: number;
   skills_type: string;
   data: ScoresheetValues;
+  seconds_left: number | null;
 }
 
 export function RecordAttemptForm({
@@ -36,6 +37,7 @@ export function RecordAttemptForm({
   const [teamId, setTeamId] = useState<number | null>(null);
   const [typeKey, setTypeKey] = useState<string | null>(types[0]?.key ?? null);
   const [values, setValues] = useState<ScoresheetValues | null>(null);
+  const [timeLeft, setTimeLeft] = useState("");
   const [savedScore, setSavedScore] = useState<number | null>(null);
   const type = types.find((candidate) => candidate.key === typeKey) ?? types[0] ?? null;
   const schema = useSkillsSchema(type?.key ?? null);
@@ -50,6 +52,7 @@ export function RecordAttemptForm({
     onSuccess: (saved) => {
       setSavedScore(saved.score);
       setValues(null);
+      setTimeLeft("");
       queryClient.invalidateQueries({ queryKey: skillsAttemptsKey(sessionId) });
       queryClient.invalidateQueries({ queryKey: ["skillsRankings"] });
     },
@@ -70,7 +73,13 @@ export function RecordAttemptForm({
   function save() {
     if (!team || !type || inFlight.current) return;
     inFlight.current = true;
-    mutation.mutate({ team_id: team.id, skills_type: type.key, data: current });
+    const trimmed = timeLeft.trim();
+    mutation.mutate({
+      team_id: team.id,
+      skills_type: type.key,
+      data: current,
+      seconds_left: /^\d+$/.test(trimmed) ? Number(trimmed) : null,
+    });
   }
 
   const usedUpId = `${headingId}-used-up`;
@@ -129,6 +138,22 @@ export function RecordAttemptForm({
           }}
         />
       )}
+      <div className="field">
+        <label className="field__label" htmlFor={`${headingId}-time-left`}>
+          {t("skills.timeLeftField")}
+        </label>
+        <input
+          id={`${headingId}-time-left`}
+          className="input"
+          type="text"
+          inputMode="numeric"
+          value={timeLeft}
+          onChange={(event) => {
+            setTimeLeft(event.target.value);
+            resetFeedback();
+          }}
+        />
+      </div>
       {mutation.isError && (!split || split.other.length > 0) && (
         <p className="alert alert-danger" role="alert">
           {split ? split.other.join(" ") : apiErrorMessage(mutation.error, t("errors.generic"))}

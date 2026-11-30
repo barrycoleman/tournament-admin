@@ -217,6 +217,7 @@
     "alliance": { "red": "红方联盟", "blue": "蓝方联盟" },
     "breakdown": "得分明细",
     "noMoreMatches": "这里没有更多比赛",
+    "timeLeft": "剩余 {{time}}",
     "nothingScored": "还没有比赛计分",
     "notSetUp": "本场次尚未设置",
     "noSession": "当前没有进行中的场次",

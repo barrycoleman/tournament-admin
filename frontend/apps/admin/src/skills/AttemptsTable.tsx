@@ -1,5 +1,6 @@
 import { Fragment, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatTimeLeft } from "@tournament-admin/shared";
 import type { FieldRead, SessionSkillsType, SkillsAttemptRead, TeamSummary } from "../types";
 import { buildAttemptRows, filterAttemptRows } from "./attemptsTable";
 import { EditAttemptDialog } from "./EditAttemptDialog";
@@ -90,6 +91,12 @@ export function AttemptsTable({
                             </button>
                             {fieldName(attempt.field_id) && (
                               <span className="table__secondary"> {fieldName(attempt.field_id)}</span>
+                            )}
+                            {attempt.seconds_left != null && (
+                              <span className="table__secondary">
+                                {" "}
+                                {t("skills.timeLeft", { time: formatTimeLeft(attempt.seconds_left) })}
+                              </span>
                             )}
                             </>
                           ) : (

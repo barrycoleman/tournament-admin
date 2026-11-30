@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router-dom";
 import { DataGrid, type Column } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
-import { apiRequest } from "@tournament-admin/shared";
+import { apiRequest, formatTimeLeft } from "@tournament-admin/shared";
 import { formatMatchTime, spansMultipleDays } from "../matchTime";
 import { useSessionMatches } from "../useSessionMatches";
 import type { Division, FieldRead, SessionRead, TeamSummary } from "../types";
@@ -17,6 +17,7 @@ interface MatchGridRow {
   time: string;
   field: string;
   status: string;
+  secondsLeft: number | null;
   alliances: Record<string, string>;
 }
 
@@ -93,6 +94,7 @@ export function SessionMatchesRoute() {
             : t("sessions.matches.noTime"),
           field: m.field_id !== null ? (fieldNameById.get(m.field_id) ?? "") : "",
           status: m.status,
+          secondsLeft: m.seconds_left_at_finish ?? null,
           alliances: Object.fromEntries(
             m.alliances.map((a) => [
               a.station,
@@ -125,9 +127,14 @@ export function SessionMatchesRoute() {
         name: t("sessions.matches.columnScore"),
         renderCell: ({ row }) =>
           row.status === "not_played" ? null : (
-            <Link to={`/sessions/${session.id}/matches/${row.id}/score`}>
-              {row.status === "completed" ? t("sessions.matches.viewScore") : t("sessions.matches.score")}
-            </Link>
+            <>
+              <Link to={`/sessions/${session.id}/matches/${row.id}/score`}>
+                {row.status === "completed" ? t("sessions.matches.viewScore") : t("sessions.matches.score")}
+              </Link>
+              {row.secondsLeft !== null && (
+                <span className="table__secondary"> {t("sessions.matches.timeLeft", { time: formatTimeLeft(row.secondsLeft) })}</span>
+              )}
+            </>
           ),
       },
     ],
