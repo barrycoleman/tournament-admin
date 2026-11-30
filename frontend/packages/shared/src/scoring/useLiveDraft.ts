@@ -269,8 +269,13 @@ function drainsFor(server: object): Map<number, Promise<void>> {
 function afterOtherDrain<T>(server: object, matchId: number, own: Promise<void> | null, task: () => Promise<T>): Promise<T> {
   const other = drainingMatches.get(server)?.get(matchId);
   if (!other || other === own) return task();
-  const capped = Promise.race([other, new Promise<void>((resolve) => setTimeout(resolve, DRAIN_WAIT_MS))]);
-  return capped.then(task);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, DRAIN_WAIT_MS);
+  });
+  return Promise.race([other, cap])
+    .finally(() => clearTimeout(timer))
+    .then(task);
 }
 
 export interface UseLiveDraftOptions {

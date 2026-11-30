@@ -104,9 +104,19 @@ export function createScoringRequest(getToken: () => string): ScoringRequest {
   };
 }
 
+// One request function per token source, kept across screens: the shared
+// scoring hooks key "an older page's changes are still going out" by it, so a
+// match reopened on a fresh screen must get the same function.
+const scoringRequests = new WeakMap<() => string, ScoringRequest>();
+
 export function useScoringRequest(): ScoringRequest {
   const getToken = useContext(TokenContext);
-  return useMemo(() => createScoringRequest(getToken), [getToken]);
+  let request = scoringRequests.get(getToken);
+  if (!request) {
+    request = createScoringRequest(getToken);
+    scoringRequests.set(getToken, request);
+  }
+  return request;
 }
 
 export function useScorerApi(): ScorerApi {

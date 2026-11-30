@@ -516,6 +516,8 @@ describe("review fixes", () => {
     first.unmount();
 
     // The new page reads the draft and sends only once the old queue is done.
+    const setTimer = vi.spyOn(globalThis, "setTimeout");
+    const clearTimer = vi.spyOn(globalThis, "clearTimeout");
     const second = renderDraft(server);
     act(() => second.result.current.setItem(11, "balls", 5));
     await act(async () => {});
@@ -524,6 +526,12 @@ describe("review fixes", () => {
     await act(async () => server.calls[0].resolve(draft({ data: { balls: 4 }, version: 4 })));
     await waitFor(() => expect(server.calls).toHaveLength(2));
     expect(server.calls.map((call) => call.options?.body)).toEqual([{ changes: { balls: 4 } }, { changes: { balls: 5 } }]);
+    // The 10 s cap on that wait is cleared once the drain is done.
+    const caps = setTimer.mock.results.filter((_, i) => setTimer.mock.calls[i][1] === 10_000).map((r) => r.value);
+    expect(caps.length).toBeGreaterThan(0);
+    for (const cap of caps) expect(clearTimer).toHaveBeenCalledWith(cap);
+    setTimer.mockRestore();
+    clearTimer.mockRestore();
     await act(async () => server.calls[1].resolve(draft({ data: { balls: 5 }, version: 5 })));
     await waitFor(() => expect(second.result.current.pending).toBe(0));
     expect(second.result.current.draft?.alliances[0].data).toEqual({ balls: 5 });

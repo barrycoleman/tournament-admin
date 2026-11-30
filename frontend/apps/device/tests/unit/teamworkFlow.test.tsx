@@ -87,11 +87,14 @@ function serve(init: Partial<Served> = {}) {
   return { state, writes, spy, gone };
 }
 
+/** Stable like the app's own token getter, which outlives any one screen. */
+const getTok = () => "tok";
+
 function Providers({ children, bus }: { children: ReactNode; bus: ReturnType<typeof createEventBus> }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
   return (
     <QueryClientProvider client={client}>
-      <TokenContext.Provider value={() => "tok"}>
+      <TokenContext.Provider value={getTok}>
         <EventBusContext.Provider value={bus}>{children}</EventBusContext.Provider>
       </TokenContext.Provider>
     </QueryClientProvider>
@@ -321,6 +324,78 @@ describe("Teamwork scoring: remount", () => {
     expect(await screen.findByText("Score so far: 4")).toBeInTheDocument();
     const draftReads = spy.mock.calls.filter(([u]) => String(u) === "/api/matches/2/draft").length;
     expect(draftReads).toBe(2);
+  });
+});
+
+describe("Teamwork scoring: reopening a match while the old page's changes drain", () => {
+  it("the reopened page reads and sends only after the old change lands, so the server sees 4 then 5", async () => {
+    const { spy } = serve();
+    const base = spy.getMockImplementation()!;
+    let balls = 3;
+    const log: string[] = [];
+    let answerFirst: (() => void) | null = null;
+    spy.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const draftOf = () => ({
+        match_id: 2,
+        submitted: false,
+        alliances: [emptyDraft(21, { data: { high_balls: balls }, version: balls, score: balls * 3 }), emptyDraft(22)],
+      });
+      if (url === "/api/matches/2/draft") {
+        log.push(`GET ${balls}`);
+        return new Response(JSON.stringify(draftOf()), { status: 200 });
+      }
+      if (url === "/api/matches/2/alliances/21/draft" && method === "PATCH") {
+        const value = (JSON.parse(String(init!.body)) as { changes: { high_balls: number } }).changes.high_balls;
+        log.push(`PATCH ${value}`);
+        const answer = () => {
+          balls = value;
+          return new Response(JSON.stringify(draftOf().alliances[0]), { status: 200 });
+        };
+        if (answerFirst === null && log.filter((entry) => entry.startsWith("PATCH")).length === 1) {
+          return new Promise<Response>((resolve) => {
+            answerFirst = () => resolve(answer());
+          });
+        }
+        return answer();
+      }
+      return base(input, init);
+    });
+    const bus = createEventBus();
+    const page = (key: string) => (
+      <Providers bus={bus}>
+        <TeamworkScoring
+          key={key}
+          sessionId={1}
+          matchId={2}
+          screen="score"
+          onScreen={() => {}}
+          onBack={() => {}}
+          onSubmitted={() => {}}
+          onGone={() => {}}
+          fieldName="Field 1"
+          deviceName="Tablet 1"
+          connected
+        />
+      </Providers>
+    );
+    const view = render(page("first"));
+    const increase = async () =>
+      within(await screen.findByRole("region", { name: "Red" })).getByRole("button", { name: "Increase High Balls" });
+    await waitFor(() => expect(screen.getAllByText("Score so far: 9").length).toBeGreaterThan(0));
+    fireEvent.click(await increase());
+    await waitFor(() => expect(log).toEqual(["GET 3", "PATCH 4"]));
+
+    // The scorer leaves and opens the match again: a whole new page.
+    view.rerender(page("second"));
+    await act(async () => {});
+    expect(log).toEqual(["GET 3", "PATCH 4"]);
+    await act(async () => answerFirst!());
+    await waitFor(() => expect(log).toEqual(["GET 3", "PATCH 4", "GET 4"]));
+    await waitFor(() => expect(screen.getAllByText("Score so far: 12").length).toBeGreaterThan(0));
+    fireEvent.click(await increase());
+    await waitFor(() => expect(log).toEqual(["GET 3", "PATCH 4", "GET 4", "PATCH 5"]));
   });
 });
 
