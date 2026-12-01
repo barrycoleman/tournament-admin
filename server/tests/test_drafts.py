@@ -35,7 +35,7 @@ def test_patches_merge_item_by_item_and_record_who_and_when(client):
     setup = scoring_setup(client)
     tablet = paired_device(client, role="scorer", name="Red Tablet")
     before = utc_now()
-    first = patch_draft(client, setup, "red", {"high_balls": 3, "auto_winner": "tie"}, headers=tablet["headers"])
+    first = patch_draft(client, setup, "red", {"high_balls": 3, "parked": True}, headers=tablet["headers"])
     assert first.status_code == 200, first.text
     assert first.json()["version"] == 1
     second = patch_draft(client, setup, "red", {"low_balls": 2})
@@ -43,12 +43,12 @@ def test_patches_merge_item_by_item_and_record_who_and_when(client):
     assert second.status_code == 200, second.text
     body = second.json()
     assert body["alliance_id"] == setup["red"]
-    assert body["data"] == {"high_balls": 3, "auto_winner": "tie", "low_balls": 2}
+    assert body["data"] == {"high_balls": 3, "parked": True, "low_balls": 2}
     assert body["version"] == 2
     assert body["score"] == 3 * 3 + 2
     assert {key: meta["device_name"] for key, meta in body["item_meta"].items()} == {
         "high_balls": "Red Tablet",
-        "auto_winner": "Red Tablet",
+        "parked": "Red Tablet",
         "low_balls": "Admin",
     }
     for meta in body["item_meta"].values():
@@ -221,7 +221,7 @@ def test_a_cooperative_game_shares_one_draft(cooperative_client):
 def test_patches_reach_the_scoring_roles_only(client):
     setup = scoring_setup(client)
     with listening(client, "admin", "scorer", "referee", "display_device", "judge") as heard:
-        assert patch_draft(client, setup, "red", {"high_balls": 2, "auto_winner": "tie"}).status_code == 200
+        assert patch_draft(client, setup, "red", {"high_balls": 2, "low_balls": 0}).status_code == 200
         settle(client, heard)
     for role in ("admin", "scorer", "referee"):
         [event] = heard[role].events("score_draft_changed")
@@ -231,7 +231,7 @@ def test_patches_reach_the_scoring_roles_only(client):
             1,
             6,
         )
-        assert event["data"] == {"high_balls": 2, "auto_winner": "tie"}
+        assert event["data"] == {"high_balls": 2, "low_balls": 0}
         assert event["teams"] == []
         assert event["item_meta"]["high_balls"]["device_name"] == "Admin"
     for role in ("display_device", "judge"):

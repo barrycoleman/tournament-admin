@@ -84,7 +84,8 @@ def test_submit_needs_a_draft_for_every_alliance(client):
     assert refused.status_code == 409
     assert refused.json()["detail"] == f"Alliance {setup['blue']} has no draft score."
     assert _records(client) == {}
-    assert [row.alliance_id for row in draft_rows(client)] == [setup["red"]]
+    # Red's shared autonomous winner reached blue's draft, but nobody scored blue.
+    assert [row.alliance_id for row in draft_rows(client)] == [setup["red"], setup["blue"]]
 
 
 def test_plugin_problems_are_reported_per_alliance_and_force_overrides_them(client, monkeypatch):

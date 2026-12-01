@@ -16,10 +16,11 @@ from tournament_server.models.finals_bracket import FinalsBracket
 from tournament_server.models.match import Match
 from tournament_server.models.score_record import ScoreRecord
 from tournament_server.models.score_record_team import ScoreRecordTeam
+from tournament_server.models.scoring_draft import ScoreDraft
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.realtime import broadcast_for_session, broadcast_new_finals_matches
 from tournament_server.schemas.score_record import TeamFlags
-from tournament_server.services import displays, plugin_scoring, qualification, team_flags
+from tournament_server.services import autonomous, displays, plugin_scoring, qualification, team_flags
 from tournament_server.services.finals import advance_score_chase, advance_single_elimination
 from tournament_server.services.ranking import recompute_event_rankings, recompute_rankings
 
@@ -70,6 +71,83 @@ def _overwrites_a_submitted_partner(db: Session, match_id: int, alliance_id: int
     )
 
 
+ONE_SIDE_DETAIL = "This match has one side."
+
+
+def match_field_defaults(plugin: LoadedPlugin) -> dict:
+    """Each match-scope field's default, by name."""
+    return {
+        field["name"]: field.get("default")
+        for field in plugin.module.scoresheet_schema()
+        if field.get("scope") == "match"
+    }
+
+
+def solo_violations(plugin: LoadedPlugin, station: str, values: dict) -> list[str]:
+    """A score-chase run has one side, so a match item may only hold its
+    default there (autonomous winner spec §2)."""
+    if station != "solo":
+        return []
+    defaults = match_field_defaults(plugin)
+    return [
+        f"{name}: {ONE_SIDE_DETAIL}"
+        for name, value in values.items()
+        if name in defaults and value != defaults[name]
+    ]
+
+
+def _changes_a_submitted_match_value(
+    db: Session, match_id: int, alliance_id: int, data: dict, defaults: dict
+) -> bool:
+    """True when another alliance's submitted (not mirrored) record holds a
+    different value for a match item that `data` sends."""
+    sent = {name: data[name] for name in defaults if name in data}
+    if not sent:
+        return False
+    records = db.execute(
+        select(ScoreRecord)
+        .join(Alliance, Alliance.id == ScoreRecord.alliance_id)
+        .where(Alliance.match_id == match_id, Alliance.id != alliance_id)
+    ).scalars().all()
+    for record in records:
+        if record.mirrored:
+            continue
+        stored = json.loads(record.data_json)
+        if any(stored.get(name, defaults[name]) != value for name, value in sent.items()):
+            return True
+    return False
+
+
+def copy_match_fields(db: Session, match_id: int, alliance_id: int, data: dict, match_fields: list[str]) -> None:
+    """Writes the match items `data` sends into the match's other alliances:
+    into a record when it has one (its other data and flags untouched), else
+    into its draft when it has one, bumping a changed draft's version. Never
+    creates a record or a draft. Doesn't commit."""
+    sent = {name: data[name] for name in match_fields if name in data}
+    if not sent:
+        return
+    now = utc_now()
+    other_ids = db.execute(
+        select(Alliance.id).where(Alliance.match_id == match_id, Alliance.id != alliance_id)
+    ).scalars().all()
+    for other_id in other_ids:
+        record = db.execute(select(ScoreRecord).where(ScoreRecord.alliance_id == other_id)).scalars().first()
+        if record is not None:
+            stored = json.loads(record.data_json)
+            if any(stored.get(name) != value for name, value in sent.items()):
+                record.data_json = json.dumps({**stored, **sent})
+            continue
+        draft = db.execute(select(ScoreDraft).where(ScoreDraft.alliance_id == other_id)).scalars().first()
+        if draft is None:
+            continue
+        stored = json.loads(draft.data_json)
+        if all(stored.get(name) == value for name, value in sent.items()):
+            continue
+        draft.data_json = json.dumps({**stored, **sent})
+        draft.version = (draft.version or 0) + 1
+        draft.updated_at = now
+
+
 def write_alliance_score(
     db: Session,
     plugin: LoadedPlugin,
@@ -102,6 +180,15 @@ def write_alliance_score(
     alliance_team_ids = team_flags.alliance_team_ids(db, alliance.id)
     flags = validated_flags(teams, alliance_team_ids)
     finals = match.finals_bracket_id is not None
+
+    match_defaults = match_field_defaults(plugin)
+    one_side = solo_violations(plugin, alliance.station, data)
+    if one_side:
+        raise ScoreRefused(422, {"violations": one_side})
+    # A match item is one value for the whole match; changing it on another
+    # side's submitted record is an admin correction. Refuse before writing.
+    if not is_admin and _changes_a_submitted_match_value(db, match.id, alliance.id, data, match_defaults):
+        raise ScoreRefused(409, SCORE_ALREADY_SUBMITTED_DETAIL)
 
     try:
         violations = plugin.module.validate(data)
@@ -186,6 +273,7 @@ def write_alliance_score(
                 other_record.plugin_name = plugin.name
                 other_record.plugin_version = plugin.version
 
+    copy_match_fields(db, match.id, alliance.id, data, autonomous.match_field_names(plugin))
     db.commit()
     db.refresh(record)
     return record, computed_score, mirrors

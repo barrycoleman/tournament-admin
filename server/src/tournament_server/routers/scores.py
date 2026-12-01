@@ -19,6 +19,7 @@ from tournament_server.device_auth import require_paired_scoring_device
 from tournament_server.models.alliance import Alliance
 from tournament_server.models.match import Match
 from tournament_server.models.score_record import ScoreRecord
+from tournament_server.models.scoring_draft import ScoreDraft
 from tournament_server.schemas.score_record import AllianceScoreRead, ScoreRecordRead, ScoreSubmit, TeamFlags
 from tournament_server.services import drafts, live_scores, team_flags
 from tournament_server.services.score_submission import (
@@ -108,6 +109,7 @@ def submit_score(
     try:
         # Serialised with draft patches, so a patch sees this score or none.
         with drafts.DRAFT_WRITE_LOCK:
+            before = _other_sides(db, match.id, alliance_id)
             record, computed_score, _mirrored = write_alliance_score(
                 db,
                 plugin,
@@ -120,9 +122,15 @@ def submit_score(
                 submitted_by=submitted_by,
                 is_admin=role == "admin",
             )
+            after = _other_sides(db, match.id, alliance_id)
     except ScoreRefused as refused:
         raise HTTPException(status_code=refused.status_code, detail=refused.detail) from refused
-    after_scores_written(request.app, db, plugin, match, [alliance_id])
+    # A match item sent here may have been copied into another side's record
+    # (a changed score) or draft (a changed draft).
+    changed = [other for other, state in after.items() if state != before.get(other)]
+    changed_records = [other for other in changed if after[other][0] is not None]
+    changed_drafts = [other for other in changed if after[other][0] is None]
+    after_scores_written(request.app, db, plugin, match, [alliance_id, *changed_records])
     db.refresh(match)
     if match.status == "completed":
         # No stale draft or live total may outlive an official score.
@@ -130,4 +138,27 @@ def submit_score(
             drafts.delete_match_drafts(db, [match.id])
             db.commit()
         live_scores.on_match_phase_changed(request.app, db, match)
+    elif changed_drafts:
+        drafts.broadcast_draft_changed(request.app, db, plugin, match, changed_drafts)
+        live_scores.on_draft_changed(request.app, db, match)
     return _to_score_record_read(record, computed_score)
+
+
+def _other_sides(db: Session, match_id: int, alliance_id: int) -> dict[int, tuple[str | None, int | None]]:
+    """Each other alliance's (record data, draft version), to see what a
+    score write changed on the other sides."""
+    state: dict[int, tuple[str | None, int | None]] = {}
+    for other in drafts.match_alliance_ids(db, match_id):
+        if other == alliance_id:
+            continue
+        record = db.execute(
+            select(ScoreRecord).where(ScoreRecord.alliance_id == other).execution_options(populate_existing=True)
+        ).scalars().first()
+        draft = db.execute(
+            select(ScoreDraft).where(ScoreDraft.alliance_id == other).execution_options(populate_existing=True)
+        ).scalars().first()
+        state[other] = (
+            record.data_json if record is not None else None,
+            draft.version if draft is not None else None,
+        )
+    return state

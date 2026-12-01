@@ -65,13 +65,15 @@ def patch_draft(
         # Read the answer under the same lock as the write, so it is this
         # patch's version and not a later concurrent patch's.
         with drafts.DRAFT_WRITE_LOCK:
-            draft = drafts.apply_patch(db, plugin, match, alliance, payload, device_name or ADMIN_DEVICE_NAME)
+            changed = drafts.apply_patch(db, plugin, match, alliance, payload, device_name or ADMIN_DEVICE_NAME)
             result = drafts.alliance_draft(db, plugin, match, alliance.id)
     except ScoreRefused as refused:
         raise HTTPException(status_code=refused.status_code, detail=refused.detail) from refused
-    drafts.broadcast_draft_changed(
-        request.app, db, plugin, match, drafts.alliances_showing(db, plugin, match, draft.alliance_id)
-    )
+    # A match item changes every side's draft; each gets its own event.
+    showing: list[int] = []
+    for draft in changed:
+        showing += [a for a in drafts.alliances_showing(db, plugin, match, draft.alliance_id) if a not in showing]
+    drafts.broadcast_draft_changed(request.app, db, plugin, match, showing)
     live_scores.on_draft_changed(request.app, db, match)
     return result
 

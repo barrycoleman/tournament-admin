@@ -29,6 +29,8 @@ from tournament_server.services import plugin_scoring, qualification, team_flags
 from tournament_server.services.score_submission import (
     SCORE_ALREADY_SUBMITTED_DETAIL,
     ScoreRefused,
+    match_field_defaults,
+    solo_violations,
     write_alliance_score,
 )
 from tournament_server.services.scoresheets import sheet_with_defaults
@@ -156,13 +158,28 @@ def is_submitted(db: Session, match: Match) -> bool:
     return scored == set(alliance_ids)
 
 
+def _new_draft(match: Match, alliance_id: int, now) -> ScoreDraft:
+    return ScoreDraft(
+        match_id=match.id,
+        alliance_id=alliance_id,
+        data_json="{}",
+        teams_json="[]",
+        item_meta_json="{}",
+        version=0,
+        updated_at=now,
+    )
+
+
 def apply_patch(
     db: Session, plugin: "LoadedPlugin", match: Match, alliance: Alliance, patch: DraftPatch, device_name: str
-) -> ScoreDraft:
+) -> list[ScoreDraft]:
     """Validates every changed item and flag, then merges them into the
     alliance's draft (last write wins per item), records who and when, bumps
-    the version and commits. Raises ScoreRefused (409 submitted / not played,
-    422 {"violations": [...]})."""
+    the version and commits. A match-scope item goes into every alliance
+    draft of the match (creating an empty one if missing), except an
+    alliance that already has a score record. Returns the drafts it changed,
+    the alliance's own first. Raises ScoreRefused (409 submitted / not
+    played, 422 {"violations": [...]})."""
     with DRAFT_WRITE_LOCK:
         db.refresh(match)
         if match.status == qualification.NOT_PLAYED:
@@ -189,6 +206,7 @@ def apply_patch(
         problems += item_violations(
             plugin.module.scoresheet_schema(), {**items, **flag_items}, scope="alliance", team_ids=team_ids
         )
+        problems += solo_violations(plugin, alliance.station, items)
         if problems:
             raise ScoreRefused(status_code=422, detail={"violations": list(dict.fromkeys(problems))})
 
@@ -196,16 +214,11 @@ def apply_patch(
         owner_id = draft_alliance_id(db, plugin, match, alliance.id)
         draft = _draft_row(db, owner_id)
         if draft is None:
-            draft = ScoreDraft(
-                match_id=match.id,
-                alliance_id=owner_id,
-                data_json="{}",
-                teams_json="[]",
-                item_meta_json="{}",
-                version=0,
-                updated_at=now,
-            )
+            draft = _new_draft(match, owner_id, now)
             db.add(draft)
+        match_fields = match_field_defaults(plugin)
+        match_items = {key: value for key, value in items.items() if key in match_fields}
+        own_items = [key for key in items if key not in match_items]
 
         data = json.loads(draft.data_json)
         data.update(items)
@@ -224,15 +237,47 @@ def apply_patch(
 
         if patch.done is True:
             draft.done, draft.done_by = True, device_name
-        elif patch.done is False or items or patch.teams is not None:
+        elif patch.done is False or own_items or patch.teams is not None:
+            # A match item is neither side's own, so it leaves done marks alone.
             draft.done, draft.done_by = False, None
 
         draft.data_json = json.dumps(data)
         draft.item_meta_json = json.dumps(meta)
         draft.version = (draft.version or 0) + 1
         draft.updated_at = now
+
+        changed = [draft]
+        if match_items and not cooperative:
+            # A side with a record keeps it; Submit refuses (or, for an admin,
+            # copies) when the record disagrees.
+            recorded = _recorded_alliance_ids(db, match.id)
+            for other_id in match_alliance_ids(db, match.id):
+                if other_id == owner_id or other_id in recorded:
+                    continue
+                other = _draft_row(db, other_id)
+                if other is None:
+                    other = _new_draft(match, other_id, now)
+                    db.add(other)
+                other.data_json = json.dumps({**json.loads(other.data_json), **match_items})
+                other_meta = json.loads(other.item_meta_json)
+                for key in match_items:
+                    other_meta[key] = stamp
+                other.item_meta_json = json.dumps(other_meta)
+                other.version = (other.version or 0) + 1
+                other.updated_at = now
+                changed.append(other)
         db.commit()
-        return draft
+        return changed
+
+
+def _recorded_alliance_ids(db: Session, match_id: int) -> set[int]:
+    return set(
+        db.execute(
+            select(ScoreRecord.alliance_id)
+            .join(Alliance, Alliance.id == ScoreRecord.alliance_id)
+            .where(Alliance.match_id == match_id)
+        ).scalars()
+    )
 
 
 def draft_score(
@@ -336,6 +381,36 @@ def delete_match_drafts(db: Session, match_ids: list[int]) -> None:
         db.execute(delete(ScoreDraft).where(ScoreDraft.match_id.in_(list(match_ids))))
 
 
+def _scored_by_its_side(plugin: "LoadedPlugin", draft: ScoreDraft) -> bool:
+    """True when the draft holds something besides match items copied from
+    the other side: an item of its own, a team flag or a done mark."""
+    match_fields = match_field_defaults(plugin)
+    return (
+        any(key not in match_fields for key in json.loads(draft.data_json))
+        or bool(json.loads(draft.teams_json))
+        or bool(draft.done)
+    )
+
+
+def _shared_match_values(
+    plugin: "LoadedPlugin",
+    alliance_ids: list[int],
+    drafts_by_id: dict[int, ScoreDraft],
+    records: dict[int, ScoreRecord],
+) -> dict[str, Any]:
+    """The one value each match item is stored with: the first draft (by
+    alliance id) where someone set it, else the first submitted record that
+    holds it, else its default."""
+    shared: dict[str, Any] = {}
+    for name, default in match_field_defaults(plugin).items():
+        sources = [json.loads(drafts_by_id[a].data_json) for a in alliance_ids if a in drafts_by_id]
+        sources += [
+            json.loads(records[a].data_json) for a in alliance_ids if a in records and not records[a].mirrored
+        ]
+        shared[name] = next((source[name] for source in sources if name in source), default)
+    return shared
+
+
 def submit_match(
     db: Session,
     plugin: "LoadedPlugin",
@@ -391,17 +466,39 @@ def submit_match(
                 except Exception as exc:
                     raise ScoreRefused(status_code=422, detail=f"Plugin could not score this scoresheet: {exc}") from exc
     else:
+        drafts_by_id: dict[int, ScoreDraft] = {}
+        match_only: dict[int, ScoreDraft] = {}
         for alliance_id in alliance_ids:
             draft = _draft_row(db, alliance_id)
             record = records.get(alliance_id)
+            if draft is not None and not _scored_by_its_side(plugin, draft):
+                # Only a shared match item reached it from the other side:
+                # nobody has scored this alliance yet.
+                match_only[alliance_id] = draft
+                draft = None
             if draft is None:
                 if record is not None:
                     continue
                 raise ScoreRefused(status_code=409, detail=f"Alliance {alliance_id} has no draft score.")
             if record is not None and not record.mirrored and not is_admin:
                 raise ScoreRefused(status_code=409, detail=SCORE_ALREADY_SUBMITTED_DETAIL)
+            drafts_by_id[alliance_id] = draft
+        shared = _shared_match_values(plugin, alliance_ids, {**match_only, **drafts_by_id}, records)
+        defaults = match_field_defaults(plugin)
+        for alliance_id, draft in drafts_by_id.items():
             own = [flag for flag in _stored_flags(draft) if flag.team_id in team_ids[alliance_id]]
-            writes.append((alliance_id, _full_sheet(plugin, draft), own))
+            # Every side stores the same match values; a one-sided run keeps the defaults.
+            values = defaults if alliances[alliance_id].station == "solo" else shared
+            writes.append((alliance_id, {**_full_sheet(plugin, draft), **values}, own))
+        # A side submitted earlier (record, no draft) must already agree:
+        # changing its match value is an admin correction, which the write copies.
+        if not is_admin:
+            for alliance_id, record in records.items():
+                if alliance_id in drafts_by_id or record.mirrored:
+                    continue
+                stored = json.loads(record.data_json)
+                if any(stored.get(name, defaults[name]) != value for name, value in shared.items()):
+                    raise ScoreRefused(status_code=409, detail=SCORE_ALREADY_SUBMITTED_DETAIL)
         checked = list(writes)
 
     violations = []

@@ -346,8 +346,9 @@ def test_upgrade_recomputes_rankings_once_at_startup(tmp_path, monkeypatch):
     db_path = str(tmp_path / "upgrade_rankings.db")
     engine = make_engine(db_path)
     ensure_schema_current(engine, db_path)
-    # Team 1 scores 3 * 5 = 15; team 2 scores 3 * 1 + 10 = 13 (see the example plugin).
-    sheets = {"red": {"high_balls": 5, "auto_winner": "tie"}, "blue": {"high_balls": 1, "auto_winner": "red"}}
+    # Team 1 scores 3 * 5 = 15; team 2 scores 3 * 1 = 3, and a tied autonomous
+    # (the same value on both sheets) adds no bonus (see the example plugin).
+    sheets = {"red": {"high_balls": 5, "auto_winner": "tie"}, "blue": {"high_balls": 1, "auto_winner": "tie"}}
     with OrmSession(engine) as db:
         db.add(Event(id=1, name="League", active_session_id=1, game_plugin_name="example-game"))
         db.flush()
