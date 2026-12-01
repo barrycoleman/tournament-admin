@@ -290,6 +290,12 @@ export interface UseLiveDraftOptions {
   defaults?: ScoresheetValues;
   /** Cooperative games keep one shared draft on the lowest alliance id; only it can be missing. */
   cooperative?: boolean;
+  /**
+   * The match-scope item names. The server copies them into every alliance's
+   * draft, so a draft holding only these (no item of its own, no team flag, not
+   * done) still counts as unscored, as the server's Submit counts it.
+   */
+  matchItems?: string[];
 }
 
 export interface LiveDraftState {
@@ -463,12 +469,21 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
     }
   }
 
+  /** Nobody has scored this alliance: its draft holds at most match items copied from the other side, and nothing is queued for it here. */
+  function unscored(allianceId: number): boolean {
+    if (queue.pending[allianceId]) return false;
+    const draft = state.server.get(allianceId);
+    if (!draft) return true;
+    const shared = get().matchItems ?? [];
+    return Object.keys(draft.data).every((key) => shared.includes(key)) && draft.teams.length === 0 && !draft.done;
+  }
+
   /** The alliance the server named plus every other one still without a draft here (cooperative: the shared one). */
   function missingAlliances(named: number): number[] {
     const ids = [...state.server.keys()].sort((a, b) => a - b);
     if (get().cooperative) return ids.slice(0, 1);
-    const unscored = ids.filter((id) => (state.server.get(id)?.version ?? 0) === 0 && !queue.pending[id]);
-    return [...new Set([named, ...unscored])].sort((a, b) => a - b);
+    const none = ids.filter(unscored);
+    return [...new Set([named, ...none])].sort((a, b) => a - b);
   }
 
   async function postSubmit(force: boolean) {
@@ -581,8 +596,8 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
     confirmZeroAndSubmit() {
       const { defaults } = get();
       if (!defaults || state.missing.length === 0 || state.submitted || state.gone) return;
-      // Only alliances still without a draft: another scorer may have started one since the question.
-      const ids = state.missing.filter((id) => (state.server.get(id)?.version ?? 0) === 0 && !queue.pending[id]);
+      // Only alliances still unscored: another scorer may have started one since the question.
+      const ids = state.missing.filter(unscored);
       state.missing = [];
       state.error = null;
       state.submitting = true;

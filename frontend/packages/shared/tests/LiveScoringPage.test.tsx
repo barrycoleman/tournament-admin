@@ -583,18 +583,33 @@ describe("LiveScoringPage match strip", () => {
     expect(strip.compareDocumentPosition(screen.getByRole("region", { name: "Red" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("saves a missing alliance at zero without resetting the match items", async () => {
-    drafts = [draft({ data: { balls: 2, auto_winner: "red" }, version: 2, score: 2 }), draft({ alliance_id: 12 })];
+  it("saves an alliance holding only the copied match item at zero, keeping the match items, then submits again", async () => {
+    // The server copied red's strip change into blue's draft: version 1, the match item and nothing of its own.
+    drafts = [
+      draft({ data: { balls: 2, auto_winner: "red" }, version: 2, score: 2 }),
+      draft({ alliance_id: 12, data: { auto_winner: "red" }, item_meta: { auto_winner: { device_name: "Admin", at: AT } }, version: 1 }),
+    ];
+    const held = request.getMockImplementation()!;
+    request.mockImplementation(async (path: string, options?: ApiRequestOptions) => {
+      // As the server does: a draft with only match items is no draft.
+      if (path === "/api/matches/1/submit" && drafts.some((entry) => Object.keys(entry.data).every((key) => key === "auto_winner"))) {
+        throw new ApiError(409, "Alliance 12 has no draft score.");
+      }
+      return held(path, options);
+    });
     renderStrip();
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
     const question = await screen.findByRole("alertdialog", { name: "Missing scores" });
+    expect(question).toHaveTextContent("Blue 102B has no score.");
     fireEvent.click(within(question).getByRole("button", { name: "Save with zero points and submit" }));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/12/draft", {
-        method: "PATCH",
-        body: { changes: { balls: 0, awp: false } },
-      })
-    );
+    expect(await screen.findByRole("region", { name: "Saved" })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/12/draft", {
+      method: "PATCH",
+      body: { changes: { balls: 0, awp: false } },
+    });
+    const submits = request.mock.calls.filter(([path]) => path === "/api/matches/1/submit");
+    expect(submits).toHaveLength(2);
+    expect(screen.queryByRole("alertdialog", { name: "Missing scores" })).not.toBeInTheDocument();
   });
 
   it("does not show a done alliance as not done while a strip change is pending", async () => {

@@ -97,7 +97,8 @@ export function LiveScoringPage(props: LiveScoringPageProps) {
   const cooperative = matchFormat.game_model === "cooperative_score";
   // A missing alliance's zero fill must not reset the match items another side set.
   const defaults = useMemo(() => defaultValues(schema.filter((field) => field.scope !== "match")), [schema]);
-  const live = useLiveDraft({ matchId, sessionId, myDeviceName, socketEvents, request, defaults, cooperative });
+  const matchItems = useMemo(() => matchFields(schema).map((field) => field.name), [schema]);
+  const live = useLiveDraft({ matchId, sessionId, myDeviceName, socketEvents, request, defaults, cooperative, matchItems });
   return <LiveScoringView {...props} live={live} />;
 }
 
@@ -156,6 +157,7 @@ export function LiveScoringView({
   const sideSchema = sideFields(schema, { finals: match.is_finals, autonomous: matchFormat.autonomous ?? null });
   // Match items are one value for the whole match; a one-sided run (score-chase) has none to set.
   const stripFields = alliances.length >= 2 ? matchFields(schema) : [];
+  // A cooperative game's shared sheet is the lowest alliance's draft; the strip still writes through red, and the server copies match items to every draft.
   const stripAllianceId =
     stripFields.length > 0 ? matchStripAllianceId(alliances.map((alliance) => ({ id: alliance.alliance_id, station: alliance.station }))) : null;
   const ordered = [...alliances].sort((a, b) => a.alliance_id - b.alliance_id);
