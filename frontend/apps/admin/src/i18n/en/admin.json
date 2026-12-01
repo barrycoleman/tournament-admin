@@ -1155,6 +1155,7 @@
     "stillScoring": "{{alliance}}: scoring…",
     "notDoneHeading": "Not marked done",
     "notDoneWarning": "{{alliance}} isn't marked done. Submit anyway?",
+    "notDoneWarningMany": "{{alliances}} aren't marked done. Submit anyway?",
     "yes": "Yes",
     "no": "No",
     "station": {

@@ -250,7 +250,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(row(tabletA, "Q3")).toBeVisible();
   });
 
-  test("offline while scoring: the banner shows, and the change reaches the server once back", async ({ request }) => {
+  test("offline while scoring: the banner shows, leaving asks first, and the change reaches the server once back", async ({ request }) => {
     await row(tabletA, "Q3").click();
     // The view is still Red only from the split test.
     await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
@@ -259,6 +259,13 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await increase(tabletA, "Red").click();
     await expect(tabletA.getByText("Offline, changes not saved yet")).toBeVisible({ timeout: 10_000 });
     expect(await draftOf(request, "Q3", "red")).not.toHaveProperty("high_balls", 1);
+    // Leaving now would drop the change: the tablet asks first, and Stay keeps the match open.
+    await tabletA.getByRole("button", { name: "← Matches" }).click();
+    const ask = tabletA.getByRole("alertdialog", { name: "Changes not saved yet — leave anyway?" });
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Stay" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(increase(tabletA, "Red")).toBeVisible();
     await tabletA.unroute("**/api/**");
     await expect.poll(async () => (await draftOf(request, "Q3", "red")).high_balls, { timeout: 15_000 }).toBe(1);
     await expect(tabletA.getByText("Offline, changes not saved yet")).toHaveCount(0, { timeout: 10_000 });

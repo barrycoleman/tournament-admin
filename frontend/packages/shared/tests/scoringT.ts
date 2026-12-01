@@ -35,6 +35,7 @@ const EN: Record<string, string> = {
   "scoring.stillScoring": "{{alliance}}: scoring…",
   "scoring.notDoneHeading": "Not marked done",
   "scoring.notDoneWarning": "{{alliance}} isn't marked done. Submit anyway?",
+  "scoring.notDoneWarningMany": "{{alliances}} aren't marked done. Submit anyway?",
   "scoring.yes": "Yes",
   "scoring.no": "No",
   "scoring.station.red": "Red",

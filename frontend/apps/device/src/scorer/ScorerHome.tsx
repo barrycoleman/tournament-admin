@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { DeviceSelf } from "../deviceApi";
 import { FieldQuestion } from "./FieldQuestion";
+import { LeaveConfirm } from "./LeaveConfirm";
 import { SkillsFlow } from "./SkillsFlow";
 import { TeamworkFlow } from "./TeamworkFlow";
 import { TopBar } from "./TopBar";
@@ -38,6 +39,11 @@ export function ScorerHome({
   const { t } = useTranslation();
   const scorer = useScorerField();
   const [idle, setIdle] = useState(true);
+  // The open match has changes not sent yet: a field change asks first.
+  const [unsaved, setUnsaved] = useState(false);
+  const [askLeave, setAskLeave] = useState<(() => void) | null>(null);
+  // Once everything is sent there is nothing left to ask about.
+  if (askLeave && !unsaved) setAskLeave(null);
   const live: View = { state: scorer.state, sessionId: scorer.sessionId, field: scorer.field };
   const [view, setView] = useState<View>(live);
   if (idle && !sameView(view, live)) setView(live);
@@ -45,23 +51,35 @@ export function ScorerHome({
   // A flow swapped out (by partner picking) starts again idle.
   const overridden = Boolean(override);
   useEffect(() => {
-    if (overridden) setIdle(true);
+    if (overridden) {
+      setIdle(true);
+      setUnsaved(false);
+    }
   }, [overridden]);
 
   const { change } = scorer;
   // The field question offers only skills fields after "Skills…" (spec §3.7).
   const [skillsOnly, setSkillsOnly] = useState(false);
-  // The tablet's own choice to change field leaves the flow at once.
-  const changeField = useCallback(() => {
-    setIdle(true);
-    setSkillsOnly(false);
-    change();
-  }, [change]);
-  const askSkills = useCallback(() => {
-    setIdle(true);
-    setSkillsOnly(true);
-    change();
-  }, [change]);
+  // The tablet's own choice to change field leaves the flow at once, after
+  // asking when the open match has changes not sent yet.
+  const leaveFor = useCallback(
+    (skills: boolean) => {
+      setAskLeave(null);
+      setIdle(true);
+      setUnsaved(false);
+      setSkillsOnly(skills);
+      change();
+    },
+    [change]
+  );
+  const changeField = useCallback(
+    () => (unsaved ? setAskLeave(() => () => leaveFor(false)) : leaveFor(false)),
+    [unsaved, leaveFor]
+  );
+  const askSkills = useCallback(
+    () => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true)),
+    [unsaved, leaveFor]
+  );
   const asking = view.state === "ask";
   useEffect(() => {
     if (!asking) setSkillsOnly(false);
@@ -92,6 +110,7 @@ export function ScorerHome({
         sessionId={view.sessionId!}
         field={view.field}
         onIdleChange={setIdle}
+        onUnsavedChange={setUnsaved}
         deviceId={device.id}
         deviceName={device.name}
         connected={!unreachable}
@@ -108,7 +127,10 @@ export function ScorerHome({
         onSkills={canAskSkills ? askSkills : null}
         unreachable={unreachable}
       />
-      <div className="scorer-body">{body}</div>
+      <div className="scorer-body">
+        {askLeave && !override && <LeaveConfirm onStay={() => setAskLeave(null)} onLeave={askLeave} />}
+        {body}
+      </div>
     </>
   );
 }

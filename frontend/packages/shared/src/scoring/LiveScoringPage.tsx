@@ -298,7 +298,11 @@ export function LiveScoringView({
     <>
       {askNotDone && (
         <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.notDoneHeading")}>
-          <p>{t("scoring.notDoneWarning", { alliance: notDone.map(stationOf).join(", ") })}</p>
+          <p>
+            {notDone.length === 1
+              ? t("scoring.notDoneWarning", { alliance: stationOf(notDone[0]) })
+              : t("scoring.notDoneWarningMany", { alliances: notDone.map(stationOf).join(", ") })}
+          </p>
           <div className="form-actions">
             <button
               className="btn btn-primary"

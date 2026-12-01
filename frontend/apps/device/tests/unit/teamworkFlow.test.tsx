@@ -247,6 +247,62 @@ describe("Teamwork flow: check teams and scoring", () => {
   });
 });
 
+describe("Teamwork flow: stale list and unsaved changes", () => {
+  it("a match the list still shows open but another tablet already submitted opens read-only, not saved", async () => {
+    serve({
+      drafts: { 2: { match_id: 2, submitted: true, alliances: [emptyDraft(21, { version: 2 }), emptyDraft(22, { version: 2 })] } },
+    });
+    const { onIdleChange } = renderFlow();
+    await waitFor(() => expect(row("Q2")).toHaveTextContent("Next"));
+    fireEvent.click(row("Q2"));
+    expect(await screen.findByText("Only an admin can change this score.")).toBeInTheDocument();
+    expect(screen.queryByText(/Submitted ✓/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "← Matches" })).toBeInTheDocument();
+    expect(onIdleChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("asks before leaving a match with changes not sent yet: Stay keeps the match, Leave anyway goes", async () => {
+    const { spy } = serve();
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation(async (input, init) => {
+      if ((init?.method ?? "GET") === "PATCH") throw new TypeError("Failed to fetch");
+      return base(input, init);
+    });
+    const onUnsavedChange = vi.fn();
+    const bus = createEventBus();
+    render(
+      <Providers bus={bus}>
+        <TeamworkFlow
+          sessionId={1}
+          field={{ id: 11, name: "Field 1", purpose: "teamwork" }}
+          onIdleChange={() => {}}
+          onUnsavedChange={onUnsavedChange}
+          deviceId={ME}
+          deviceName="Tablet 1"
+          connected
+        />
+      </Providers>
+    );
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    const red = await screen.findByRole("group", { name: "1001 Team 1001" });
+    fireEvent.click(within(red).getByRole("button", { name: "No-show" }));
+    await waitFor(() => expect(onUnsavedChange).toHaveBeenLastCalledWith(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
+    const ask = screen.getByRole("alertdialog", { name: "Changes not saved yet — leave anyway?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("teamwork-match")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Leave anyway" }));
+    await waitFor(() => expect(row("Q3")).toBeInTheDocument());
+    expect(screen.queryByTestId("teamwork-match")).not.toBeInTheDocument();
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
 describe("Teamwork flow: a match that goes away", () => {
   it("returns to the list with a notice, and reports idle, when the open match is deleted or not played", async () => {
     const { gone } = serve();

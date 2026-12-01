@@ -17,6 +17,9 @@ export interface FlowProps {
   /** The flow reports false while a match or run is open, true when the
    * shell may swap it out (a binding or session change). */
   onIdleChange: (idle: boolean) => void;
+  /** Whether the open match has changes this tablet hasn't sent yet, so a
+   * field change can ask first. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   /** This tablet, for telling its own presence from another's and naming its draft changes. */
   deviceId: number;
   deviceName: string;
@@ -33,7 +36,7 @@ const STATUS_EVENTS = ["score_saved", "match_submitted", "match_viewers_changed"
  * Teamwork scoring on the tablet (scorer app spec §3.2–§3.6): match list →
  * check teams → scoring → review → submit → saved and next.
  */
-export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceName, connected }: FlowProps) {
+export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, deviceId, deviceName, connected }: FlowProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<TeamworkState>({ screen: "list" });
@@ -79,6 +82,7 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, deviceId, deviceN
           setGoneNotice(true);
           toList();
         }}
+        onUnsavedChange={onUnsavedChange}
         fieldName={matchField}
         deviceName={deviceName}
         connected={connected}

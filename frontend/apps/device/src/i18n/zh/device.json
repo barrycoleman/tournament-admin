@@ -47,6 +47,9 @@
     "viewRed": "仅红方",
     "viewBlue": "仅蓝方",
     "backToList": "← 比赛列表",
+    "leaveUnsaved": "更改尚未保存——仍要离开吗？",
+    "stay": "留下",
+    "leaveAnyway": "仍然离开",
     "submitted": "已提交 ✓ 现在只有管理员可以修改 {{match}}。",
     "adminOnly": "只有管理员可以修改此分数。",
     "upNext": "{{field}} 的下一场：{{match}}",
@@ -119,6 +122,7 @@
     "stillScoring": "{{alliance}}：计分中…",
     "notDoneHeading": "未标记完成",
     "notDoneWarning": "{{alliance}} 尚未标记完成。仍要提交吗？",
+    "notDoneWarningMany": "{{alliances}} 尚未标记完成。仍要提交吗？",
     "yes": "是",
     "no": "否",
     "station": {

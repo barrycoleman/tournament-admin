@@ -12,6 +12,7 @@ import {
 } from "@tournament-admin/shared";
 import { useScores, useTeamsById } from "../display/api";
 import { CheckTeams } from "./CheckTeams";
+import { LeaveConfirm } from "./LeaveConfirm";
 import { useScoringRequest } from "./scorerApi";
 import {
   useScorerMatches,
@@ -35,6 +36,8 @@ export interface TeamworkScoringProps {
   onSubmitted: () => void;
   /** The match was deleted or marked not played (spec §7); called once. */
   onGone: () => void;
+  /** Whether the open match has changes this tablet hasn't sent yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   /** The name of the match's field. */
   fieldName: string | null;
   deviceName: string;
@@ -45,11 +48,12 @@ export interface TeamworkScoringProps {
  * One teamwork match on the tablet: check teams, then scoring and review
  * (scorer app spec §3.3–§3.5). Both screens share one set of drafts, so
  * changes queued on one are still sent from the other. A match that was
- * already submitted when opened shows its official score read-only.
+ * already submitted when opened (by the list or by its first draft read)
+ * shows its official score read-only. Leaving with changes not sent yet asks first.
  */
 export function TeamworkScoring(props: TeamworkScoringProps) {
   const { t } = useTranslation();
-  const { sessionId, matchId, onBack, onGone, fieldName } = props;
+  const { sessionId, matchId, onBack, onGone, onUnsavedChange, fieldName } = props;
   const matches = useScorerMatches(sessionId);
   const teams = useTeamsById();
   const schema = useScoresheet();
@@ -58,6 +62,14 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   // Decided once, when the match is first known: a submit made here stays on the live page.
   const [readOnly, setReadOnly] = useState<boolean | null>(null);
   if (readOnly === null && match) setReadOnly(match.status === "completed");
+  const [unsaved, setUnsaved] = useState(false);
+  const [askLeave, setAskLeave] = useState(false);
+  // Once everything is sent there is nothing left to ask about.
+  if (askLeave && !unsaved) setAskLeave(false);
+  const latestUnsaved = useRef(onUnsavedChange);
+  latestUnsaved.current = onUnsavedChange;
+  useEffect(() => latestUnsaved.current?.(unsaved), [unsaved]);
+  useEffect(() => () => latestUnsaved.current?.(false), []);
 
   const alliances: ScoringAlliance[] | undefined = useMemo(
     () =>
@@ -90,17 +102,32 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   } else if (readOnly) {
     body = <SubmittedMatch sessionId={sessionId} match={match} alliances={alliances} schema={schema} />;
   } else {
-    body = <LiveTeamwork {...props} match={match} alliances={alliances} schema={schema} format={format} />;
+    body = (
+      <LiveTeamwork
+        {...props}
+        match={match}
+        alliances={alliances}
+        schema={schema}
+        format={format}
+        onUnsavedChange={setUnsaved}
+        onAlreadySubmitted={() => setReadOnly(true)}
+      />
+    );
   }
 
   return (
     <section className="scorer-flow teamwork-match" data-testid="teamwork-match">
       <header className="teamwork-match__header">
-        <button type="button" className="scorer-button scorer-button--quiet" onClick={onBack}>
+        <button
+          type="button"
+          className="scorer-button scorer-button--quiet"
+          onClick={() => (unsaved && !readOnly ? setAskLeave(true) : onBack())}
+        >
           {t("scorer.backToList")}
         </button>
         <h2 className="teamwork-match__title">{[match?.label, fieldName].filter(Boolean).join(" · ")}</h2>
       </header>
+      {askLeave && !readOnly && <LeaveConfirm onStay={() => setAskLeave(false)} onLeave={onBack} />}
       {body}
     </section>
   );
@@ -125,6 +152,8 @@ function LiveTeamwork({
   onScreen,
   onSubmitted,
   onGone,
+  onUnsavedChange,
+  onAlreadySubmitted,
   deviceName,
   connected,
   match,
@@ -136,7 +165,10 @@ function LiveTeamwork({
   alliances: ScoringAlliance[];
   schema: ScoresheetField[];
   format: ScoringMatchFormat;
+  /** The first draft read found the match submitted (the list was out of date). */
+  onAlreadySubmitted: () => void;
 }) {
+  const { t } = useTranslation();
   const scorerT = useScorerT();
   const queryClient = useQueryClient();
   const request = useScoringRequest();
@@ -147,6 +179,19 @@ function LiveTeamwork({
   const defaults = useMemo(() => defaultValues(schema), [schema]);
   const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative });
   useGoneOnce(live.gone || match.status === "not_played", onGone);
+  const unsaved = live.pending > 0;
+  useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange]);
+  // Submitted before this tablet ever saw the draft open: another tablet's
+  // submit, not this one's, so it gets the read-only view, not "Submitted ✓".
+  const sawOpen = useRef(false);
+  if (live.draft && !live.submitted) sawOpen.current = true;
+  const submittedAtLoad = live.submitted && !sawOpen.current;
+  useEffect(() => {
+    if (!submittedAtLoad) return;
+    void queryClient.invalidateQueries({ queryKey: ["matches", sessionId] });
+    onAlreadySubmitted();
+  }, [submittedAtLoad, onAlreadySubmitted, queryClient, sessionId]);
+  if (submittedAtLoad) return <p>{t("scoring.loading")}</p>;
 
   if (screen === "check" && !live.submitted && !live.gone) {
     return (

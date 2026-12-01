@@ -431,7 +431,7 @@ describe("LiveScoringPage done marks, fix round", () => {
     drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
     renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
-    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toHaveTextContent("Red, Blue isn't marked done.");
+    expect(screen.getByRole("alertdialog", { name: "Not marked done" })).toHaveTextContent("Red, Blue aren't marked done. Submit anyway?");
     emit({
       event: "score_draft_changed",
       data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 1 }, version: 2, done: true, done_by: "Tablet B" }) },

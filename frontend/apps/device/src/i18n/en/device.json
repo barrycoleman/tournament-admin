@@ -47,6 +47,9 @@
     "viewRed": "Red only",
     "viewBlue": "Blue only",
     "backToList": "← Matches",
+    "leaveUnsaved": "Changes not saved yet — leave anyway?",
+    "stay": "Stay",
+    "leaveAnyway": "Leave anyway",
     "submitted": "Submitted ✓ Only an admin can change {{match}} now.",
     "adminOnly": "Only an admin can change this score.",
     "upNext": "Up next on {{field}}: {{match}}",
@@ -119,6 +122,7 @@
     "stillScoring": "{{alliance}}: scoring…",
     "notDoneHeading": "Not marked done",
     "notDoneWarning": "{{alliance}} isn't marked done. Submit anyway?",
+    "notDoneWarningMany": "{{alliances}} aren't marked done. Submit anyway?",
     "yes": "Yes",
     "no": "No",
     "station": {

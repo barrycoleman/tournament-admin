@@ -1152,6 +1152,7 @@
     "stillScoring": "{{alliance}}：计分中…",
     "notDoneHeading": "未标记完成",
     "notDoneWarning": "{{alliance}} 尚未标记完成。仍要提交吗？",
+    "notDoneWarningMany": "{{alliances}} 尚未标记完成。仍要提交吗？",
     "yes": "是",
     "no": "否",
     "station": {

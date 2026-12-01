@@ -17,10 +17,12 @@ vi.mock("../../src/scorer/TeamworkFlow", async () => {
     sessionId,
     field,
     onIdleChange,
+    onUnsavedChange,
   }: {
     sessionId: number;
     field: { name: string } | null;
     onIdleChange: (idle: boolean) => void;
+    onUnsavedChange?: (unsaved: boolean) => void;
   }) {
     useEffect(() => {
       flowMounts.count += 1;
@@ -34,6 +36,9 @@ vi.mock("../../src/scorer/TeamworkFlow", async () => {
         </button>
         <button type="button" onClick={() => onIdleChange(true)}>
           free
+        </button>
+        <button type="button" onClick={() => onUnsavedChange?.(true)}>
+          unsaved
         </button>
       </div>
     );
@@ -416,5 +421,25 @@ describe("Scorer shell: the gear menu", () => {
     expect(await screen.findByTestId("field-question")).toBeInTheDocument();
     // The menu closes once an item is chosen.
     expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("asks before changing field while the open match has changes not sent yet", async () => {
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "busy" }));
+    fireEvent.click(screen.getByRole("button", { name: "unsaved" }));
+    fireEvent.click(fieldButton());
+    const ask = screen.getByRole("alertdialog", { name: "Changes not saved yet — leave anyway?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("teamwork-flow")).toBeInTheDocument();
+    expect(screen.queryByTestId("field-question")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "My field" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Leave anyway" }));
+    expect(await screen.findByTestId("field-question")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });
