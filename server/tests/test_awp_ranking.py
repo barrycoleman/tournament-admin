@@ -1,6 +1,7 @@
 """The autonomous win point adds one qualification win point, never match points."""
 
 from finals_helpers import pick_partners
+from ranking_helpers import finalize_qualification
 from test_finals import _rank_teams_directly_head_to_head, _setup_ranked_teams_for_example_game
 from test_match_format_autonomous import FIXTURES, _client
 
@@ -99,6 +100,16 @@ def test_a_flagged_team_gets_no_awp_but_its_partner_does(client):
     assert rows[t2][0] == 0
 
 
+def test_a_no_show_team_gets_no_awp_but_its_partner_does(client):
+    session_id, (t1, t2, t3, t4) = _event(client)
+    match = _match(client, session_id, 1, [t1, t2], [t3, t4])
+    _score(client, match, "red", 10, awp=True, teams=[{"team_id": t2, "no_show": True}])
+    _score(client, match, "blue", 5)
+    rows = _rows(client, session_id=session_id)
+    assert rows[t1][0] == 3
+    assert rows[t2][0] == 0
+
+
 def test_the_awp_counts_in_the_opponents_strength_of_schedule(client):
     session_id, (t1, t2, t3, t4) = _event(client)
     match = _match(client, session_id, 1, [t1, t2], [t3, t4])
@@ -130,8 +141,11 @@ def test_a_not_played_match_gives_no_awp(client):
     _score(client, match, "red", 10, awp=True)
     _score(client, match, "blue", 5)
     other = _match(client, session_id, 2, [t1, t2], [t3, t4])
-    assert other["id"] != match["id"]
-    assert _rows(client, session_id=session_id)[t1][0] == 3
+    finalize_qualification(client, session_id)
+    listed = {m["id"]: m for m in client.get(f"/api/matches?session_id={session_id}").json()}
+    assert listed[other["id"]]["status"] == "not_played"
+    rows = _rows(client, session_id=session_id)
+    assert (rows[t1][0], rows[t2][0], rows[t3][0], rows[t4][0]) == (3, 3, 0, 0)
 
 
 def test_finals_matches_never_give_the_awp(client):
@@ -147,12 +161,27 @@ def test_finals_matches_never_give_the_awp(client):
         m for m in client.get(f"/api/matches?session_id={session_id}").json()
         if m["round_type"] == "elimination"
     )
-    red_id = next(a["id"] for a in game["alliances"] if a["station"] == "red")
-    response = client.post(
-        f"/api/matches/{game['id']}/alliances/{red_id}/score",
-        json={"data": {"high_balls": 10, "low_balls": 0, "auto_winner": "tie", "awp": True}},
+    for station, balls in (("red", 10), ("blue", 5)):
+        alliance_id = next(a["id"] for a in game["alliances"] if a["station"] == station)
+        response = client.post(
+            f"/api/matches/{game['id']}/alliances/{alliance_id}/score",
+            json={"data": {"high_balls": balls, "low_balls": 0, "auto_winner": "tie", "awp": True}},
+        )
+        assert response.status_code == 200, response.text
+    finished = next(m for m in client.get(f"/api/matches?session_id={session_id}").json() if m["id"] == game["id"])
+    assert finished["status"] == "completed"
+    # Re-saving a qualification score recomputes the rankings with the finals match on file.
+    qualification = next(
+        m for m in client.get(f"/api/matches?session_id={session_id}").json()
+        if m["round_type"] == "qualification"
     )
-    assert response.status_code == 200, response.text
+    for alliance in qualification["alliances"]:
+        balls = 10 if alliance["station"] == "red" else 0
+        response = client.post(
+            f"/api/matches/{qualification['id']}/alliances/{alliance['id']}/score",
+            json={"data": {"high_balls": balls, "low_balls": 0, "auto_winner": "tie"}},
+        )
+        assert response.status_code == 200, response.text
     assert _rows(client, session_id=session_id) == before
 
 
