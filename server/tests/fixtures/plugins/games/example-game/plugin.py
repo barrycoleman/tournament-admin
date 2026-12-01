@@ -13,6 +13,7 @@ def match_format() -> dict[str, Any]:
         "game_model": "head_to_head",
         "alliance_selection": "captain_pick",
         "finals_format": "single_elimination",
+        "autonomous": {"winner_field": "auto_winner", "win_point_field": "awp"},
         "moments": [
             {
                 "key": "driver_change",
@@ -76,15 +77,28 @@ def scoresheet_schema() -> list[dict[str, Any]]:
             "step": None,
             "options": ["red", "blue", "tie"],
             "icon": None,
-            "scope": "alliance",
+            "scope": "match",
             "default": "tie",
+        },
+        {
+            "name": "awp",
+            "label": "Autonomous Win Point",
+            "data_type": "boolean",
+            "widget": "toggle",
+            "min": None,
+            "max": None,
+            "step": None,
+            "options": None,
+            "icon": None,
+            "scope": "alliance",
+            "default": False,
         },
     ]
 
 
-def calculate_score(scoresheet: dict[str, Any]) -> int:
+def calculate_score(scoresheet: dict[str, Any], alliance: str) -> int:
     score = scoresheet.get("high_balls", 0) * 3 + scoresheet.get("low_balls", 0) * 1
-    if scoresheet.get("auto_winner") != "tie":
+    if scoresheet.get("auto_winner") == alliance:
         score += 10
     return score
 

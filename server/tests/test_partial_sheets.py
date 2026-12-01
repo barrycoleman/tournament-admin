@@ -11,7 +11,7 @@ from live_helpers import cooperative_setup, patch_draft, scoring_setup
 from tournament_server.models.score_record import ScoreRecord
 from tournament_server.services.scoresheets import sheet_with_defaults
 
-EXAMPLE_DEFAULTS = {"high_balls": 0, "low_balls": 0, "parked": False, "auto_winner": "tie"}
+EXAMPLE_DEFAULTS = {"high_balls": 0, "low_balls": 0, "parked": False, "auto_winner": "tie", "awp": False}
 
 
 def _stored(client, alliance_id: int) -> dict:

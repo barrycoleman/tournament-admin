@@ -61,8 +61,8 @@ def test_submit_makes_the_drafts_official(client):
         "match_id": setup["match_id"],
         "submitted": True,
         "alliances": [
-            {"alliance_id": setup["red"], "data": RED_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 9, "done": False, "done_by": None},
-            {"alliance_id": setup["blue"], "data": BLUE_DRAFT, "teams": [], "item_meta": {}, "version": 0, "score": 3, "done": False, "done_by": None},
+            {"alliance_id": setup["red"], "data": {**RED_DRAFT, "awp": False}, "teams": [], "item_meta": {}, "version": 0, "score": 9, "done": False, "done_by": None},
+            {"alliance_id": setup["blue"], "data": {**BLUE_DRAFT, "awp": False}, "teams": [], "item_meta": {}, "version": 0, "score": 3, "done": False, "done_by": None},
         ],
     }
     records = _records(client)

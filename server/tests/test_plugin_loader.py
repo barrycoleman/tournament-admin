@@ -25,7 +25,7 @@ def test_load_game_plugin_success():
 def test_load_game_plugin_computes_real_score():
     plugin = load_game_plugin(FIXTURE_EXAMPLE_PLUGIN)
     score = plugin.module.calculate_score(
-        {"high_balls": 2, "low_balls": 3, "auto_winner": "red"}
+        {"high_balls": 2, "low_balls": 3, "auto_winner": "red"}, "red"
     )
     assert score == 2 * 3 + 3 * 1 + 10
 

@@ -55,7 +55,7 @@ def test_finals_are_listed_newest_first_for_the_division(client, scored):
 def test_the_scoresheet_schema_and_match_format_are_readable(client, scored):
     headers = scored["display"]["headers"]
     schema = client.get("/api/event/scoresheet-schema", headers=headers).json()
-    assert [f["name"] for f in schema] == ["high_balls", "low_balls", "parked", "auto_winner"]
+    assert [f["name"] for f in schema] == ["high_balls", "low_balls", "parked", "auto_winner", "awp"]
     match_format = client.get("/api/event/match-format", headers=headers).json()
     assert (match_format["game_model"], match_format["autonomous_seconds"], match_format["driver_seconds"]) == (
         "head_to_head", 15, 105,
