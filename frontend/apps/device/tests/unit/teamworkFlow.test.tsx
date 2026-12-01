@@ -204,6 +204,10 @@ describe("Teamwork flow: check teams and scoring", () => {
     await waitFor(() => expect(within(red).getByRole("button", { name: "No-show" })).toHaveAttribute("aria-pressed", "true"));
 
     fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
+    // The No-show answer may still be on its way, so the tablet asks before leaving; that question
+    // closes by itself once the answer lands, and leaving again then goes straight back.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Leave anyway" })).not.toBeInTheDocument());
+    if (screen.queryByRole("heading", { name: /Q2/ })) fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
     await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", url: "/api/matches/2/viewing", body: undefined }));
     await waitFor(() => expect(onIdleChange).toHaveBeenLastCalledWith(true));
   });
