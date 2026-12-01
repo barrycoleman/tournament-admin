@@ -297,6 +297,8 @@ export interface LiveDraftState {
   draft: MatchDraft | null;
   loading: boolean;
   setItem: (allianceId: number, key: string, value: ScoresheetValue) => void;
+  /** A match-scope item, written through one alliance's draft (the server copies it to every side); it never clears a done mark. */
+  setMatchItem: (allianceId: number, key: string, value: ScoresheetValue) => void;
   setTeamFlag: (allianceId: number, teamId: number, flag: TeamFlag, value: boolean) => void;
   /** Marks or unmarks an alliance done for split scoring, queued like any change. */
   setDone: (allianceId: number, done: boolean) => void;
@@ -543,6 +545,11 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
       state.error = null;
       pushEdit({ scope: allianceId, changes: { [key]: value }, keys: [key] }, { [key]: value });
     },
+    setMatchItem(allianceId: number, key: string, value: ScoresheetValue) {
+      if (state.submitted || state.gone) return;
+      state.error = null;
+      queue.push({ scope: allianceId, changes: { [key]: value }, keys: [key] }, { [key]: value });
+    },
     setTeamFlag(allianceId: number, teamId: number, flag: TeamFlag, value: boolean) {
       if (state.submitted || state.gone) return;
       state.error = null;
@@ -602,6 +609,7 @@ function createMatchController(get: () => UseLiveDraftOptions, rerender: () => v
         draft: state.loaded ? { match_id: get().matchId, submitted: state.submitted, alliances: ids.map(displayed) } : null,
         loading: !state.loaded && !state.gone,
         setItem: this.setItem,
+        setMatchItem: this.setMatchItem,
         setTeamFlag: this.setTeamFlag,
         setDone: this.setDone,
         pending: queue.entries.length,

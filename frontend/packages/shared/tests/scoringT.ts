@@ -11,6 +11,7 @@ const EN: Record<string, string> = {
   "scoring.changedBy": "Changed by {{device}}",
   "scoring.scoreSoFar": "Score so far: {{score}}",
   "scoring.sharedSheet": "Shared score",
+  "scoring.matchStrip": "Match",
   "scoring.alliances": "Alliances",
   "scoring.noShow": "No-show {{team}}",
   "scoring.dq": "DQ {{team}}",

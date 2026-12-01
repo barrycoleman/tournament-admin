@@ -1,4 +1,4 @@
-import type { ScoresheetValues } from "@tournament-admin/shared";
+import type { AutonomousFormat, ScoresheetValues } from "@tournament-admin/shared";
 
 export interface EventRead {
   id: number;
@@ -95,6 +95,8 @@ export interface MatchFormat {
   finals_format?: FinalsFormat;
   /** The plugin's default; a head-to-head game's admin may switch it. */
   alliance_selection?: AllianceSelection;
+  /** The game's autonomous winner and win point fields; null when it has none. */
+  autonomous?: AutonomousFormat | null;
 }
 
 export interface PlayingWindowRead {

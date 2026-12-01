@@ -5,6 +5,9 @@ import {
   ScoresheetForm,
   apiRequest,
   defaultValues,
+  matchFields,
+  matchStripAllianceId,
+  sideFields,
   submitViolations,
   type AllianceScore,
   type LiveMatch,
@@ -32,9 +35,17 @@ interface CorrectionDraft {
   data: Record<number, ScoresheetValues>;
   /** Team id -> its flags. */
   flags: Record<number, { no_show: boolean; dq: boolean }>;
+  /** The match items, one value for every alliance. */
+  match: ScoresheetValues;
 }
 
-function seed(match: LiveMatch, scores: AllianceScore[], schema: ScoresheetField[]): CorrectionDraft {
+function seed(
+  match: LiveMatch,
+  scores: AllianceScore[],
+  schema: ScoresheetField[],
+  stripFields: ScoresheetField[],
+  stripAllianceId: number | null
+): CorrectionDraft {
   const defaults = defaultValues(schema);
   const data: Record<number, ScoresheetValues> = {};
   const flags: Record<number, { no_show: boolean; dq: boolean }> = {};
@@ -46,7 +57,9 @@ function seed(match: LiveMatch, scores: AllianceScore[], schema: ScoresheetField
       flags[teamId] = { no_show: flag?.no_show ?? false, dq: flag?.dq ?? false };
     }
   }
-  return { data, flags };
+  const held = stripAllianceId === null ? {} : data[stripAllianceId] ?? {};
+  const matchValues = Object.fromEntries(stripFields.map((field) => [field.name, held[field.name] ?? field.default]));
+  return { data, flags, match: matchValues };
 }
 
 /** A submitted match: its official scores, read-only, with "Correct score" (admin, any session). */
@@ -60,12 +73,18 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
   const alliances = [...match.alliances].sort((a, b) => a.id - b.id);
   const stationLabel = (station: string) => t(`scoring.station.${station}`, { defaultValue: station });
   const teamNumber = (id: number) => teams.get(id)?.number ?? String(id);
+  const sideSchema = sideFields(schema, { finals: match.is_finals, autonomous: matchFormat.autonomous ?? null });
+  // Match items show once; a one-sided run (score-chase) has none to set.
+  const stripFields = alliances.length >= 2 ? matchFields(schema) : [];
+  const stripAllianceId = stripFields.length > 0 ? matchStripAllianceId(alliances) : null;
+  const stripTitle = t("scoring.matchStrip");
 
   const save = useMutation({
     mutationFn: async ({ draft, force }: { draft: CorrectionDraft; force: boolean }) => {
       // One POST per alliance, in alliance order; a cooperative game sends its one sheet to each.
       for (const alliance of alliances) {
-        const data = cooperative ? draft.data[alliances[0].id] : draft.data[alliance.id];
+        // Every side carries the same match items, so the server finds them agreeing.
+        const data = { ...(cooperative ? draft.data[alliances[0].id] : draft.data[alliance.id]), ...draft.match };
         const flagged: TeamFlags[] = alliance.team_ids
           .map((teamId) => ({ team_id: teamId, ...draft.flags[teamId] }))
           .filter((entry) => entry.no_show || entry.dq);
@@ -95,6 +114,19 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
             {t("matchScoring.corrected")}
           </p>
         )}
+        {stripAllianceId !== null && (
+          <section className="panel scoring__match" role="region" aria-label={stripTitle}>
+            <h2>{stripTitle}</h2>
+            <dl className="match-scoring__items">
+              {stripFields.map((field) => (
+                <div key={field.name}>
+                  <dt>{field.label}</dt>
+                  <dd>{String(scores.find((row) => row.alliance_id === stripAllianceId)?.data[field.name] ?? "–")}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
         <div className="scoring__columns">
           {alliances.map((alliance) => {
             const score = scores.find((row) => row.alliance_id === alliance.id);
@@ -112,7 +144,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
                   })}
                 </ul>
                 <dl className="match-scoring__items">
-                  {schema.map((field) => (
+                  {sideSchema.map((field) => (
                     <div key={field.name}>
                       <dt>{field.label}</dt>
                       <dd>{String(score?.data[field.name] ?? "–")}</dd>
@@ -130,7 +162,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
             onClick={() => {
               save.reset();
               setCorrected(false);
-              setEditing(seed(match, scores, schema));
+              setEditing(seed(match, scores, schema, stripFields, stripAllianceId));
             }}
           >
             {t("matchScoring.correct")}
@@ -147,6 +179,18 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
   return (
     <div className="match-scoring__correct">
       <p className="field__hint">{t("matchScoring.correctHint")}</p>
+      {stripAllianceId !== null && (
+        <section className="panel scoring__match" role="region" aria-label={stripTitle}>
+          <h2>{stripTitle}</h2>
+          <ScoresheetForm
+            fields={stripFields}
+            values={editing.match}
+            t={scoresheetT}
+            idPrefix={`correct-match-${match.id}`}
+            onChange={(values) => setEditing({ ...editing, match: values })}
+          />
+        </section>
+      )}
       <div className="scoring__columns">
         {sheets.map((alliance) => {
           const title = cooperative ? t("scoring.sharedSheet") : stationLabel(alliance.station);
@@ -171,7 +215,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
                 ))}
               </ul>
               <ScoresheetForm
-                fields={schema}
+                fields={sideSchema}
                 values={editing.data[alliance.id]}
                 t={scoresheetT}
                 idPrefix={`correct-${alliance.id}`}

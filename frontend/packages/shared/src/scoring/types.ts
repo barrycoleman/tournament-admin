@@ -1,6 +1,6 @@
 import type { ApiRequestOptions } from "../api-client";
 import type { RealtimeEvent } from "../realtime";
-import type { ScoresheetValues } from "../scoresheet";
+import type { AutonomousFormat, ScoresheetValues } from "../scoresheet";
 
 /** Who last changed one draft item, and when (server time). */
 export interface ItemMeta {
@@ -114,6 +114,8 @@ export interface ScoringMatchFormat {
   game_model: string;
   autonomous_seconds: number;
   driver_seconds: number;
+  /** The game's autonomous winner and win point fields; null (or absent) when it has none. */
+  autonomous?: AutonomousFormat | null;
 }
 
 /** The server's exact details, which change what the page shows. */

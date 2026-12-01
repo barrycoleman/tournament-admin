@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { ScoresheetField } from "../src/scoresheet";
-import { ScoreReview, formatTimeLeft } from "../src/scoring";
+import { ScoreReview, formatTimeLeft, type ScoreReviewSheet } from "../src/scoring";
 import { t } from "./scoringT";
 
 const BALLS: ScoresheetField = {
@@ -76,6 +76,38 @@ describe("ScoreReview", () => {
   it("shows no stopped-early line when the clock ran out", () => {
     renderReview(null);
     expect(screen.queryByText(/Stopped early/)).not.toBeInTheDocument();
+  });
+});
+
+const WINNER: ScoresheetField = {
+  name: "auto_winner", label: "Autonomous Winner", data_type: "enum", widget: "radio", min: null, max: null, step: null,
+  options: ["red", "blue", "tie"], icon: null, scope: "match", default: "tie",
+};
+
+describe("ScoreReview match items", () => {
+  const sheets: ScoreReviewSheet[] = [
+    { title: "Red", station: "red", teams: [{ number: "101A", noShow: false, dq: false }], values: { balls: 1 }, total: 1 },
+    { title: "Blue", station: "blue", teams: [{ number: "102B", noShow: false, dq: false }], values: {}, total: 0 },
+  ];
+
+  it("lists the match items once under Match, before the sides", () => {
+    render(
+      <ScoreReview t={t} schema={[BALLS]} matchFields={[WINNER]} matchValues={{ auto_winner: "blue" }} secondsLeft={null} sheets={sheets} />
+    );
+    const strip = screen.getByRole("region", { name: "Match" });
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("blue");
+    expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
+    expect(strip.compareDocumentPosition(screen.getByRole("region", { name: "Red" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the default when the match item was never set, and no strip without match items", () => {
+    const { unmount } = render(
+      <ScoreReview t={t} schema={[BALLS]} matchFields={[WINNER]} matchValues={{}} secondsLeft={null} sheets={sheets} />
+    );
+    expect(within(screen.getByRole("region", { name: "Match" })).getByText("Autonomous Winner").nextSibling).toHaveTextContent("tie");
+    unmount();
+    render(<ScoreReview t={t} schema={[BALLS]} secondsLeft={null} sheets={sheets} />);
+    expect(screen.queryByRole("region", { name: "Match" })).not.toBeInTheDocument();
   });
 });
 

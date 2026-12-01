@@ -20,6 +20,10 @@ export interface ScoreReviewProps {
   t: ScoresheetTranslate;
   schema: ScoresheetField[];
   sheets: ScoreReviewSheet[];
+  /** Match-scope items, listed once under "Match" before the sides (none: no strip). */
+  matchFields?: ScoresheetField[];
+  /** Their values as entered; a missing one shows its default. */
+  matchValues?: ScoresheetValues;
   /** Whole seconds left when the clock was stopped early; null when it ran out. */
   secondsLeft: number | null;
 }
@@ -30,13 +34,27 @@ function shownValue(field: ScoresheetField, value: ScoresheetValue, t: Scoreshee
 }
 
 /**
- * A read-only score sheet for the teams to check before Submit: per sheet the
- * team numbers, every scoresheet item with its value as entered (defaults
- * included), each team's No-show/DQ mark and the total.
+ * A read-only score sheet for the teams to check before Submit: the
+ * match items once, then per sheet the team numbers, every scoresheet item with
+ * its value as entered (defaults included), each team's No-show/DQ mark and
+ * the total.
  */
-export function ScoreReview({ t, schema, sheets, secondsLeft }: ScoreReviewProps) {
+export function ScoreReview({ t, schema, sheets, secondsLeft, matchFields = [], matchValues = {} }: ScoreReviewProps) {
   return (
     <div className="score-review">
+      {matchFields.length > 0 && (
+        <section className="panel score-review__match" role="region" aria-label={t("scoring.matchStrip")}>
+          <h2>{t("scoring.matchStrip")}</h2>
+          <dl className="score-review__items">
+            {matchFields.map((field) => (
+              <div key={field.name} className="score-review__item">
+                <dt>{field.label}</dt>
+                <dd>{shownValue(field, matchValues[field.name] ?? field.default, t)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <div className="score-review__sheets">
         {sheets.map((sheet) => (
           <section

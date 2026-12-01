@@ -4,6 +4,9 @@ import type { LiveMatch } from "../display/types";
 import {
   ScoresheetForm,
   defaultValues,
+  matchFields,
+  matchStripAllianceId,
+  sideFields,
   type ScoresheetField,
   type ScoresheetTranslate,
   type ScoresheetValues,
@@ -92,7 +95,8 @@ interface Sheet {
 export function LiveScoringPage(props: LiveScoringPageProps) {
   const { matchId, sessionId, myDeviceName, schema, matchFormat, socketEvents, request } = props;
   const cooperative = matchFormat.game_model === "cooperative_score";
-  const defaults = useMemo(() => defaultValues(schema), [schema]);
+  // A missing alliance's zero fill must not reset the match items another side set.
+  const defaults = useMemo(() => defaultValues(schema.filter((field) => field.scope !== "match")), [schema]);
   const live = useLiveDraft({ matchId, sessionId, myDeviceName, socketEvents, request, defaults, cooperative });
   return <LiveScoringView {...props} live={live} />;
 }
@@ -149,6 +153,11 @@ export function LiveScoringView({
   }, [live.submitted, matchId]);
 
   const stationLabel = (station: string) => t(`scoring.station.${station}`, { defaultValue: humanize(station) });
+  const sideSchema = sideFields(schema, { finals: match.is_finals, autonomous: matchFormat.autonomous ?? null });
+  // Match items are one value for the whole match; a one-sided run (score-chase) has none to set.
+  const stripFields = alliances.length >= 2 ? matchFields(schema) : [];
+  const stripAllianceId =
+    stripFields.length > 0 ? matchStripAllianceId(alliances.map((alliance) => ({ id: alliance.alliance_id, station: alliance.station }))) : null;
   const ordered = [...alliances].sort((a, b) => a.alliance_id - b.alliance_id);
   const sheets: Sheet[] = cooperative
     ? [
@@ -279,6 +288,33 @@ export function LiveScoringView({
     </ul>
   );
 
+  /** The match items, once above the sides, written through one alliance's draft whatever the view. */
+  const matchStrip = stripAllianceId !== null && (() => {
+    const values: ScoresheetValues = { ...defaults, ...draftFor(stripAllianceId).data };
+    const notes: Record<string, string> = {};
+    for (const field of stripFields) {
+      const device = live.flashing[flashKey(stripAllianceId, field.name)];
+      if (device) notes[field.name] = t("scoring.changedBy", { device });
+    }
+    return (
+      <section className="panel scoring__match" role="region" aria-label={t("scoring.matchStrip")}>
+        <h2>{t("scoring.matchStrip")}</h2>
+        <ScoresheetForm
+          fields={stripFields}
+          values={values}
+          notes={notes}
+          t={t}
+          idPrefix={`match-${matchId}`}
+          onChange={(next) => {
+            for (const field of stripFields) {
+              if (next[field.name] !== values[field.name]) live.setMatchItem(stripAllianceId, field.name, next[field.name]);
+            }
+          }}
+        />
+      </section>
+    );
+  })();
+
   const banners = (
     <>
       {live.offline && (
@@ -360,7 +396,9 @@ export function LiveScoringView({
         {doneStates}
         <ScoreReview
           t={t}
-          schema={schema}
+          schema={sideSchema}
+          matchFields={stripFields}
+          matchValues={stripAllianceId === null ? {} : draftFor(stripAllianceId).data}
           secondsLeft={secondsLeft}
           sheets={sheets.map((sheet) => {
             const draft = draftFor(sheet.allianceId);
@@ -401,6 +439,7 @@ export function LiveScoringView({
       )}
       {banners}
       {doneStates}
+      {matchStrip}
       {narrow && shown.length > 1 && (
         <div className="division-tabs" role="tablist" aria-label={t("scoring.alliances")}>
           {shown.map((sheet, index) => (
@@ -422,7 +461,7 @@ export function LiveScoringView({
           const draft = draftFor(sheet.allianceId);
           const values: ScoresheetValues = { ...defaults, ...draft.data };
           const notes: Record<string, string> = {};
-          for (const field of schema) {
+          for (const field of sideSchema) {
             const device = live.flashing[flashKey(sheet.allianceId, field.name)];
             if (device) notes[field.name] = t("scoring.changedBy", { device });
           }
@@ -468,13 +507,13 @@ export function LiveScoringView({
                 ))}
               </ul>
               <ScoresheetForm
-                fields={schema}
+                fields={sideSchema}
                 values={values}
                 notes={notes}
                 t={t}
                 idPrefix={`alliance-${sheet.allianceId}`}
                 onChange={(next) => {
-                  for (const field of schema) {
+                  for (const field of sideSchema) {
                     if (next[field.name] !== values[field.name]) live.setItem(sheet.allianceId, field.name, next[field.name]);
                   }
                 }}

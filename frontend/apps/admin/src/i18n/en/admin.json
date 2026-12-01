@@ -1124,6 +1124,7 @@
     }
   },
   "scoring": {
+    "matchStrip": "Match",
     "loading": "Loading…",
     "offline": "Offline, changes not saved yet",
     "reconnecting": "Offline, reconnecting…",

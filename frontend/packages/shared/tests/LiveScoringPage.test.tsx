@@ -99,6 +99,7 @@ function renderPage(
     match?: LiveMatch;
     format?: ScoringMatchFormat;
     alliances?: ScoringAlliance[];
+    schema?: ScoresheetField[];
     extra?: Partial<LiveScoringPageProps>;
   } = {}
 ) {
@@ -110,7 +111,7 @@ function renderPage(
       myDeviceName="Admin"
       match={overrides.match ?? liveMatch()}
       alliances={overrides.alliances ?? ALLIANCES}
-      schema={[BALLS]}
+      schema={overrides.schema ?? [BALLS]}
       matchFormat={overrides.format ?? HEAD_TO_HEAD}
       socketEvents={{ connected: true, subscribe: hub.subscribe }}
       request={request as unknown as ScoringRequest}
@@ -491,6 +492,130 @@ describe("LiveScoringPage done marks, fix round", () => {
     emit({ event: "match_submitted", data: { match_id: 3 } });
     await screen.findByRole("region", { name: "Saved" });
     expect(onSubmitted).toHaveBeenCalledTimes(2);
+  });
+});
+
+const WINNER: ScoresheetField = {
+  name: "auto_winner", label: "Autonomous Winner", data_type: "enum", widget: "radio", min: null, max: null, step: null,
+  options: ["red", "blue", "tie"], icon: null, scope: "match", default: "tie",
+};
+const AWP: ScoresheetField = {
+  name: "awp", label: "Autonomous Win Point", data_type: "boolean", widget: "toggle", min: null, max: null, step: null,
+  options: null, icon: null, scope: "alliance", default: false,
+};
+const AUTONOMOUS_FORMAT: ScoringMatchFormat = {
+  ...HEAD_TO_HEAD,
+  autonomous: { winner_field: "auto_winner", win_point_field: "awp" },
+};
+
+describe("LiveScoringPage match strip", () => {
+  const renderStrip = (overrides: Parameters<typeof renderPage>[0] = {}) =>
+    renderPage({ schema: [BALLS, WINNER, AWP], format: AUTONOMOUS_FORMAT, ...overrides });
+
+  it.each([
+    ["Both", undefined],
+    ["Red only", [11]],
+    ["Blue only", [12]],
+  ])("shows one Match strip with one Autonomous Winner control in the %s view", async (_name, visible) => {
+    renderStrip({ extra: { visibleAllianceIds: visible } });
+    const strip = await screen.findByRole("region", { name: "Match" });
+    expect(within(strip).getByRole("group", { name: "Autonomous Winner" })).toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: "Autonomous Winner" })).toHaveLength(1);
+    for (const side of screen.getAllByRole("region").filter((region) => region !== strip)) {
+      expect(within(side).queryByRole("group", { name: "Autonomous Winner" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("writes the strip through the red alliance's draft, from the Blue only view too", async () => {
+    renderStrip({ extra: { visibleAllianceIds: [12] } });
+    const strip = await screen.findByRole("region", { name: "Match" });
+    fireEvent.click(within(strip).getByLabelText("blue"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/11/draft", {
+        method: "PATCH",
+        body: { changes: { auto_winner: "blue" } },
+      })
+    );
+    expect(within(strip).getByLabelText("blue")).toBeChecked();
+  });
+
+  it("shows the strip value the red draft holds, updated from another device", async () => {
+    renderStrip();
+    const strip = await screen.findByRole("region", { name: "Match" });
+    expect(within(strip).getByLabelText("tie")).toBeChecked();
+    emit({ event: "score_draft_changed", data: { match_id: 1, ...draft({ alliance_id: 11, data: { auto_winner: "red" }, version: 5 }) } });
+    expect(within(strip).getByLabelText("red")).toBeChecked();
+  });
+
+  it("keeps the Autonomous Win Point on each side outside finals", async () => {
+    renderStrip();
+    await screen.findByRole("region", { name: "Match" });
+    expect(within(screen.getByRole("region", { name: "Red" })).getByRole("switch", { name: "Autonomous Win Point" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Blue" })).getByRole("switch", { name: "Autonomous Win Point" })).toBeInTheDocument();
+  });
+
+  it("hides the Autonomous Win Point in a finals match but keeps the winner", async () => {
+    renderStrip({ match: liveMatch({ is_finals: true }), extra: { reviewStep: true } });
+    const strip = await screen.findByRole("region", { name: "Match" });
+    expect(within(strip).getByRole("group", { name: "Autonomous Winner" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Autonomous Win Point" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+    expect(screen.queryByText("Autonomous Win Point")).not.toBeInTheDocument();
+  });
+
+  it("shows no strip for a match with one side", async () => {
+    renderStrip({
+      match: liveMatch({ alliances: [{ id: 11, station: "solo", team_ids: [1] }] }),
+      alliances: [{ alliance_id: 11, station: "solo", teams: [{ id: 1, number: "101A", name: "Rockets" }] }],
+    });
+    await screen.findByText("101A Rockets");
+    expect(screen.queryByRole("region", { name: "Match" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Autonomous Winner" })).not.toBeInTheDocument();
+  });
+
+  it("lists the winner once on the review, before the sides", async () => {
+    drafts = [draft({ data: { balls: 2, auto_winner: "red" }, version: 2, score: 2 }), draft({ alliance_id: 12, data: { auto_winner: "red" }, version: 1 })];
+    renderStrip({ extra: { reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    const strip = screen.getByRole("region", { name: "Match" });
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("red");
+    expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
+    expect(strip.compareDocumentPosition(screen.getByRole("region", { name: "Red" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("saves a missing alliance at zero without resetting the match items", async () => {
+    drafts = [draft({ data: { balls: 2, auto_winner: "red" }, version: 2, score: 2 }), draft({ alliance_id: 12 })];
+    renderStrip();
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    const question = await screen.findByRole("alertdialog", { name: "Missing scores" });
+    fireEvent.click(within(question).getByRole("button", { name: "Save with zero points and submit" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/12/draft", {
+        method: "PATCH",
+        body: { changes: { balls: 0, awp: false } },
+      })
+    );
+  });
+
+  it("does not show a done alliance as not done while a strip change is pending", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2, score: 2, done: true, done_by: "Admin" }), draft({ alliance_id: 12 })];
+    let release: () => void = () => {};
+    const held = request.getMockImplementation()!;
+    request.mockImplementation(async (path: string, options?: ApiRequestOptions) => {
+      if (options?.method === "PATCH") await new Promise<void>((resolve) => (release = resolve));
+      const answer = await held(path, options);
+      if (options?.method === "PATCH") return { ...answer, done: true, done_by: "Admin" };
+      return answer;
+    });
+    renderStrip({ extra: { doneMarks: true } });
+    const strip = await screen.findByRole("region", { name: "Match" });
+    expect(screen.getByText("Red done ✓")).toBeInTheDocument();
+    fireEvent.click(within(strip).getByLabelText("blue"));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/matches/1/alliances/11/draft", expect.anything()));
+    expect(screen.getByText("Red done ✓")).toBeInTheDocument();
+    const patch = request.mock.calls.find(([path]) => path === "/api/matches/1/alliances/11/draft");
+    expect((patch?.[1] as { body: { done?: boolean } }).body.done).toBeUndefined();
+    await act(async () => release());
   });
 });
 

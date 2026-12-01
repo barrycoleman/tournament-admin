@@ -1121,6 +1121,7 @@
     }
   },
   "scoring": {
+    "matchStrip": "比赛",
     "loading": "加载中…",
     "offline": "离线，更改尚未保存",
     "reconnecting": "离线，正在重新连接…",

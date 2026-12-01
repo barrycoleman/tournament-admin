@@ -14,7 +14,8 @@ export interface ScoresheetField {
   step: number | null;
   options: (string | number)[] | null;
   icon: string | null;
-  scope: string;
+  /** "match": one value for the whole match, shown once in the Match strip. */
+  scope: "alliance" | "team" | "match";
   default: ScoresheetValue;
 }
 
