@@ -522,13 +522,17 @@ def end_match(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
-    _refuse_clock_if_done(match)
     if match.phase in ("not_started", "ended"):
         raise HTTPException(status_code=409, detail=f"Match cannot be ended from {match.phase}")
     cancel_auto_advance(request.app, match.id)
-    match.remaining_seconds_at_end = _period_seconds_left(match)
+    # A match submitted (or marked not played) with its clock paused or
+    # waiting for driver control still has to stop, or it would hold its
+    # field group as running; its early-end record stays as it was, so the
+    # time left kept with its score can't change.
+    if match.status not in ("completed", qualification.NOT_PLAYED):
+        match.remaining_seconds_at_end = _period_seconds_left(match)
+        match.ended_early = True
     match.phase = "ended"
-    match.ended_early = True
     match.phase_deadline = None
     match.paused = False
     match.remaining_seconds_at_pause = None
@@ -537,7 +541,7 @@ def end_match(
 
     broadcast_for_session(
         request.app, db, match.session_id, "match_phase_changed",
-        {"match_id": match.id, "phase": "ended", "phase_deadline": None, "ended_early": True},
+        {"match_id": match.id, "phase": "ended", "phase_deadline": None, "ended_early": match.ended_early},
     )
     live_scores.on_match_phase_changed(request.app, db, match)
     return _to_match_read(match, db)

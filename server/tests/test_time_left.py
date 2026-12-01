@@ -6,6 +6,7 @@ import datetime as dt
 
 import pytest
 
+from display_helpers import add_match
 from live_helpers import DRAFT, patch_draft, scoring_setup
 from skills_run_helpers import run_length, skills_event, start_run
 from tournament_server.db import utc_now
@@ -160,8 +161,9 @@ def test_admin_attempt_seconds_left_optional(client, event):
 
 @pytest.mark.parametrize("status", ["completed", "not_played"])
 def test_clock_actions_refused_once_match_is_done(client, status):
-    """A submitted (or not played) match's clock can't move, so its kept time
-    left can't change through a later End and an admin correction."""
+    """A submitted (or not played) match's clock can't start or move on, and
+    End only stops it, so its kept time left can't change through a later End
+    and an admin correction."""
     setup = scoring_setup(client)
     match_id = setup["match_id"]
     url = f"/api/matches/{match_id}"
@@ -173,18 +175,46 @@ def test_clock_actions_refused_once_match_is_done(client, status):
     assert client.post(f"{url}/start").status_code == 409
     # Still running when it was done.
     _force_clock(client, match_id, phase="driver", phase_deadline=utc_now() + dt.timedelta(seconds=30))
-    assert client.post(f"{url}/end").status_code == 409
     assert client.post(f"{url}/pause").status_code == 409
     _force_clock(client, match_id, paused=True, phase_deadline=None, remaining_seconds_at_pause=30.0)
     assert client.post(f"{url}/resume").status_code == 409
     _force_clock(client, match_id, phase="awaiting_driver", paused=False, remaining_seconds_at_pause=None)
     assert client.post(f"{url}/start-driver").status_code == 409
-    body = client.get(url).json()
-    assert (body["ended_early"], body["remaining_seconds_at_end"]) == (False, None)
+    # End stops it without recording an early end.
+    _force_clock(client, match_id, phase="driver", phase_deadline=utc_now() + dt.timedelta(seconds=30))
+    ended = client.post(f"{url}/end")
+    assert ended.status_code == 200, ended.text
+    body = ended.json()
+    assert (body["phase"], body["ended_early"], body["remaining_seconds_at_end"]) == ("ended", False, None)
     if status == "completed":
         corrected = client.post(f"{url}/alliances/{setup['red']}/score", json={"data": DRAFT})
         assert corrected.status_code in (200, 201), corrected.text
         assert _finish(client, match_id) is None
+
+
+def test_end_settles_a_match_submitted_while_paused_and_frees_its_field_group(client):
+    setup = scoring_setup(client)
+    match_id = setup["match_id"]
+    url = f"/api/matches/{match_id}"
+    # Started, paused, then submitted while paused.
+    assert client.post(f"{url}/start").status_code == 200
+    _force_clock(client, match_id, phase="driver", phase_deadline=utc_now() + dt.timedelta(seconds=40.5))
+    assert client.post(f"{url}/pause").status_code == 200
+    _submit_drafts(client, setup)
+    before = client.get(url).json()
+    assert (before["status"], before["paused"]) == ("completed", True)
+
+    # Another match in the same field group can't start while this one holds it.
+    other = add_match(client, setup["session_id"], setup["field_set"]["field_ids"][1], 2, setup["teams"])
+    assert client.post(f"/api/matches/{other['id']}/start").status_code == 409
+
+    ended = client.post(f"{url}/end")
+    assert ended.status_code == 200, ended.text
+    after = ended.json()
+    assert (after["phase"], after["paused"], after["phase_deadline"]) == ("ended", False, None)
+    for key in ("ended_early", "remaining_seconds_at_end", "seconds_left_at_finish"):
+        assert after[key] == before[key], key
+    assert client.post(f"/api/matches/{other['id']}/start").status_code == 200
 
 
 def test_admin_attempt_seconds_left_at_most_run_length(client, event):

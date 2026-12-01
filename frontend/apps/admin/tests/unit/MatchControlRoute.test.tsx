@@ -161,6 +161,20 @@ describe("Match Control", () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/matches/1/end", { method: "POST" }));
   });
 
+  it("still offers End early for a match submitted while paused, so its field group is freed", async () => {
+    matches = [
+      match({ id: 1, status: "completed", phase: "driver", phase_deadline: null, paused: true, remaining_seconds_at_pause: 40 }),
+      match({ id: 2, field_id: 2 }),
+    ];
+    stub();
+    renderRoute();
+    const timer = await screen.findByRole("region", { name: "Timer" });
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    fireEvent.click(within(timer).getByRole("button", { name: "End early" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "End early" }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/matches/1/end", { method: "POST" }));
+  });
+
   it("offers Resume instead of Pause while paused", async () => {
     matches = [match({ id: 1, phase: "driver", phase_deadline: null, paused: true, remaining_seconds_at_pause: 40 })];
     stub();
