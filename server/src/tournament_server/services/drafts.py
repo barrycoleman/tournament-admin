@@ -15,7 +15,7 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from tournament_server import realtime
 from tournament_server.db import utc_now
@@ -25,7 +25,7 @@ from tournament_server.models.score_record import ScoreRecord
 from tournament_server.models.scoring_draft import ScoreDraft
 from tournament_server.schemas.draft import AllianceDraftRead, DraftPatch, ItemMeta, MatchDraftRead
 from tournament_server.schemas.score_record import TeamFlags
-from tournament_server.services import qualification, team_flags
+from tournament_server.services import plugin_scoring, qualification, team_flags
 from tournament_server.services.score_submission import (
     SCORE_ALREADY_SUBMITTED_DETAIL,
     ScoreRefused,
@@ -235,7 +235,13 @@ def apply_patch(
         return draft
 
 
-def draft_score(plugin: "LoadedPlugin", draft: ScoreDraft | None, team_ids, finals: bool) -> int:
+def draft_score(
+    plugin: "LoadedPlugin",
+    draft: ScoreDraft | None,
+    team_ids,
+    finals: bool,
+    alliance_id: int | None = None,
+) -> int:
     """The draft's score so far, team flags applied as for an official score.
     0 when there is no draft or the plugin can't score it yet (§5.2)."""
     if draft is None:
@@ -243,7 +249,10 @@ def draft_score(plugin: "LoadedPlugin", draft: ScoreDraft | None, team_ids, fina
     if team_flags.alliance_out(_stored_flags(draft), team_ids, finals=finals):
         return 0
     try:
-        return int(plugin.module.calculate_score(_full_sheet(plugin, draft)))
+        station = object_session(draft).get(
+            Alliance, alliance_id if alliance_id is not None else draft.alliance_id
+        ).station
+        return plugin_scoring.calculate_score(plugin, _full_sheet(plugin, draft), station)
     except Exception:
         return 0
 
@@ -276,7 +285,7 @@ def alliance_draft(db: Session, plugin: "LoadedPlugin", match: Match, alliance_i
             if _shown(key, team_ids)
         },
         version=draft.version,
-        score=draft_score(plugin, draft, team_ids, _finals(match)),
+        score=draft_score(plugin, draft, team_ids, _finals(match), alliance_id),
         done=bool(draft.done),
         done_by=draft.done_by,
     )
@@ -378,7 +387,7 @@ def submit_match(
                 raise ScoreRefused(status_code=409, detail=SCORE_ALREADY_SUBMITTED_DETAIL)
             if alliance_id != shared_id and not team_flags.alliance_out(own, team_ids[alliance_id], finals=finals):
                 try:
-                    plugin.module.calculate_score(data)
+                    plugin_scoring.calculate_score(plugin, data, alliances[alliance_id].station)
                 except Exception as exc:
                     raise ScoreRefused(status_code=422, detail=f"Plugin could not score this scoresheet: {exc}") from exc
     else:
@@ -405,7 +414,7 @@ def submit_match(
             violations.append({"alliance_id": alliance_id, "messages": list(messages)})
         if not team_flags.alliance_out(flags, team_ids[alliance_id], finals=finals):
             try:
-                plugin.module.calculate_score(data)
+                plugin_scoring.calculate_score(plugin, data, alliances[alliance_id].station)
             except Exception as exc:
                 raise ScoreRefused(status_code=422, detail=f"Plugin could not score this scoresheet: {exc}")
     if violations and not force:

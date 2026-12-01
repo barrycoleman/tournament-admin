@@ -11,9 +11,10 @@ import json
 from typing import TYPE_CHECKING, Iterable, Protocol, Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from tournament_server.models.alliance import AllianceTeam
+from tournament_server.models.alliance import Alliance, AllianceTeam
+from tournament_server.services import plugin_scoring
 
 if TYPE_CHECKING:
     from tournament_server.models.score_record import ScoreRecord
@@ -50,7 +51,10 @@ def effective_score(
 ) -> int:
     if alliance_out(record.teams, team_ids, finals=finals):
         return 0
-    return plugin.module.calculate_score(json.loads(record.data_json))
+    station = ""
+    if plugin_scoring.takes_station(plugin.module.calculate_score):
+        station = object_session(record).get(Alliance, record.alliance_id).station
+    return plugin_scoring.calculate_score(plugin, json.loads(record.data_json), station)
 
 
 def alliance_team_ids(db: Session, alliance_id: int) -> list[int]:

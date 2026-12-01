@@ -19,7 +19,7 @@ from tournament_server.models.score_record_team import ScoreRecordTeam
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.realtime import broadcast_for_session, broadcast_new_finals_matches
 from tournament_server.schemas.score_record import TeamFlags
-from tournament_server.services import displays, qualification, team_flags
+from tournament_server.services import displays, plugin_scoring, qualification, team_flags
 from tournament_server.services.finals import advance_score_chase, advance_single_elimination
 from tournament_server.services.ranking import recompute_event_rankings, recompute_rankings
 
@@ -114,7 +114,7 @@ def write_alliance_score(
         computed_score = (
             0
             if team_flags.alliance_out(flags, alliance_team_ids, finals=finals)
-            else plugin.module.calculate_score(data)
+            else plugin_scoring.calculate_score(plugin, data, alliance.station)
         )
     except Exception as exc:
         raise ScoreRefused(422, f"Plugin could not score this scoresheet: {exc}") from exc
