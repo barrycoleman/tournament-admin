@@ -296,4 +296,95 @@ test.describe.serial("scorer tablet: teamwork", () => {
     const q3 = (await call(request, "get", `/api/matches/${matches.Q3.id}`)) as MatchInfo;
     expect(q3.status).toBe("completed");
   });
+
+  test("the autonomous winner is entered once and AWP counts in rankings", async ({ request, browser }) => {
+    test.setTimeout(180_000);
+    // Four teams that play only this match, so their win points are this match's alone.
+    const fresh: number[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const number = `88${i}0A`;
+      const id = (await call(request, "post", "/api/teams", { number, name: `Autonomous Team ${i}` })).id;
+      fresh.push(id);
+      numberOf[id] = number;
+      await call(request, "post", `/api/sessions/${session}/participants`, { team_id: id, checked_in: true });
+    }
+    const q9 = (await call(request, "post", "/api/matches", {
+      session_id: session,
+      round_type: "qualification",
+      match_number: 9,
+      field_id: fields["Field 1"],
+      alliances: [
+        { station: "red", team_ids: [fresh[0], fresh[1]] },
+        { station: "blue", team_ids: [fresh[2], fresh[3]] },
+      ],
+    })) as MatchInfo;
+    matches[q9.label] = q9;
+
+    // Tablet B was left on the field question by the previous test.
+    await tabletB.getByRole("button", { name: "I move around (no field)" }).click();
+    await row(tabletA, "Q9").click();
+    await tabletA.getByRole("button", { name: "Red only" }).click();
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await row(tabletB, "Q9").click();
+    await tabletB.getByRole("button", { name: "Blue only" }).click();
+    await tabletB.getByRole("button", { name: "Teams are correct → Score" }).click();
+
+    // One Match strip with one Autonomous Winner control, whichever side a tablet shows.
+    const matchA = tabletA.getByRole("region", { name: "Match", exact: true });
+    const matchB = tabletB.getByRole("region", { name: "Match", exact: true });
+    await expect(tabletA.getByRole("radio", { name: "blue" })).toHaveCount(1);
+    await expect(matchA.getByRole("radio", { name: "tie" })).toBeChecked();
+    await matchA.getByRole("radio", { name: "blue" }).check();
+    await expect(matchB.getByRole("radio", { name: "blue" })).toBeChecked({ timeout: 10_000 });
+    await expect(tabletA.getByRole("region", { name: "Red", exact: true }).getByRole("radio")).toHaveCount(0);
+
+    await increase(tabletA, "Red").click();
+    await increase(tabletB, "Blue").click();
+    await increase(tabletB, "Blue").click();
+    await tabletA.getByRole("region", { name: "Red", exact: true }).getByRole("switch", { name: "Autonomous Win Point" }).check();
+    await tabletB.getByRole("region", { name: "Blue", exact: true }).getByRole("switch", { name: "Autonomous Win Point" }).check();
+    await tabletA.getByRole("button", { name: "Red done" }).click();
+    await tabletB.getByRole("button", { name: "Blue done" }).click();
+    await expect(tabletA.getByText("Blue done ✓")).toBeVisible({ timeout: 10_000 });
+
+    await tabletA.getByRole("button", { name: "Review with teams →" }).click();
+    await expect(tabletA.getByRole("region", { name: "Blue", exact: true })).toContainText("Total: 16", { timeout: 10_000 });
+    await expect(tabletA.getByRole("region", { name: "Red", exact: true })).toContainText("Total: 3");
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q9 now.")).toBeVisible({ timeout: 10_000 });
+
+    // An audience TV on Last Scored Match.
+    const tv = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
+    await tv.goto(`${server.baseUrl}/pair`);
+    const code = (await tv.getByTestId("pairing-code").textContent())!.replace(" ", "");
+    const paired = await call(request, "post", "/api/devices/pair", { code, role: "display_device", name: "Audience TV" });
+    const groups = (await call(request, "get", `/api/displays?session_id=${session}`)).groups as { id: number; kind: string }[];
+    const audience = groups.find((group) => group.kind === "audience")!;
+    await call(request, "put", "/api/displays/assignments", { session_id: session, device_id: paired.id, group_id: audience.id });
+    await call(request, "patch", `/api/displays/groups/${audience.id}`, { screen: "last_scored_match" });
+    await expect(tv.getByTestId("result-blue")).toBeVisible({ timeout: 20_000 });
+    await expect(tv.getByTestId("bottom-bar")).toContainText("Qualification 9");
+    await expect(tv.getByTestId("result-blue").getByTestId("auto-won")).toHaveText(/won autonomous/i);
+    await expect(tv.getByTestId("result-blue").getByTestId("auto-awp")).toHaveText(/AWP/i);
+    await expect(tv.getByTestId("result-red").getByTestId("auto-awp")).toHaveText(/AWP/i);
+    await expect(tv.getByTestId("result-red").getByTestId("auto-won")).toHaveCount(0);
+    await expect(tv.getByTestId("result-red").getByTestId("auto-tie")).toHaveCount(0);
+    await expect(tv.getByTestId("auto-won")).toHaveCount(1);
+
+    // Rankings: red lost (0) and earned the point (1); blue won (2) and earned it (3).
+    const admin = await (await browser.newContext()).newPage();
+    await admin.goto(`${server.baseUrl}/login`);
+    await admin.getByLabel("Role").fill("admin");
+    await admin.getByLabel("Password").fill(PASSWORD);
+    await admin.getByRole("button", { name: "Log in" }).click();
+    await expect(admin).toHaveURL(/\/sessions\/\d+\/today$/, { timeout: 15_000 });
+    await admin.goto(`${server.baseUrl}/sessions/${session}/matches`);
+    await admin.getByRole("link", { name: "Rankings", exact: true }).click();
+    const winPoints = (number: string) =>
+      admin.getByRole("row").filter({ has: admin.getByRole("cell", { name: number, exact: true }) }).getByRole("cell").nth(3);
+    await expect(winPoints(numberOf[fresh[0]])).toHaveText("1", { timeout: 15_000 });
+    await expect(winPoints(numberOf[fresh[1]])).toHaveText("1");
+    await expect(winPoints(numberOf[fresh[2]])).toHaveText("3");
+    await expect(winPoints(numberOf[fresh[3]])).toHaveText("3");
+  });
 });
