@@ -853,7 +853,10 @@ def test_winner_field_options_need_red_blue_and_tie(tmp_path, missing):
     options = [o for o in ["red", "blue", "tie"] if o != missing]
     fields = [_field("score"), _field("auto_winner", "enum", "match", options, options[0])]
     _write_game(tmp_path, fields=fields, autonomous={"winner_field": "auto_winner"})
-    assert any("auto_winner" in c.message and missing in c.message for c in _failures(tmp_path))
+    assert any(
+        "auto_winner" in c.message and f"missing ['{missing}']" in c.message
+        for c in _failures(tmp_path)
+    )
 
 
 def test_win_point_field_must_exist(tmp_path):
