@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
@@ -14,7 +15,7 @@ from tournament_server.models.session import TournamentSession
 from tournament_server.models.team import Team
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.realtime import broadcast_active_session, broadcast_for_session
-from tournament_server.services import team_flags
+from tournament_server.services import autonomous, team_flags
 from tournament_server.services.ranking_rules import (
     MatchRecord,
     RankingRules,
@@ -203,8 +204,12 @@ def _head_to_head_stats(
     """Win points (2/1/0) and strength of schedule (opponents' win points) over `matches`.
 
     A team flagged DQ or no-show in a match gets no win points and no strength
-    of schedule from it, but is still listed; its partners keep both.
+    of schedule from it, but is still listed; its partners keep both. When the
+    game declares an autonomous win point, each unflagged team on a side whose
+    scoresheet has it set earns one more win point, whatever the match result.
     """
+    autonomous_config = autonomous.config(plugin)
+    win_point_field = autonomous_config.win_point_field if autonomous_config else None
     win_points: dict[int, int] = {}
     # (team, its opponents in one match) for every match that earns the team strength of schedule.
     schedule: list[tuple[int, list[int]]] = []
@@ -229,6 +234,10 @@ def _head_to_head_stats(
         else:
             points = (1, 1)
         for index, (side, record, side_points) in enumerate(zip(sides, records, points)):
+            if win_point_field is not None and (
+                json.loads(record.data_json).get(win_point_field) is True
+            ):
+                side_points += 1
             flagged = team_flags.flagged_team_ids(record.teams)
             opponents = sides[1 - index]
             for team_id in side:
