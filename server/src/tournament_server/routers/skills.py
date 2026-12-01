@@ -214,6 +214,15 @@ def list_skills_attempts(
     return [_attempt_read(attempt, numbers[attempt.id]) for attempt in attempts]
 
 
+def _refuse_long_seconds_left(plugin: LoadedPlugin, skills_type: str, seconds_left: int | None) -> None:
+    """Time left can't be more than the type's run length, when it has one."""
+    limit = skills.run_seconds(plugin, skills_type)
+    if seconds_left is not None and limit is not None and seconds_left > limit:
+        raise HTTPException(
+            status_code=422, detail=f"Time left can't be more than the run's {limit} seconds."
+        )
+
+
 @router.post("/api/sessions/{session_id}/skills/attempts", response_model=SkillsAttemptRead, status_code=201)
 def create_skills_attempt(
     session_id: int,
@@ -234,6 +243,7 @@ def create_skills_attempt(
     refusal = skills.attempt_refusal(db, session_obj, team, payload.skills_type, types)
     if refusal is not None:
         raise HTTPException(status_code=409, detail=refusal)
+    _refuse_long_seconds_left(plugin, payload.skills_type, payload.seconds_left)
     violations = scoresheet_violations(plugin.module.skills_scoresheet_schema(payload.skills_type), payload.data)
     if violations:
         return _violations_response(violations)
@@ -265,6 +275,7 @@ def update_skills_attempt(
 ) -> Any:
     attempt = _attempt_or_404(db, attempt_id)
     plugin = _enabled_plugin_or_409(db, request, get_event_or_404(db))
+    _refuse_long_seconds_left(plugin, attempt.skills_type, payload.seconds_left)
     violations = scoresheet_violations(plugin.module.skills_scoresheet_schema(attempt.skills_type), payload.data)
     if violations:
         return _violations_response(violations)

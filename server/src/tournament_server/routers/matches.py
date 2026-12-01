@@ -331,6 +331,18 @@ async def _auto_advance_match(
             _forget_timer(request_app, match_id)
 
 
+COMPLETED_CLOCK_DETAIL = "This match's score is submitted; its clock can't change."
+
+
+def _refuse_clock_if_done(match: Match) -> None:
+    """A submitted or not-played match's clock stays as it is, so the time
+    left kept with its score can't change through a later clock action."""
+    if match.status == qualification.NOT_PLAYED:
+        raise HTTPException(status_code=409, detail=qualification.NOT_PLAYED_START_DETAIL)
+    if match.status == "completed":
+        raise HTTPException(status_code=409, detail=COMPLETED_CLOCK_DETAIL)
+
+
 @router.post("/{match_id}/start", response_model=MatchRead)
 def start_match(
     match_id: int,
@@ -341,8 +353,7 @@ def start_match(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
-    if match.status == qualification.NOT_PLAYED:
-        raise HTTPException(status_code=409, detail=qualification.NOT_PLAYED_START_DETAIL)
+    _refuse_clock_if_done(match)
     if match.phase != "not_started":
         raise HTTPException(
             status_code=409, detail=f"Match is not in not_started (currently {match.phase})"
@@ -392,6 +403,7 @@ def start_driver(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _refuse_clock_if_done(match)
     if match.phase != "awaiting_driver":
         raise HTTPException(
             status_code=409, detail=f"Match is not in awaiting_driver (currently {match.phase})"
@@ -426,6 +438,7 @@ def pause_match(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _refuse_clock_if_done(match)
     # phase_deadline is always set alongside an active, unpaused phase
     # through the normal API — but a hand-edited or partially-recovered row
     # could contradict that, and a raw TypeError (500) from the arithmetic
@@ -457,6 +470,7 @@ def resume_match(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _refuse_clock_if_done(match)
     if not match.paused:
         raise HTTPException(status_code=409, detail="Match is not paused")
     remaining = match.remaining_seconds_at_pause
@@ -508,6 +522,7 @@ def end_match(
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _refuse_clock_if_done(match)
     if match.phase in ("not_started", "ended"):
         raise HTTPException(status_code=409, detail=f"Match cannot be ended from {match.phase}")
     cancel_auto_advance(request.app, match.id)

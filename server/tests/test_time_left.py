@@ -7,7 +7,7 @@ import datetime as dt
 import pytest
 
 from live_helpers import DRAFT, patch_draft, scoring_setup
-from skills_run_helpers import skills_event, start_run
+from skills_run_helpers import run_length, skills_event, start_run
 from tournament_server.db import utc_now
 from tournament_server.models.match import Match
 from tournament_server.models.scoring_draft import SkillsRun, SkillsSetTimer
@@ -156,3 +156,47 @@ def test_admin_attempt_seconds_left_optional(client, event):
     assert client.put(f"/api/skills/attempts/{attempt_id}", json={"data": body["data"]}).json()["seconds_left"] == 9
     assert client.post(url, json={**body, "seconds_left": -1}).status_code == 422
     assert client.post(url, json=body).json()["seconds_left"] is None
+
+
+@pytest.mark.parametrize("status", ["completed", "not_played"])
+def test_clock_actions_refused_once_match_is_done(client, status):
+    """A submitted (or not played) match's clock can't move, so its kept time
+    left can't change through a later End and an admin correction."""
+    setup = scoring_setup(client)
+    match_id = setup["match_id"]
+    url = f"/api/matches/{match_id}"
+    if status == "completed":
+        _submit_drafts(client, setup)
+    else:
+        _force_clock(client, match_id, status="not_played")
+    # Not started yet.
+    assert client.post(f"{url}/start").status_code == 409
+    # Still running when it was done.
+    _force_clock(client, match_id, phase="driver", phase_deadline=utc_now() + dt.timedelta(seconds=30))
+    assert client.post(f"{url}/end").status_code == 409
+    assert client.post(f"{url}/pause").status_code == 409
+    _force_clock(client, match_id, paused=True, phase_deadline=None, remaining_seconds_at_pause=30.0)
+    assert client.post(f"{url}/resume").status_code == 409
+    _force_clock(client, match_id, phase="awaiting_driver", paused=False, remaining_seconds_at_pause=None)
+    assert client.post(f"{url}/start-driver").status_code == 409
+    body = client.get(url).json()
+    assert (body["ended_early"], body["remaining_seconds_at_end"]) == (False, None)
+    if status == "completed":
+        corrected = client.post(f"{url}/alliances/{setup['red']}/score", json={"data": DRAFT})
+        assert corrected.status_code in (200, 201), corrected.text
+        assert _finish(client, match_id) is None
+
+
+def test_admin_attempt_seconds_left_at_most_run_length(client, event):
+    url = f"/api/sessions/{event['session_id']}/skills/attempts"
+    body = {"team_id": event["teams"][0], "skills_type": "autonomous", "data": {"objects_scored": 2, "parked": False}}
+    limit = run_length(client, "autonomous")
+    created = client.post(url, json={**body, "seconds_left": limit})
+    assert created.status_code == 201, created.text
+    too_long = client.post(url, json={**body, "seconds_left": limit + 1})
+    assert too_long.status_code == 422, too_long.text
+    assert str(limit) in too_long.json()["detail"]
+    attempt_id = created.json()["id"]
+    updated = client.put(f"/api/skills/attempts/{attempt_id}", json={"data": body["data"], "seconds_left": limit + 1})
+    assert updated.status_code == 422, updated.text
+    assert client.get(url).json()[0]["seconds_left"] == limit
