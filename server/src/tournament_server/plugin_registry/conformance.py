@@ -12,6 +12,7 @@ from tournament_server.plugin_registry.loader import (
     load_plugin,
 )
 from tournament_server.plugin_registry.manifest import load_manifest
+from tournament_server.services.plugin_scoring import takes_station
 
 _KNOWN_KINDS = {
     GAME_PLUGIN_KIND.kind: GAME_PLUGIN_KIND,
@@ -20,10 +21,11 @@ _KNOWN_KINDS = {
 
 VALID_DATA_TYPES = {"integer", "boolean", "enum"}
 VALID_WIDGETS = {"toggle", "counter", "select", "radio"}
-VALID_SCOPES = {"alliance", "team"}
+VALID_SCOPES = {"alliance", "team", "match"}
 VALID_GAME_MODELS = {"head_to_head", "cooperative_score"}
 VALID_ALLIANCE_SELECTIONS = {"captain_pick", "seed_pairing"}
 VALID_FINALS_FORMATS = {"single_elimination", "score_chase"}
+_AUTONOMOUS_KEYS = {"winner_field", "win_point_field"}
 _SKILLS_KEY_PATTERN = re.compile(r"[a-z0-9_]+")
 # "overall" names the rankings tab that sums every type, so no type may use it.
 RESERVED_SKILLS_KEYS = {"overall"}
@@ -107,23 +109,32 @@ def _run_game_checks(plugin) -> ConformanceReport:
     )
     checks.append(match_format_check)
     game_model = None
+    finals_format = None
     if match_format_check.passed:
         try:
-            game_model = plugin.module.match_format().get("game_model")
+            declared = plugin.module.match_format()
+            game_model = declared.get("game_model")
+            finals_format = declared.get("finals_format")
         except Exception:
             game_model = None
 
     schema_result = _safe_check(
         "scoresheet_schema() shape",
-        lambda: _check_scoresheet_schema(plugin.module, "scoresheet_schema"),
+        lambda: _check_scoresheet_schema(plugin.module, "scoresheet_schema", game_model),
     )
     checks.append(schema_result)
+    if match_format_check.passed and schema_result.passed:
+        checks.append(
+            _safe_check(
+                "match_format() autonomous", lambda: _check_autonomous(plugin.module, game_model)
+            )
+        )
 
     if schema_result.passed:
         checks.append(
             _safe_check(
                 "calculate_score() determinism",
-                lambda: _check_calculate_score(plugin.module),
+                lambda: _check_calculate_score(plugin.module, finals_format),
             )
         )
         checks.append(
@@ -310,15 +321,25 @@ def _check_moments(match_format: dict[str, Any]) -> CheckResult:
     return CheckResult("match_format() shape", True)
 
 
-def _check_scoresheet_schema(module: Any, function_name: str) -> CheckResult:
-    return _check_fields(f"{function_name}() shape", getattr(module, function_name)())
+def _check_scoresheet_schema(
+    module: Any, function_name: str, game_model: str | None = None
+) -> CheckResult:
+    return _check_fields(
+        f"{function_name}() shape",
+        getattr(module, function_name)(),
+        allow_match_scope=game_model != "cooperative_score",
+    )
 
 
 def _check_skills_scoresheet_schema(module: Any, key: str) -> CheckResult:
-    return _check_fields(f"skills_scoresheet_schema({key!r}) shape", module.skills_scoresheet_schema(key))
+    return _check_fields(
+        f"skills_scoresheet_schema({key!r}) shape",
+        module.skills_scoresheet_schema(key),
+        allow_match_scope=False,
+    )
 
 
-def _check_fields(check_name: str, fields: Any) -> CheckResult:
+def _check_fields(check_name: str, fields: Any, allow_match_scope: bool = True) -> CheckResult:
     if not isinstance(fields, list) or not fields:
         return CheckResult(check_name, False, "must be a non-empty list")
     for field_def in fields:
@@ -341,6 +362,13 @@ def _check_fields(check_name: str, fields: Any) -> CheckResult:
             return CheckResult(
                 check_name, False, f"field {field_def['name']!r} has invalid scope {field_def['scope']!r}"
             )
+        if field_def["scope"] == "match" and not allow_match_scope:
+            return CheckResult(
+                check_name,
+                False,
+                f"field {field_def['name']!r} has scope 'match', which is only for a "
+                "head-to-head game's main scoresheet",
+            )
         if field_def["data_type"] == "enum" and not field_def.get("options"):
             return CheckResult(check_name, False, f"enum field {field_def['name']!r} must declare options")
     return CheckResult(check_name, True)
@@ -360,9 +388,73 @@ def _check_deterministic_int(check_name: str, score) -> CheckResult:
     return CheckResult(check_name, True)
 
 
-def _check_calculate_score(module: Any) -> CheckResult:
+def _check_calculate_score(module: Any, finals_format: str | None = None) -> CheckResult:
+    name = "calculate_score() determinism"
     sample = _defaults(module.scoresheet_schema())
-    return _check_deterministic_int("calculate_score() determinism", lambda: module.calculate_score(sample))
+    if not takes_station(module.calculate_score):
+        return _check_deterministic_int(name, lambda: module.calculate_score(sample))
+    stations = ["red", "blue"] + (["solo"] if finals_format == "score_chase" else [])
+    for station in stations:
+        result = _check_deterministic_int(
+            name, lambda station=station: module.calculate_score(sample, station)
+        )
+        if not result.passed:
+            return CheckResult(name, False, f"station {station!r}: {result.message}")
+    return CheckResult(name, True)
+
+
+def _check_autonomous(module: Any, game_model: str | None) -> CheckResult:
+    name = "match_format() autonomous"
+
+    def fail(message: str) -> CheckResult:
+        return CheckResult(name, False, message)
+
+    declared = module.match_format().get("autonomous")
+    if declared is None:
+        return CheckResult(name, True)
+    if not isinstance(declared, dict):
+        return fail(f"autonomous must be an object, got {declared!r}")
+    unknown = set(declared) - _AUTONOMOUS_KEYS
+    if unknown:
+        return fail(
+            f"autonomous has unknown keys: {sorted(unknown)} "
+            f"(allowed: {sorted(_AUTONOMOUS_KEYS)})"
+        )
+    for key, value in declared.items():
+        if not isinstance(value, str) or not value:
+            return fail(f"autonomous {key} must be a field name (a string), got {value!r}")
+    if game_model != "head_to_head":
+        return fail("autonomous is only allowed for a head_to_head game")
+    fields = {f["name"]: f for f in module.scoresheet_schema()}
+
+    winner = declared.get("winner_field")
+    if winner is not None:
+        field_def = fields.get(winner)
+        if field_def is None:
+            return fail(f"autonomous winner_field {winner!r} is not a field in scoresheet_schema()")
+        if field_def["scope"] != "match":
+            return fail(f"autonomous winner_field {winner!r} must have scope 'match'")
+        if field_def["data_type"] != "enum":
+            return fail(f"autonomous winner_field {winner!r} must have data_type 'enum'")
+        missing = [o for o in ("red", "blue", "tie") if o not in (field_def["options"] or [])]
+        if missing:
+            return fail(
+                f"autonomous winner_field {winner!r} options must include 'red', 'blue' "
+                f"and 'tie'; missing {missing}"
+            )
+
+    win_point = declared.get("win_point_field")
+    if win_point is not None:
+        field_def = fields.get(win_point)
+        if field_def is None:
+            return fail(
+                f"autonomous win_point_field {win_point!r} is not a field in scoresheet_schema()"
+            )
+        if field_def["scope"] != "alliance":
+            return fail(f"autonomous win_point_field {win_point!r} must have scope 'alliance'")
+        if field_def["data_type"] != "boolean":
+            return fail(f"autonomous win_point_field {win_point!r} must have data_type 'boolean'")
+    return CheckResult(name, True)
 
 
 def _check_calculate_skills_score(module: Any, key: str) -> CheckResult:

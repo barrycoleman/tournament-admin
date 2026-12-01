@@ -42,6 +42,11 @@ class MomentRead(BaseModel):
     until_remaining: int | None = None
 
 
+class AutonomousRead(BaseModel):
+    winner_field: str | None = None
+    win_point_field: str | None = None
+
+
 class MatchFormatRead(BaseModel):
     round_types: list[str]
     teams_per_alliance: int
@@ -55,6 +60,9 @@ class MatchFormatRead(BaseModel):
     alliance_selection: str
     autonomous_seconds: int
     driver_seconds: int
+    # Which scoresheet fields hold the autonomous winner and win point, or
+    # None when the game declares neither.
+    autonomous: AutonomousRead | None = None
     moments: list[MomentRead] = []
 
 

@@ -23,6 +23,7 @@ from tournament_server.models.session import TournamentSession
 from tournament_server.realtime import broadcast_active_session, broadcast_all
 from tournament_server.schemas.event import (
     ActiveSessionUpdate,
+    AutonomousRead,
     EventCreate,
     EventRead,
     EventRename,
@@ -31,6 +32,7 @@ from tournament_server.schemas.event import (
     MatchFormatRead,
     MomentRead,
 )
+from tournament_server.services import autonomous
 from tournament_server.services import game_plugin as game_plugin_service
 
 logger = logging.getLogger(__name__)
@@ -117,7 +119,17 @@ def read_match_format(
         alliance_selection=match_format["alliance_selection"],
         autonomous_seconds=match_format["autonomous_seconds"],
         driver_seconds=match_format["driver_seconds"],
+        autonomous=_autonomous_read(game_plugin),
         moments=_valid_moments(match_format.get("moments") or []),
+    )
+
+
+def _autonomous_read(game_plugin: Any) -> AutonomousRead | None:
+    config = autonomous.config(game_plugin)
+    if config is None:
+        return None
+    return AutonomousRead(
+        winner_field=config.winner_field, win_point_field=config.win_point_field
     )
 
 

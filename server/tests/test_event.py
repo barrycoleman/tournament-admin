@@ -178,6 +178,7 @@ def test_match_format_reports_the_selected_game_plugin(client):
         "alliance_selection": "captain_pick",
         "autonomous_seconds": 15,
         "driver_seconds": 105,
+        "autonomous": None,
         "moments": [
             {
                 "key": "driver_change",

@@ -692,3 +692,211 @@ def test_finals_time_left_breaks_ties_is_checked(tmp_path):
         )
         check = _named(run_conformance_checks(folder), "match_format() shape")
         assert check.passed is passes
+
+
+# --- match scope, station argument and the autonomous declaration ---
+
+def _field(name, data_type="integer", scope="alliance", options=None, default=0, widget=None):
+    return {
+        "name": name,
+        "label": name,
+        "data_type": data_type,
+        "widget": widget or ("radio" if data_type == "enum" else "toggle" if data_type == "boolean" else "counter"),
+        "min": 0,
+        "max": 10,
+        "step": 1,
+        "options": options,
+        "icon": None,
+        "scope": scope,
+        "default": default,
+    }
+
+
+_AUTO_FIELDS = [
+    _field("score"),
+    _field("auto_winner", "enum", "match", ["none", "red", "blue", "tie"], "none"),
+    _field("awp", "boolean", "alliance", None, False),
+]
+
+
+def _write_game(
+    tmp_path,
+    *,
+    fields=None,
+    autonomous=None,
+    game_model="head_to_head",
+    finals_format="single_elimination",
+    skills_fields=None,
+    calculate_score="def calculate_score(sheet):\n    return int(sheet['score'])\n",
+):
+    fields = fields if fields is not None else _AUTO_FIELDS
+    skills_fields = skills_fields if skills_fields is not None else [_field("x", scope="team")]
+    match_format = {
+        "alliance_count": 2,
+        "teams_per_alliance": 2,
+        "autonomous_seconds": 15,
+        "driver_seconds": 105,
+        "round_types": ["practice", "qualification", "elimination"],
+        "game_model": game_model,
+        "alliance_selection": "captain_pick",
+        "finals_format": finals_format,
+    }
+    if autonomous is not None:
+        match_format["autonomous"] = autonomous
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"name": "auto-game", "version": "1.0.0", "kind": "game", "display_name": "Auto"})
+    )
+    (tmp_path / "plugin.py").write_text(
+        f"""
+def match_format():
+    return {match_format!r}
+
+def scoresheet_schema():
+    return {fields!r}
+
+{calculate_score}
+def validate(sheet):
+    return []
+
+def rank_teams(rows):
+    ordered = sorted(rows, key=lambda r: r["team_id"])
+    return [{{**r, "rank": i + 1}} for i, r in enumerate(ordered)]
+
+def skills_types():
+    return [{{"key": "driver", "label": "Driver", "run_seconds": 60}}]
+
+def skills_scoresheet_schema(skills_type):
+    return {skills_fields!r}
+
+def calculate_skills_score(skills_type, sheet):
+    return int(sheet.get("x", 0))
+"""
+    )
+
+
+def _failures(tmp_path):
+    report = run_conformance_checks(tmp_path)
+    return [c for c in report.checks if not c.passed]
+
+
+def test_plugin_using_match_scope_autonomous_and_station_passes(tmp_path):
+    _write_game(
+        tmp_path,
+        autonomous={"winner_field": "auto_winner", "win_point_field": "awp"},
+        calculate_score="def calculate_score(sheet, station):\n    return 1 if station == 'red' else 2\n",
+    )
+    assert _failures(tmp_path) == []
+
+
+def test_autonomous_with_only_one_key_passes(tmp_path):
+    _write_game(tmp_path, autonomous={"winner_field": "auto_winner"})
+    assert _failures(tmp_path) == []
+
+
+def test_match_scope_rejected_in_skills_schema(tmp_path):
+    _write_game(tmp_path, skills_fields=[_field("x", scope="match")])
+    failing = _failures(tmp_path)
+    assert any("skills_scoresheet_schema" in c.name and "'x'" in c.message and "match" in c.message for c in failing)
+
+
+def test_match_scope_rejected_for_cooperative_score(tmp_path):
+    _write_game(tmp_path, game_model="cooperative_score", finals_format="score_chase")
+    failing = _failures(tmp_path)
+    assert any("'auto_winner'" in c.message and "match" in c.message for c in failing)
+
+
+def test_autonomous_must_be_a_dict(tmp_path):
+    _write_game(tmp_path, autonomous="auto_winner")
+    assert any("autonomous" in c.message for c in _failures(tmp_path))
+
+
+def test_autonomous_rejects_unknown_keys(tmp_path):
+    _write_game(tmp_path, autonomous={"winner_field": "auto_winner", "bonus_field": "awp"})
+    assert any("bonus_field" in c.message for c in _failures(tmp_path))
+
+
+def test_autonomous_keys_must_be_strings(tmp_path):
+    _write_game(tmp_path, autonomous={"winner_field": 3})
+    assert any("winner_field" in c.message for c in _failures(tmp_path))
+
+
+def test_autonomous_only_for_head_to_head(tmp_path):
+    _write_game(
+        tmp_path,
+        autonomous={"win_point_field": "awp"},
+        game_model="cooperative_score",
+        finals_format="score_chase",
+        fields=[_field("score"), _field("awp", "boolean", "alliance", None, False)],
+    )
+    assert any("head_to_head" in c.message for c in _failures(tmp_path))
+
+
+def test_winner_field_must_exist(tmp_path):
+    _write_game(tmp_path, autonomous={"winner_field": "nope"})
+    assert any("nope" in c.message for c in _failures(tmp_path))
+
+
+def test_winner_field_must_be_match_scope(tmp_path):
+    fields = [_field("score"), _field("auto_winner", "enum", "alliance", ["red", "blue", "tie"], "red")]
+    _write_game(tmp_path, fields=fields, autonomous={"winner_field": "auto_winner"})
+    assert any("auto_winner" in c.message and "match" in c.message for c in _failures(tmp_path))
+
+
+def test_winner_field_must_be_enum(tmp_path):
+    fields = [_field("score"), _field("auto_winner", "integer", "match")]
+    _write_game(tmp_path, fields=fields, autonomous={"winner_field": "auto_winner"})
+    assert any("auto_winner" in c.message and "enum" in c.message for c in _failures(tmp_path))
+
+
+@pytest.mark.parametrize("missing", ["red", "blue", "tie"])
+def test_winner_field_options_need_red_blue_and_tie(tmp_path, missing):
+    options = [o for o in ["red", "blue", "tie"] if o != missing]
+    fields = [_field("score"), _field("auto_winner", "enum", "match", options, options[0])]
+    _write_game(tmp_path, fields=fields, autonomous={"winner_field": "auto_winner"})
+    assert any("auto_winner" in c.message and missing in c.message for c in _failures(tmp_path))
+
+
+def test_win_point_field_must_exist(tmp_path):
+    _write_game(tmp_path, autonomous={"win_point_field": "ghost"})
+    assert any("ghost" in c.message for c in _failures(tmp_path))
+
+
+def test_win_point_field_must_be_alliance_scope(tmp_path):
+    fields = [_field("score"), _field("awp", "boolean", "team", None, False)]
+    _write_game(tmp_path, fields=fields, autonomous={"win_point_field": "awp"})
+    assert any("awp" in c.message and "alliance" in c.message for c in _failures(tmp_path))
+
+
+def test_win_point_field_must_be_boolean(tmp_path):
+    fields = [_field("score"), _field("awp", "integer", "alliance")]
+    _write_game(tmp_path, fields=fields, autonomous={"win_point_field": "awp"})
+    assert any("awp" in c.message and "boolean" in c.message for c in _failures(tmp_path))
+
+
+def test_station_aware_score_is_checked_for_each_station(tmp_path):
+    _write_game(
+        tmp_path,
+        calculate_score=(
+            "def calculate_score(sheet, station):\n"
+            "    return 1.5 if station == 'blue' else 1\n"
+        ),
+    )
+    assert any("calculate_score" in c.name and "int" in c.message for c in _failures(tmp_path))
+
+
+def test_station_aware_score_is_checked_for_solo_in_score_chase(tmp_path):
+    body = (
+        "def calculate_score(sheet, station):\n"
+        "    return 1.5 if station == 'solo' else 1\n"
+    )
+    _write_game(tmp_path, calculate_score=body, finals_format="score_chase")
+    assert any("calculate_score" in c.name and "int" in c.message for c in _failures(tmp_path))
+
+
+def test_station_aware_score_ignores_solo_without_score_chase(tmp_path):
+    body = (
+        "def calculate_score(sheet, station):\n"
+        "    return 1.5 if station == 'solo' else 1\n"
+    )
+    _write_game(tmp_path, calculate_score=body)
+    assert _failures(tmp_path) == []
