@@ -91,6 +91,7 @@
     }
   },
   "scoring": {
+    "matchStrip": "Match",
     "loading": "Loading…",
     "offline": "Offline, changes not saved yet",
     "reconnecting": "Offline, reconnecting…",
@@ -240,6 +241,9 @@
     "upNextPrefix": "Up next",
     "resultPrefix": "Result",
     "winner": "Winner",
+    "wonAutonomous": "Won Autonomous",
+    "autonomousTie": "Autonomous Tie",
+    "awp": "AWP",
     "startsInLabel": "Starts in",
     "lateLabel": "Late by",
     "matchOver": "Match over",

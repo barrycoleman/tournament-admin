@@ -178,6 +178,14 @@
 .result-side--blue { background: var(--kiosk-blue); }
 .result-side.is-loser { opacity: 0.55; }
 .result-side__winner { position: absolute; top: 2vw; padding: 0.3vw 1.6vw; border-radius: 0.6vw; background: var(--kiosk-ink); color: var(--kiosk-ink-on-band); font-size: 2.4vw; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Autonomous result and win point tags: small, under a side's score, sized like the winner tag. */
+.auto-tags { display: flex; flex-wrap: wrap; gap: 0.6vw; justify-content: center; }
+.auto-tag { padding: 0.2vw 1.2vw; border-radius: 0.6vw; background: var(--kiosk-ink); color: var(--kiosk-ink-on-band); font-size: 2vw; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.result-side__tags { margin-top: -1vw; }
+.results-teams__tags { margin-top: 0.2vw; font-size: 0.4em; }
+.results-teams--red .results-teams__tags { justify-content: flex-end; }
+.results-teams--blue .results-teams__tags { justify-content: flex-start; }
+.results-teams__tags .auto-tag { font-size: 1em; padding: 0.1vw 0.8vw; }
 .result-side__score { margin: 0; font-size: 19vw; font-weight: 900; line-height: 1.2; }
 .result-side__teams { display: flex; gap: 1vw; width: 100%; padding: 0 2vw; justify-content: center; }
 .result-side__team { flex: 1 1 0; min-width: 0; height: 6vw; font-size: 3.6vw; font-weight: 800; }

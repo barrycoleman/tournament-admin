@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { formatTimeLeft, scoredMatches } from "@tournament-admin/shared";
+import { autonomousTags, formatTimeLeft, scoredMatches } from "@tournament-admin/shared";
 import { useDivisionFilter, useMatchFormat, useMatches, useRanks, useScores, useTeamsById } from "../api";
 import { ScreenFrame, ScreenNotice, WaitingForData } from "../components/ScreenFrame";
 import { FitLine } from "../components/FitText";
+import { AutonomousTags } from "../components/AutonomousTags";
 import { ScrollingList } from "../components/ScrollingList";
 import { groupScore, matchSides, resultOutcome, scoreGroups } from "../logic/sides";
 import { tableScreenClass } from "../logic/tableScreen";
@@ -23,6 +24,7 @@ function MatchResultsScreen({ context, onDone, fitSeconds }: ScreenProps) {
   const rows = scoredMatches(matches.data, scores.data, keep);
   if (rows.length === 0) return <ScreenNotice title={title} text={t("display.nothingScored")} onDone={onDone} fitSeconds={fitSeconds} />;
   const byAlliance = new Map(scores.data.map((s) => [s.alliance_id, s.score]));
+  const dataByAlliance = new Map(scores.data.map((s) => [s.alliance_id, s.data]));
   const numbers = (ids: number[]) => ids.map((id) => <span key={id}>{teams.get(id)?.number ?? ""}</span>);
   return (
     <ScreenFrame title={title} className={tableScreenClass(context)}>
@@ -41,6 +43,10 @@ function MatchResultsScreen({ context, onDone, fitSeconds }: ScreenProps) {
               const sides = matchSides(match, ranks);
               const groups = scoreGroups(match, format.data!.game_model);
               const outcome = resultOutcome(groups, byAlliance);
+              const tagsFor = (side: "red" | "blue") => {
+                const allianceId = match.alliances.find((a) => a.station === side)?.id;
+                return autonomousTags(format.data!, allianceId === undefined ? undefined : dataByAlliance.get(allianceId), side, match.is_finals);
+              };
               const dim = (side: "red" | "blue") => (outcome !== null && outcome !== "tie" && outcome !== side ? " is-loser" : "");
               return (
                 <tr key={match.id}>
@@ -54,6 +60,7 @@ function MatchResultsScreen({ context, onDone, fitSeconds }: ScreenProps) {
                     <FitLine align="end">
                       <span className="team-numbers">{numbers(sides.red)}</span>
                     </FitLine>
+                    <AutonomousTags tags={tagsFor("red")} className="results-teams__tags" />
                   </td>
                   {groups.map((group) => (
                     <td
@@ -68,6 +75,7 @@ function MatchResultsScreen({ context, onDone, fitSeconds }: ScreenProps) {
                     <FitLine>
                       <span className="team-numbers">{numbers(sides.blue)}</span>
                     </FitLine>
+                    <AutonomousTags tags={tagsFor("blue")} className="results-teams__tags" />
                   </td>
                 </tr>
               );

@@ -38,13 +38,16 @@ const emptyDraft = (allianceId: number, extra: Record<string, unknown> = {}) => 
   alliance_id: allianceId, data: {}, teams: [], item_meta: {}, version: 0, score: 0, done: false, done_by: null, ...extra,
 });
 
+/** Overrides a route for one test: return a Response to answer it, or undefined to fall through. */
+type Route = (url: string, method: string, body: unknown) => Response | undefined;
+
 interface Served {
   matches: ReturnType<typeof liveMatch>[];
   status: { match_id: number; has_draft: boolean; viewer_device_ids: number[] }[];
   drafts: Record<number, unknown>;
 }
 
-function serve(init: Partial<Served> = {}) {
+function serve(init: Partial<Served> = {}, route?: Route, schema: unknown[] = SCHEMA) {
   const state: Served = {
     matches: init.matches ?? [
       liveMatch(1, "Q1", 11, { status: "completed" }),
@@ -63,11 +66,13 @@ function serve(init: Partial<Served> = {}) {
     const url = String(input);
     const method = init?.method ?? "GET";
     if (method !== "GET") writes.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const routed = route?.(url, method, init?.body ? JSON.parse(String(init.body)) : undefined);
+    if (routed) return routed;
     if (url === "/api/matches?session_id=1") return json(state.matches);
     if (url === "/api/sessions/1/scoring-status") return json(state.status);
     if (url === "/api/teams") return json(TEAMS);
     if (url === "/api/fields?session_id=1") return json([{ id: 11, field_set_id: 1, name: "Field 1" }, { id: 12, field_set_id: 1, name: "Field 2" }]);
-    if (url === "/api/event/scoresheet-schema") return json(SCHEMA);
+    if (url === "/api/event/scoresheet-schema") return json(schema);
     if (url === "/api/event/match-format") return json({ game_model: "head_to_head", autonomous_seconds: 15, driver_seconds: 105 });
     if (url === "/api/scores?session_id=1") return json([]);
     if (/^\/api\/matches\/\d+\/viewing$/.test(url)) return new Response(null, { status: 204 });
@@ -554,5 +559,64 @@ describe("useViewing", () => {
       window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     });
     await waitFor(() => expect(sent).toEqual(["POST", "DELETE", "POST"]));
+  });
+});
+
+describe("Teamwork scoring: a side holding only the copied match item", () => {
+  it("saves it at zero without the match items and retries Submit once", async () => {
+    const schema = [...SCHEMA, { name: "auto_winner", label: "Autonomous Winner", data_type: "enum", widget: "select", options: ["red", "blue", "tie"], default: "tie", scope: "match" }];
+    let submits = 0;
+    const route: Route = (url, method) => {
+      if (url === "/api/matches/2/submit" && method === "POST") {
+        submits += 1;
+        return submits === 1
+          ? new Response(JSON.stringify({ detail: "Alliance 22 has no draft score." }), { status: 409 })
+          : new Response(JSON.stringify({ match_id: 2, submitted: true, alliances: [] }), { status: 200 });
+      }
+      return undefined;
+    };
+    const { writes } = serve(
+      {
+        drafts: {
+          2: {
+            match_id: 2,
+            submitted: false,
+            alliances: [
+              emptyDraft(21, { data: { high_balls: 3, auto_winner: "red" }, version: 2, score: 3 }),
+              emptyDraft(22, { data: { auto_winner: "red" }, version: 1 }),
+            ],
+          },
+        },
+      },
+      route,
+      schema
+    );
+    const bus = createEventBus();
+    render(
+      <Providers bus={bus}>
+        <TeamworkScoring
+          sessionId={1}
+          matchId={2}
+          screen="score"
+          onScreen={() => {}}
+          onBack={() => {}}
+          onSubmitted={() => {}}
+          onGone={() => {}}
+          fieldName="Field 1"
+          deviceName="Tablet 1"
+          connected
+        />
+      </Providers>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams agree: Submit" }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("has no score");
+    fireEvent.click(within(question).getByRole("button", { name: "Save with zero points and submit" }));
+    await waitFor(() => expect(submits).toBe(2));
+    const blueWrites = writes.filter((w) => w.method === "PATCH" && w.url === "/api/matches/2/alliances/22/draft");
+    expect(blueWrites).toHaveLength(1);
+    expect(blueWrites[0].body).toEqual({ changes: { high_balls: 0, parked: false } });
+    expect(JSON.stringify(blueWrites[0].body)).not.toContain("auto_winner");
   });
 });

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOPERATIVE, audienceGroup, baseRoutes, match, me } from "./displayFixtures";
+import { COOPERATIVE, HEAD_TO_HEAD, audienceGroup, baseRoutes, match, me } from "./displayFixtures";
 import { renderDisplay, serveDisplay } from "./displayHarness";
 
 const NOW = new Date("2026-11-07T16:00:00Z").getTime();
@@ -214,4 +214,54 @@ describe("Last Scored Match", () => {
     renderDisplay();
     expect(await screen.findByText("No match has been scored yet")).toBeInTheDocument();
   });
+});
+
+const AUTONOMOUS_FORMAT = { ...HEAD_TO_HEAD, autonomous: { winner_field: "auto_winner", win_point_field: "awp" } };
+const sheet = (alliance: number, score: number, data: Record<string, unknown>) => ({ match_id: 20, alliance_id: alliance, score, data, teams: [], saved_at: iso(-5_000) });
+
+describe("Autonomous tags on the result screens", () => {
+  for (const screenKey of ["last_scored_match", "match_results"]) {
+    describe(screenKey, () => {
+      const serveScreen = (scores: unknown[], matchOverrides: Record<string, unknown> = {}) =>
+        serveDisplay({
+          ...baseRoutes(),
+          "/api/event/match-format": AUTONOMOUS_FORMAT,
+          "/api/displays/me": me(audienceGroup({ screen: screenKey })),
+          "/api/matches?session_id=1": [{ ...scored(), ...matchOverrides }],
+          "/api/scores?session_id=1": scores,
+        });
+      const countOf = (testId: string) => screen.queryAllByTestId(testId).length;
+
+      it("shows Won Autonomous for the winning side only", async () => {
+        serveScreen([sheet(201, 30, { auto_winner: "red" }), sheet(202, 20, { auto_winner: "red" })]);
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-won")).toBe(1));
+        expect(screen.getByText("Won Autonomous")).toBeInTheDocument();
+        expect(countOf("auto-tie")).toBe(0);
+        expect(screen.getByTestId("auto-won").closest(".results-teams--red, .result-side--red")).not.toBeNull();
+      });
+
+      it("shows Autonomous Tie on both sides", async () => {
+        serveScreen([sheet(201, 30, { auto_winner: "tie" }), sheet(202, 20, { auto_winner: "tie" })]);
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-tie")).toBe(2));
+        expect(countOf("auto-won")).toBe(0);
+      });
+
+      it("shows AWP on the side that earned it only", async () => {
+        serveScreen([sheet(201, 30, { auto_winner: "none", awp: true }), sheet(202, 20, { auto_winner: "none", awp: false })]);
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-awp")).toBe(1));
+        expect(screen.getByTestId("auto-awp").closest(".results-teams--red, .result-side--red")).not.toBeNull();
+        expect(countOf("auto-won") + countOf("auto-tie")).toBe(0);
+      });
+
+      it("never shows AWP on a finals match", async () => {
+        serveScreen([sheet(201, 30, { auto_winner: "red", awp: true }), sheet(202, 20, { auto_winner: "red" })], { is_finals: true, round_type: "finals" });
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-won")).toBe(1));
+        expect(countOf("auto-awp")).toBe(0);
+      });
+    });
+  }
 });

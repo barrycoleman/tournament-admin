@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   inDivision,
+  type AutonomousFormat,
   type AllianceScore,
   type DisplayGroupState,
   type FieldSetLive,
@@ -35,6 +36,8 @@ export interface MatchFormat {
   alliance_count: number;
   teams_per_alliance: number;
   moments: Moment[];
+  /** The game's autonomous winner and win point fields; null when it has none. */
+  autonomous?: AutonomousFormat | null;
 }
 export interface Team {
   id: number;

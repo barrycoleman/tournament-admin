@@ -5,6 +5,7 @@ import {
   LiveScoringView,
   ScoreReview,
   defaultValues,
+  matchFields,
   useLiveDraft,
   type ScoresheetField,
   type ScoringAlliance,
@@ -176,8 +177,10 @@ function LiveTeamwork({
   const [view, setView] = useScorerView();
   useViewing(matchId);
   const cooperative = format.game_model === "cooperative_score";
-  const defaults = useMemo(() => defaultValues(schema), [schema]);
-  const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative });
+  // A missing side's zero fill must not reset the match items another side set.
+  const defaults = useMemo(() => defaultValues(schema.filter((field) => field.scope !== "match")), [schema]);
+  const matchItems = useMemo(() => matchFields(schema).map((field) => field.name), [schema]);
+  const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative, matchItems });
   useGoneOnce(live.gone || match.status === "not_played", onGone);
   const unsaved = live.pending > 0;
   useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange]);

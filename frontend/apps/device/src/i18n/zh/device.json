@@ -91,6 +91,7 @@
     }
   },
   "scoring": {
+    "matchStrip": "比赛",
     "loading": "加载中…",
     "offline": "离线，更改尚未保存",
     "reconnecting": "离线，正在重新连接…",
@@ -240,6 +241,9 @@
     "upNextPrefix": "下一场",
     "resultPrefix": "结果",
     "winner": "获胜",
+    "wonAutonomous": "赢得自动阶段",
+    "autonomousTie": "自动阶段平局",
+    "awp": "AWP",
     "startsInLabel": "距开始",
     "lateLabel": "已延误",
     "matchOver": "比赛结束",
