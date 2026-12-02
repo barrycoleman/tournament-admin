@@ -336,6 +336,35 @@ describe("Teamwork flow: the view switch", () => {
     expect(await screen.findByRole("group", { name: "Score which side" })).toBeInTheDocument();
   });
 
+  it("is hidden, with no colour class, once another tablet submits the match", async () => {
+    localStorage.setItem("scorer.view", "red");
+    serve();
+    const bus = createEventBus();
+    render(
+      <Providers bus={bus}>
+        <TeamworkScoring
+          sessionId={1}
+          matchId={2}
+          screen="score"
+          onScreen={() => {}}
+          onBack={() => {}}
+          onSubmitted={() => {}}
+          onGone={() => {}}
+          fieldName="Field 1"
+          deviceName="Tablet 1"
+          connected
+        />
+      </Providers>
+    );
+    await screen.findByRole("region", { name: "Red" });
+    expect(screen.getByRole("group", { name: "Score which side" })).toBeInTheDocument();
+    expect(screen.getByTestId("teamwork-match")).toHaveClass("scorer-flow--red");
+    act(() => bus.emit({ event: "match_submitted", data: { match_id: 2 } }));
+    await screen.findByRole("region", { name: "Saved" });
+    expect(screen.queryByRole("group", { name: "Score which side" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("teamwork-match")).not.toHaveClass("scorer-flow--red");
+  });
+
   it("is hidden for a cooperative match", async () => {
     serve({}, (url) =>
       url === "/api/event/match-format" ? new Response(JSON.stringify({ game_model: "cooperative_score", driver_seconds: 105 })) : undefined

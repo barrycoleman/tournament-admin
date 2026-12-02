@@ -21,11 +21,11 @@ import {
   useScorerMatches,
   useScorerT,
   useScorerView,
-  type ScorerView,
   useScoresheet,
   useScoringFormat,
   useScoringSocket,
   type ScorerMatch,
+  type ScorerView,
 } from "./useTeamworkData";
 import { useViewing } from "./useViewing";
 
@@ -68,6 +68,8 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   if (readOnly === null && match) setReadOnly(match.status === "completed");
   const [view, setView] = useScorerView();
   const [reviewing, setReviewing] = useState(false);
+  // Once the match is submitted the live page shows its saved panel, not scoring.
+  const [submitted, setSubmitted] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [askLeave, setAskLeave] = useState(false);
   // Once everything is sent there is nothing left to ask about.
@@ -119,6 +121,7 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
         view={view}
         onView={setView}
         onReviewingChange={setReviewing}
+        onSubmittedChange={setSubmitted}
         onAlreadySubmitted={() => setReadOnly(true)}
       />
     );
@@ -127,8 +130,9 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   const cooperative = format?.game_model === "cooperative_score";
   const hasBoth = !!match && match.alliances.some((a) => a.station === "red") && match.alliances.some((a) => a.station === "blue");
   const onScore = props.screen === "score" && !readOnly && !missing && !!match && !!alliances && !!schema && !!format;
-  const showSwitch = onScore && !cooperative && hasBoth && !reviewing;
-  const colour = onScore && !cooperative && hasBoth && (view === "red" || view === "blue") ? ` scorer-flow--${view}` : "";
+  const switchable = onScore && !cooperative && hasBoth && !submitted;
+  const showSwitch = switchable && !reviewing;
+  const colour = switchable && (view === "red" || view === "blue") ? ` scorer-flow--${view}` : "";
 
   return (
     <section className={`scorer-flow teamwork-match${colour}`} data-testid="teamwork-match">
@@ -193,6 +197,7 @@ function LiveTeamwork({
   view,
   onView,
   onReviewingChange,
+  onSubmittedChange,
   deviceName,
   connected,
   match,
@@ -209,6 +214,7 @@ function LiveTeamwork({
   view: ScorerView;
   onView: (view: ScorerView) => void;
   onReviewingChange: (reviewing: boolean) => void;
+  onSubmittedChange: (submitted: boolean) => void;
 }) {
   const { t } = useTranslation();
   const scorerT = useScorerT();
@@ -222,6 +228,10 @@ function LiveTeamwork({
   const matchItems = useMemo(() => matchFields(schema).map((field) => field.name), [schema]);
   const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative, matchItems });
   useGoneOnce(live.gone || match.status === "not_played", onGone);
+  useEffect(() => {
+    onSubmittedChange(live.submitted);
+    return () => onSubmittedChange(false);
+  }, [live.submitted, onSubmittedChange]);
   const unsaved = live.pending > 0;
   useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange]);
   // Submitted before this tablet ever saw the draft open: another tablet's
