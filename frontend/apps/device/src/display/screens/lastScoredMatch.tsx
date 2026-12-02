@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { autonomousTags, formatTimeLeft, lastScoredMatch } from "@tournament-admin/shared";
+import { matchAutonomousTags, formatTimeLeft, lastScoredMatch } from "@tournament-admin/shared";
 import { useFields, useMatchFormat, useMatches, useRanks, useScores, useTeamsById } from "../api";
 import { FitText } from "../components/FitText";
 import { BottomBar, MatchFrame } from "../components/MatchFrame";
@@ -28,7 +28,7 @@ function LastScoredMatchScreen({ context }: ScreenProps) {
   }
   if (!match) return <ScreenNotice title={title} text={t("display.nothingScored")} />;
   const byAlliance = new Map(scores.data.filter((s) => s.match_id === match.id).map((s) => [s.alliance_id, s.score]));
-  const dataByAlliance = new Map(scores.data.filter((s) => s.match_id === match.id).map((s) => [s.alliance_id, s.data]));
+  const matchScores = scores.data.filter((s) => s.match_id === match.id);
   const groups = scoreGroups(match, format.data.game_model);
   const combined = groups.find((group) => group.side === "combined");
   const outcome = resultOutcome(groups, byAlliance);
@@ -44,8 +44,7 @@ function LastScoredMatchScreen({ context }: ScreenProps) {
     >
       <div className="result__sides">
         {sideGroups(match, ranks).map((group) => {
-          const allianceId = match.alliances.find((a) => a.station === group.side)?.id;
-          const tags = autonomousTags(format.data, allianceId === undefined ? undefined : dataByAlliance.get(allianceId), group.side, match.is_finals);
+          const tags = matchAutonomousTags(format.data, match, matchScores, group.side);
           return (
           <section
             key={group.side}

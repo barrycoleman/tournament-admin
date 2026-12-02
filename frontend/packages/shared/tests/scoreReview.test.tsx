@@ -95,7 +95,7 @@ describe("ScoreReview match items", () => {
       <ScoreReview t={t} schema={[BALLS]} matchFields={[WINNER]} matchValues={{ auto_winner: "blue" }} secondsLeft={null} sheets={sheets} />
     );
     const strip = screen.getByRole("region", { name: "Match" });
-    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("blue");
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("Blue");
     expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
     expect(strip.compareDocumentPosition(screen.getByRole("region", { name: "Red" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

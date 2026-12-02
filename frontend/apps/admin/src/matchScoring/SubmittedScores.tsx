@@ -7,6 +7,7 @@ import {
   defaultValues,
   matchFields,
   matchStripAllianceId,
+  shownValue,
   sideFields,
   submitViolations,
   type AllianceScore,
@@ -121,7 +122,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
               {stripFields.map((field) => (
                 <div key={field.name}>
                   <dt>{field.label}</dt>
-                  <dd>{String(scores.find((row) => row.alliance_id === stripAllianceId)?.data[field.name] ?? "–")}</dd>
+                  <dd>{shownValue(field, scores.find((row) => row.alliance_id === stripAllianceId)?.data[field.name] ?? field.default, scoresheetT)}</dd>
                 </div>
               ))}
             </dl>
@@ -147,7 +148,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
                   {sideSchema.map((field) => (
                     <div key={field.name}>
                       <dt>{field.label}</dt>
-                      <dd>{String(score?.data[field.name] ?? "–")}</dd>
+                      <dd>{score ? shownValue(field, score.data[field.name] ?? field.default, scoresheetT) : "–"}</dd>
                     </div>
                   ))}
                 </dl>

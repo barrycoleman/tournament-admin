@@ -20,7 +20,7 @@ from tournament_server.models.scoring_draft import ScoreDraft
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.realtime import broadcast_for_session, broadcast_new_finals_matches
 from tournament_server.schemas.score_record import TeamFlags
-from tournament_server.services import autonomous, displays, plugin_scoring, qualification, team_flags
+from tournament_server.services import displays, plugin_scoring, qualification, team_flags
 from tournament_server.services.finals import advance_score_chase, advance_single_elimination
 from tournament_server.services.ranking import recompute_event_rankings, recompute_rankings
 
@@ -118,12 +118,12 @@ def _changes_a_submitted_match_value(
     return False
 
 
-def copy_match_fields(db: Session, match_id: int, alliance_id: int, data: dict, match_fields: list[str]) -> None:
+def copy_match_fields(db: Session, match_id: int, alliance_id: int, data: dict, defaults: dict) -> None:
     """Writes the match items `data` sends into the match's other alliances:
     into a record when it has one (its other data and flags untouched), else
     into its draft when it has one, bumping a changed draft's version. Never
     creates a record or a draft. Doesn't commit."""
-    sent = {name: data[name] for name in match_fields if name in data}
+    sent = {name: data[name] for name in defaults if name in data}
     if not sent:
         return
     now = utc_now()
@@ -134,7 +134,8 @@ def copy_match_fields(db: Session, match_id: int, alliance_id: int, data: dict, 
         record = db.execute(select(ScoreRecord).where(ScoreRecord.alliance_id == other_id)).scalars().first()
         if record is not None:
             stored = json.loads(record.data_json)
-            if any(stored.get(name) != value for name, value in sent.items()):
+            # A record missing the key holds the default, as the refusal check reads it.
+            if any(stored.get(name, defaults[name]) != value for name, value in sent.items()):
                 record.data_json = json.dumps({**stored, **sent})
             continue
         draft = db.execute(select(ScoreDraft).where(ScoreDraft.alliance_id == other_id)).scalars().first()
@@ -273,7 +274,7 @@ def write_alliance_score(
                 other_record.plugin_name = plugin.name
                 other_record.plugin_version = plugin.version
 
-    copy_match_fields(db, match.id, alliance.id, data, autonomous.match_field_names(plugin))
+    copy_match_fields(db, match.id, alliance.id, data, match_defaults)
     db.commit()
     db.refresh(record)
     return record, computed_score, mirrors

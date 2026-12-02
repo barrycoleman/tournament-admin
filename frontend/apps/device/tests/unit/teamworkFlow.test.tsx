@@ -620,3 +620,46 @@ describe("Teamwork scoring: a side holding only the copied match item", () => {
     expect(JSON.stringify(blueWrites[0].body)).not.toContain("auto_winner");
   });
 });
+
+describe("Teamwork flow: a submitted match with match and win point items", () => {
+  const schema = [
+    ...SCHEMA,
+    { name: "auto_winner", label: "Autonomous Winner", data_type: "enum", widget: "select", options: ["red", "blue", "tie"], default: "tie", scope: "match" },
+    { name: "awp", label: "Autonomous Win Point", data_type: "boolean", widget: "toggle", default: false, scope: "alliance" },
+  ];
+  const scoreRow = (alliance: number, data: Record<string, unknown>) => ({ match_id: 1, alliance_id: alliance, score: 1, data, teams: [], saved_at: null });
+  const route: Route = (url) => {
+    if (url === "/api/event/match-format") {
+      return new Response(
+        JSON.stringify({ game_model: "head_to_head", autonomous_seconds: 15, driver_seconds: 105, autonomous: { winner_field: "auto_winner", win_point_field: "awp" } }),
+        { status: 200 }
+      );
+    }
+    if (url === "/api/scores?session_id=1") {
+      return new Response(JSON.stringify([scoreRow(11, { auto_winner: "blue", awp: true }), scoreRow(12, { auto_winner: "blue", awp: false })]), { status: 200 });
+    }
+    return undefined;
+  };
+
+  it("shows the winner once in a Match section and in neither side", async () => {
+    serve({}, route, schema);
+    renderFlow();
+    await waitFor(() => expect(row("Q1")).toBeInTheDocument());
+    fireEvent.click(row("Q1"));
+    const matchSection = await screen.findByRole("region", { name: "Match" });
+    expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
+    expect(within(matchSection).getByText("Autonomous Winner").nextSibling).toHaveTextContent("Blue");
+    expect(within(screen.getByRole("region", { name: "Red" })).queryByText("Autonomous Winner")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Red" })).getByText("Autonomous Win Point")).toBeInTheDocument();
+  });
+
+  it("shows no Autonomous Win Point on a submitted finals match", async () => {
+    serve({ matches: [liveMatch(1, "F1", 11, { status: "completed", is_finals: true, round_type: "finals" })] }, route, schema);
+    renderFlow();
+    await waitFor(() => expect(row("F1")).toBeInTheDocument());
+    fireEvent.click(row("F1"));
+    await screen.findByRole("region", { name: "Match" });
+    expect(screen.queryByText("Autonomous Win Point")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
+  });
+});

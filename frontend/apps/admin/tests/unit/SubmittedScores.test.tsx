@@ -75,9 +75,18 @@ describe("SubmittedScores match strip", () => {
   it("shows the match items once, in a Match strip, read-only", () => {
     renderScores();
     const strip = screen.getByRole("region", { name: "Match" });
-    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("red");
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("Red");
     expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
     expect(within(screen.getByRole("region", { name: "Red" })).getByText("Autonomous Win Point")).toBeInTheDocument();
+  });
+
+  it("shows booleans as Yes/No and a station winner by its translated name", () => {
+    renderScores();
+    const red = screen.getByRole("region", { name: "Red" });
+    expect(within(red).getByText("Autonomous Win Point").nextSibling).toHaveTextContent("Yes");
+    expect(within(screen.getByRole("region", { name: "Blue" })).getByText("Autonomous Win Point").nextSibling).toHaveTextContent("No");
+    expect(screen.queryByText("true")).not.toBeInTheDocument();
+    expect(screen.queryByText("red")).not.toBeInTheDocument();
   });
 
   it("corrects the strip once and sends the same value in every alliance's POST", async () => {

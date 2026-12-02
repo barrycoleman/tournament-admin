@@ -28,8 +28,10 @@ export interface ScoreReviewProps {
   secondsLeft: number | null;
 }
 
-function shownValue(field: ScoresheetField, value: ScoresheetValue, t: ScoresheetTranslate): string {
+export function shownValue(field: ScoresheetField, value: ScoresheetValue, t: ScoresheetTranslate): string {
   if (field.widget === "toggle" || field.data_type === "boolean") return t(value === true ? "scoring.yes" : "scoring.no");
+  // A winner-style choice names a side: use the app's translated station label (a tie stays as the game words it).
+  if (field.data_type === "enum" && (value === "red" || value === "blue")) return t(`scoring.station.${value}`, { defaultValue: value });
   return String(value);
 }
 

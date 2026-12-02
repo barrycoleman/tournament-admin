@@ -6,6 +6,8 @@ import {
   ScoreReview,
   defaultValues,
   matchFields,
+  matchStripAllianceId,
+  sideFields,
   useLiveDraft,
   type ScoresheetField,
   type ScoringAlliance,
@@ -101,7 +103,7 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   } else if (!match || !alliances || !schema || !format || readOnly === null) {
     body = <p>{t("scoring.loading")}</p>;
   } else if (readOnly) {
-    body = <SubmittedMatch sessionId={sessionId} match={match} alliances={alliances} schema={schema} />;
+    body = <SubmittedMatch sessionId={sessionId} match={match} alliances={alliances} schema={schema} format={format} />;
   } else {
     body = (
       <LiveTeamwork
@@ -238,16 +240,23 @@ function SubmittedMatch({
   match,
   alliances,
   schema,
+  format,
 }: {
   sessionId: number;
   match: ScorerMatch;
   alliances: ScoringAlliance[];
   schema: ScoresheetField[];
+  format: ScoringMatchFormat;
 }) {
   const { t } = useTranslation();
   const scorerT = useScorerT();
   const scores = useScores(sessionId);
   const rows = scores.data?.filter((row) => row.match_id === match.id);
+  const sideSchema = sideFields(schema, { finals: match.is_finals, autonomous: format.autonomous ?? null });
+  // The match items show once, read from the alliance that carries the strip.
+  const stripFields = alliances.length >= 2 ? matchFields(schema) : [];
+  const stripRow =
+    stripFields.length > 0 ? rows?.find((entry) => entry.alliance_id === matchStripAllianceId(alliances.map((a) => ({ id: a.alliance_id, station: a.station })))) : undefined;
   return (
     <div className="scoring scoring--review" data-testid="submitted-match">
       <p className="alert alert-warning" role="status">
@@ -256,7 +265,9 @@ function SubmittedMatch({
       {rows ? (
         <ScoreReview
           t={scorerT}
-          schema={schema}
+          schema={sideSchema}
+          matchFields={stripFields}
+          matchValues={{ ...defaultValues(stripFields), ...(stripRow?.data ?? {}) }}
           secondsLeft={match.seconds_left_at_finish ?? null}
           sheets={[...alliances]
             .sort((a, b) => a.alliance_id - b.alliance_id)

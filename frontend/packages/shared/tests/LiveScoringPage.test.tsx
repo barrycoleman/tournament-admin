@@ -578,7 +578,7 @@ describe("LiveScoringPage match strip", () => {
     renderStrip({ extra: { reviewStep: true } });
     fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
     const strip = screen.getByRole("region", { name: "Match" });
-    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("red");
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("Red");
     expect(screen.getAllByText("Autonomous Winner")).toHaveLength(1);
     expect(strip.compareDocumentPosition(screen.getByRole("region", { name: "Red" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

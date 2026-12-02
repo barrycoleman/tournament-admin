@@ -146,6 +146,23 @@ def test_admin_correction_copies_to_other_side(client):
     assert saved == {setup["red"], setup["blue"]}
 
 
+def test_default_sent_to_a_record_missing_the_key_rewrites_nothing(client):
+    setup = scoring_setup(client)
+    assert _post_score(client, setup, "red", {**SHEET, "auto_winner": "blue"}).status_code == 200
+    assert _post_score(client, setup, "blue", {**SHEET, "auto_winner": "blue"}).status_code == 200
+    with client.app.state.session_factory() as db:
+        record = db.execute(select(ScoreRecord).where(ScoreRecord.alliance_id == setup["blue"])).scalars().first()
+        record.data_json = json.dumps({key: value for key, value in json.loads(record.data_json).items() if key != "auto_winner"})
+        db.commit()
+    before = _record(client, setup["blue"]).data_json
+    with listening(client, "admin") as heard:
+        # "tie" is the default, so the blue record (no key, so holding the default) already agrees.
+        assert _post_score(client, setup, "red", {**SHEET, "auto_winner": "tie"}).status_code == 200
+        settle(client, heard)
+    assert _record(client, setup["blue"]).data_json == before
+    assert {event["alliance_id"] for event in heard["admin"].events("score_saved")} == {setup["red"]}
+
+
 def test_scorer_cannot_change_other_sides_submitted_match_value(client):
     setup = scoring_setup(client)
     tablet = paired_device(client, role="scorer")

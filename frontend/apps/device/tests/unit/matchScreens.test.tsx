@@ -256,6 +256,22 @@ describe("Autonomous tags on the result screens", () => {
         expect(countOf("auto-won") + countOf("auto-tie")).toBe(0);
       });
 
+      it("reads the winner once, from the red sheet, even when the sheets disagree", async () => {
+        serveScreen([sheet(201, 30, { auto_winner: "red" }), sheet(202, 20, { auto_winner: "blue" })]);
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-won")).toBe(1));
+        expect(screen.getByTestId("auto-won").closest(".results-teams--red, .result-side--red")).not.toBeNull();
+      });
+
+      it("hides AWP on a side whose every team is a no-show or disqualified", async () => {
+        const flagged = { ...sheet(201, 30, { awp: true }), teams: [{ team_id: 1, no_show: true, dq: false }, { team_id: 2, no_show: false, dq: true }] };
+        const partly = { ...sheet(202, 20, { awp: true }), teams: [{ team_id: 3, no_show: true, dq: false }] };
+        serveScreen([flagged, partly]);
+        renderDisplay();
+        await waitFor(() => expect(countOf("auto-awp")).toBe(1));
+        expect(screen.getByTestId("auto-awp").closest(".results-teams--blue, .result-side--blue")).not.toBeNull();
+      });
+
       it("never shows AWP on a finals match", async () => {
         serveScreen([sheet(201, 30, { auto_winner: "red", awp: true }), sheet(202, 20, { auto_winner: "red" })], { is_finals: true, round_type: "finals" });
         renderDisplay();
