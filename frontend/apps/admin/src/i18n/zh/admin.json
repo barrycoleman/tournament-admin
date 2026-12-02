@@ -1185,7 +1185,9 @@
       "resetMatch": "重置整场比赛计时",
       "resetWarning": "重置整场比赛计时也会清除草稿分数。",
       "cancel": "取消",
-      "paused": "已暂停"
+      "paused": "已暂停",
+      "timerButton": "计时器 ▾",
+      "close": "关闭"
     },
     "skills": {
       "noRun": "此场地没有进行中的挑战。",
@@ -1208,6 +1210,18 @@
         "running": "进行中",
         "ended": "挑战结束"
       }
+    },
+    "saveStatus": {
+      "saved": "所有更改已保存 ✓",
+      "sending_one": "正在发送 {{count}} 项更改…",
+      "sending_other": "正在发送 {{count}} 项更改…",
+      "offline": "离线",
+      "offlineWaiting_one": "离线：{{count}} 项更改待发送",
+      "offlineWaiting_other": "离线：{{count}} 项更改待发送"
+    },
+    "submitWait": {
+      "sending": "正在等待更改发送…",
+      "offline": "离线：连接恢复后会发送更改"
     }
   },
   "matchScoring": {

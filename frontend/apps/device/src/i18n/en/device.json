@@ -155,7 +155,21 @@
       "resetMatch": "Reset entire match timer",
       "resetWarning": "Resetting the entire match timer also clears the draft scores.",
       "cancel": "Cancel",
-      "paused": "Paused"
+      "paused": "Paused",
+      "timerButton": "Timer ▾",
+      "close": "Close"
+    },
+    "saveStatus": {
+      "saved": "All changes saved ✓",
+      "sending_one": "Sending 1 change…",
+      "sending_other": "Sending {{count}} changes…",
+      "offline": "Offline",
+      "offlineWaiting_one": "Offline: 1 change waiting",
+      "offlineWaiting_other": "Offline: {{count}} changes waiting"
+    },
+    "submitWait": {
+      "sending": "Waiting for changes to send…",
+      "offline": "Offline: changes will send when the connection is back"
     },
     "skills": {
       "noRun": "No run on this field.",

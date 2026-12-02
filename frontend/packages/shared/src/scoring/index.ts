@@ -3,6 +3,8 @@ export * from "./api";
 export * from "./mergeDraft";
 export * from "./useLiveDraft";
 export * from "./ClockControls";
+export * from "./ClockBar";
+export * from "./SaveStatus";
 export * from "./LiveScoringPage";
 export * from "./SkillsRunPanel";
 export * from "./timeLeft";

@@ -7,6 +7,7 @@ import type { ScoresheetField } from "../src/scoresheet";
 import {
   ClockControls,
   LiveScoringPage,
+  submitWaitReason,
   createScoringHub,
   type AllianceDraft,
   type LiveScoringPageProps,
@@ -751,5 +752,108 @@ describe("ClockControls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(onAction).toHaveBeenLastCalledWith("start", undefined);
     expect(screen.queryByRole("button", { name: "Reset timer" })).not.toBeInTheDocument();
+  });
+});
+
+describe("LiveScoringPage clock bar and save status", () => {
+  it("default render shows the full controls and the offline alert, no Timer button", async () => {
+    refuse["PATCH /api/matches/1/alliances/11/draft"] = new TypeError("Failed to fetch");
+    renderPage({ match: liveMatch({ phase: "not_started", phase_deadline: null }) });
+    const red = await screen.findByRole("region", { name: "Red" });
+    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Timer/ })).toBeNull();
+    fireEvent.click(within(red).getByRole("button", { name: "Increase Balls" }));
+    expect(await screen.findByText("Offline, changes not saved yet")).toBeInTheDocument();
+    expect(document.querySelector(".save-status")).toBeNull();
+  });
+
+  it("clock bar: the Timer button opens a dialog with the controls, Escape closes and returns focus", async () => {
+    renderPage({ match: liveMatch({ phase: "not_started", phase_deadline: null }), extra: { clock: "bar" } });
+    await screen.findByRole("region", { name: "Red" });
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    const timer = screen.getByRole("button", { name: "Timer ▾" });
+    expect(timer).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(timer);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(within(dialog).getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(timer).toHaveFocus();
+  });
+
+  it("clock bar: Start driver shows on the bar and posts start-driver", async () => {
+    renderPage({ match: liveMatch({ phase: "awaiting_driver", phase_deadline: null }), extra: { clock: "bar" } });
+    await screen.findByRole("region", { name: "Red" });
+    fireEvent.click(screen.getByRole("button", { name: "Start driver" }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/matches/1/start-driver", expect.anything()));
+  });
+
+  it("clock bar: an open sheet follows the match to ended and still closes", async () => {
+    const view = renderPage({ extra: { clock: "bar" } });
+    await screen.findByRole("region", { name: "Red" });
+    fireEvent.click(screen.getByRole("button", { name: "Timer ▾" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    view.rerender(
+      <LiveScoringPage
+        matchId={1}
+        sessionId={5}
+        t={t}
+        myDeviceName="Admin"
+        match={liveMatch({ phase: "ended", phase_deadline: null })}
+        alliances={ALLIANCES}
+        schema={[BALLS]}
+        matchFormat={HEAD_TO_HEAD}
+        socketEvents={{ connected: true, subscribe: hub.subscribe }}
+        request={request as unknown as ScoringRequest}
+        clock="bar"
+      />
+    );
+    expect(screen.getAllByTestId("scoring-clock")[0]).toHaveTextContent("0:00");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("save status chip follows the queue and the offline alert is not rendered", async () => {
+    renderPage({ extra: { saveStatus: true } });
+    await screen.findByRole("region", { name: "Red" });
+    const chip = () => document.querySelector(".save-status") as HTMLElement;
+    expect(chip()).toHaveTextContent("All changes saved ✓");
+    expect(chip()).toHaveAttribute("data-state", "saved");
+    refuse["PATCH /api/matches/1/alliances/11/draft"] = new TypeError("Failed to fetch");
+    fireEvent.click(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase Balls" }));
+    await waitFor(() => expect(chip()).toHaveAttribute("data-state", "offline"));
+    expect(chip()).toHaveTextContent("Offline: 1 change waiting");
+    expect(screen.queryByText("Offline, changes not saved yet")).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    expect(document.querySelector(".submit-reason")).toHaveTextContent("Offline: changes will send when the connection is back");
+  });
+
+  it("the review step shows the chip and the reason beside a disabled Teams agree", async () => {
+    refuse["PATCH /api/matches/1/alliances/11/draft"] = new TypeError("Failed to fetch");
+    renderPage({ extra: { saveStatus: true, reviewStep: true } });
+    const red = await screen.findByRole("region", { name: "Red" });
+    fireEvent.click(within(red).getByRole("button", { name: "Increase Balls" }));
+    await waitFor(() => expect(document.querySelector(".save-status")).toHaveAttribute("data-state", "offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+    expect(screen.getByRole("button", { name: "Teams agree: Submit" })).toBeDisabled();
+    expect(document.querySelector(".save-status")).toBeInTheDocument();
+    expect(document.querySelector(".form-actions .submit-reason")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("done tag is a polite live region", async () => {
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    const red = await screen.findByRole("region", { name: "Red" });
+    expect(red.querySelector(".scoring__done-tag")).toHaveAttribute("aria-live", "polite");
+  });
+});
+
+describe("submitWaitReason", () => {
+  it("prefers offline, then sending, then submitting, else null", () => {
+    expect(submitWaitReason({ pending: 2, offline: true, submitting: false }, t)).toBe("Offline: changes will send when the connection is back");
+    expect(submitWaitReason({ pending: 2, offline: false, submitting: true }, t)).toBe("Waiting for changes to send…");
+    expect(submitWaitReason({ pending: 0, offline: false, submitting: true }, t)).toBe("Submitting…");
+    expect(submitWaitReason({ pending: 0, offline: false, submitting: false }, t)).toBeNull();
   });
 });

@@ -41,7 +41,7 @@ export function isTwoPart(format: ScoringMatchFormat): boolean {
   return format.autonomous_seconds > 0 && format.driver_seconds > 0;
 }
 
-function clockText(match: ClockMatch, format: ScoringMatchFormat, now: number): string {
+export function clockText(match: ClockMatch, format: ScoringMatchFormat, now: number): string {
   if (match.phase === "ended") return formatClock(0);
   if (match.phase === "not_started") {
     return formatClock(format.autonomous_seconds > 0 ? format.autonomous_seconds : format.driver_seconds);

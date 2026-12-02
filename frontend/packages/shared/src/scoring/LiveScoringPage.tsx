@@ -12,9 +12,11 @@ import {
   type ScoresheetValues,
 } from "../scoresheet";
 import { errorText, scoringPaths } from "./api";
+import { ClockBar } from "./ClockBar";
 import { ClockControls, humanize } from "./ClockControls";
 import { teamFlagKey } from "./mergeDraft";
 import { winnerOptionLabel } from "./optionLabels";
+import { SaveStatusChip, submitWaitReason } from "./SaveStatus";
 import { ScoreReview } from "./ScoreReview";
 import { flashKey, useLiveDraft, type LiveDraftState } from "./useLiveDraft";
 import type {
@@ -57,6 +59,10 @@ export interface LiveScoringPageProps {
   reviewStep?: boolean;
   /** Only these alliances get a scoring column (the review still shows all); every draft still merges. */
   visibleAllianceIds?: number[];
+  /** "bar" swaps the full clock controls for a slim bar that opens them in a sheet. */
+  clock?: "full" | "bar";
+  /** Shows a save-status chip and the reason Submit is disabled, in place of the offline alert. */
+  saveStatus?: boolean;
   /** Split scoring: each visible alliance gets a done button, the header shows every alliance's state, and Submit warns about one not done. Ignored for cooperative games. */
   doneMarks?: boolean;
   /** Only the header line per alliance ("Blue: scoring…" / "Blue done ✓"), with no done buttons and no Submit check. Implied by `doneMarks`. */
@@ -120,6 +126,8 @@ export function LiveScoringView({
   onClockChanged,
   reviewStep = false,
   visibleAllianceIds,
+  clock = "full",
+  saveStatus = false,
   doneMarks = false,
   doneHeader = false,
   onSubmitted,
@@ -253,6 +261,13 @@ export function LiveScoringView({
     match.seconds_left_at_finish ??
     (match.phase === "ended" && match.ended_early ? match.remaining_seconds_at_end ?? null : null);
   const busy = live.pending > 0 || live.submitting || live.offline;
+  const waitReason = saveStatus && busy ? submitWaitReason(live, t) : null;
+  const statusChip = saveStatus ? <SaveStatusChip pending={live.pending} offline={live.offline} t={t} /> : null;
+  const submitReason = waitReason ? (
+    <p className="submit-reason" aria-live="polite">
+      {waitReason}
+    </p>
+  ) : null;
 
   /** Scored alliances not marked done, worked out afresh each render (an unscored one gets the save-with-zero question). */
   const notDone = showDone
@@ -331,7 +346,7 @@ export function LiveScoringView({
 
   const banners = (
     <>
-      {live.offline && (
+      {live.offline && !saveStatus && (
         <p className="alert alert-warning" role="status">
           {live.pending > 0 ? t("scoring.offline") : t("scoring.reconnecting")}
         </p>
@@ -406,6 +421,7 @@ export function LiveScoringView({
   if (reviewStep && reviewing) {
     return (
       <div className="scoring scoring--review">
+        {statusChip}
         {banners}
         {reviewDoneStates}
         <ScoreReview
@@ -439,6 +455,7 @@ export function LiveScoringView({
           <button className="btn btn-primary btn-large" type="button" disabled={busy} onClick={requestSubmit}>
             {live.submitting ? t("scoring.submitting") : t("scoring.teamsAgreeSubmit")}
           </button>
+          {submitReason}
         </div>
       </div>
     );
@@ -446,7 +463,12 @@ export function LiveScoringView({
 
   return (
     <div className="scoring">
-      <ClockControls match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
+      {clock === "bar" ? (
+        <ClockBar match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
+      ) : (
+        <ClockControls match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
+      )}
+      {statusChip}
       {clockError && (
         <p className="alert alert-danger" role="alert">
           {clockError}
@@ -493,7 +515,7 @@ export function LiveScoringView({
                 <h2>{sheet.title}</h2>
                 <p className="scoring__total">{t("scoring.scoreSoFar", { score: draft.score })}</p>
                 {showTags && !cooperative && (
-                  <span className="scoring__done-tag" data-done={draft.done ? "true" : "false"}>
+                  <span className="scoring__done-tag" aria-live="polite" data-done={draft.done ? "true" : "false"}>
                     {t(draft.done ? "scoring.done" : "scoring.stillScoring", { alliance: stationOf(sheet.allianceId) })}
                   </span>
                 )}
@@ -563,6 +585,7 @@ export function LiveScoringView({
             {live.submitting ? t("scoring.submitting") : t("scoring.submit")}
           </button>
         )}
+        {!reviewStep && submitReason}
       </div>
     </div>
   );

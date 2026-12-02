@@ -64,6 +64,16 @@ const EN: Record<string, string> = {
   "scoring.clock.resetWarning": "Resetting the entire match timer also clears the draft scores.",
   "scoring.clock.cancel": "Cancel",
   "scoring.clock.paused": "Paused",
+  "scoring.clock.timerButton": "Timer ▾",
+  "scoring.clock.close": "Close",
+  "scoring.saveStatus.saved": "All changes saved ✓",
+  "scoring.saveStatus.sending_one": "Sending 1 change…",
+  "scoring.saveStatus.sending_other": "Sending {{count}} changes…",
+  "scoring.saveStatus.offline": "Offline",
+  "scoring.saveStatus.offlineWaiting_one": "Offline: 1 change waiting",
+  "scoring.saveStatus.offlineWaiting_other": "Offline: {{count}} changes waiting",
+  "scoring.submitWait.sending": "Waiting for changes to send…",
+  "scoring.submitWait.offline": "Offline: changes will send when the connection is back",
   "scoring.skills.noRun": "No run on this field.",
   "scoring.skills.gone": "This field is no longer a skills field.",
   "scoring.skills.saved": "Saved: {{team}} · {{type}} · {{score}}",
@@ -80,6 +90,7 @@ const EN: Record<string, string> = {
 };
 
 export const t: ScoresheetTranslate = (key, options) => {
-  const template = EN[key] ?? (typeof options?.defaultValue === "string" ? options.defaultValue : key);
+  const plural = typeof options?.count === "number" ? `${key}_${options.count === 1 ? "one" : "other"}` : null;
+  const template = (plural ? EN[plural] : undefined) ?? EN[key] ?? (typeof options?.defaultValue === "string" ? options.defaultValue : key);
   return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name] ?? ""));
 };
