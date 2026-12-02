@@ -7,3 +7,4 @@ export * from "./LiveScoringPage";
 export * from "./SkillsRunPanel";
 export * from "./timeLeft";
 export * from "./ScoreReview";
+export * from "./optionLabels";

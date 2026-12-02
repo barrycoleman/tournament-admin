@@ -122,3 +122,14 @@ describe("formatTimeLeft", () => {
     expect(formatTimeLeft(seconds)).toBe(text);
   });
 });
+
+describe("ScoreReview winner", () => {
+  it("shows a tie winner as Tie", () => {
+    const WINNER: ScoresheetField = {
+      name: "auto_winner", label: "Autonomous Winner", data_type: "enum", widget: "radio", min: null, max: null, step: null,
+      options: ["red", "blue", "tie"], icon: null, scope: "match", default: "tie",
+    };
+    render(<ScoreReview t={t} schema={[]} sheets={[]} secondsLeft={null} matchFields={[WINNER]} matchValues={{ auto_winner: "tie" }} winnerField="auto_winner" />);
+    expect(screen.getByText("Autonomous Winner").nextSibling).toHaveTextContent("Tie");
+  });
+});

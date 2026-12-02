@@ -14,6 +14,7 @@ import {
 import { errorText, scoringPaths } from "./api";
 import { ClockControls, humanize } from "./ClockControls";
 import { teamFlagKey } from "./mergeDraft";
+import { winnerOptionLabel } from "./optionLabels";
 import { ScoreReview } from "./ScoreReview";
 import { flashKey, useLiveDraft, type LiveDraftState } from "./useLiveDraft";
 import type {
@@ -125,6 +126,8 @@ export function LiveScoringView({
   live,
 }: LiveScoringViewProps) {
   const cooperative = matchFormat.game_model === "cooperative_score";
+  const winnerField = matchFormat.autonomous?.winner_field ?? null;
+  const optionLabel = winnerOptionLabel(t, winnerField);
   const defaults = useMemo(() => defaultValues(schema), [schema]);
   const narrow = useNarrow();
   const [tab, setTab] = useState(0);
@@ -306,6 +309,7 @@ export function LiveScoringView({
           values={values}
           notes={notes}
           t={t}
+          optionLabel={optionLabel}
           idPrefix={`match-${matchId}`}
           onChange={(next) => {
             for (const field of stripFields) {
@@ -400,6 +404,7 @@ export function LiveScoringView({
           t={t}
           schema={sideSchema}
           matchFields={stripFields}
+          winnerField={winnerField}
           matchValues={stripAllianceId === null ? {} : draftFor(stripAllianceId).data}
           secondsLeft={secondsLeft}
           sheets={sheets.map((sheet) => {
@@ -513,6 +518,7 @@ export function LiveScoringView({
                 values={values}
                 notes={notes}
                 t={t}
+                optionLabel={optionLabel}
                 idPrefix={`alliance-${sheet.allianceId}`}
                 onChange={(next) => {
                   for (const field of sideSchema) {

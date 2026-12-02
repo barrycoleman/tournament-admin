@@ -41,6 +41,7 @@ const EN: Record<string, string> = {
   "scoring.no": "No",
   "scoring.station.red": "Red",
   "scoring.station.blue": "Blue",
+  "scoring.tie": "Tie",
   "scoring.phase.not_started": "Not started",
   "scoring.phase.countdown_autonomous": "Starting autonomous",
   "scoring.phase.autonomous": "Autonomous",

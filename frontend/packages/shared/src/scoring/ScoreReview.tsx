@@ -1,4 +1,5 @@
 import type { ScoresheetField, ScoresheetTranslate, ScoresheetValue, ScoresheetValues } from "../scoresheet";
+import { winnerOptionLabel } from "./optionLabels";
 import { formatTimeLeft } from "./timeLeft";
 
 export interface ScoreReviewTeam {
@@ -26,9 +27,17 @@ export interface ScoreReviewProps {
   matchValues?: ScoresheetValues;
   /** Whole seconds left when the clock was stopped early; null when it ran out. */
   secondsLeft: number | null;
+  /** Name of the autonomous winner field, whose "tie" shows translated. */
+  winnerField?: string | null;
 }
 
-export function shownValue(field: ScoresheetField, value: ScoresheetValue, t: ScoresheetTranslate): string {
+export function shownValue(
+  field: ScoresheetField,
+  value: ScoresheetValue,
+  t: ScoresheetTranslate,
+  winnerField?: string | null
+): string {
+  if (winnerField && field.name === winnerField && value === "tie") return winnerOptionLabel(t, winnerField)(field, value);
   if (field.widget === "toggle" || field.data_type === "boolean") return t(value === true ? "scoring.yes" : "scoring.no");
   // A winner-style choice names a side: use the app's translated station label (a tie stays as the game words it).
   if (field.data_type === "enum" && (value === "red" || value === "blue")) return t(`scoring.station.${value}`, { defaultValue: value });
@@ -41,7 +50,7 @@ export function shownValue(field: ScoresheetField, value: ScoresheetValue, t: Sc
  * its value as entered (defaults included), each team's No-show/DQ mark and
  * the total.
  */
-export function ScoreReview({ t, schema, sheets, secondsLeft, matchFields = [], matchValues = {} }: ScoreReviewProps) {
+export function ScoreReview({ t, schema, sheets, secondsLeft, matchFields = [], matchValues = {}, winnerField }: ScoreReviewProps) {
   return (
     <div className="score-review">
       {matchFields.length > 0 && (
@@ -51,7 +60,7 @@ export function ScoreReview({ t, schema, sheets, secondsLeft, matchFields = [], 
             {matchFields.map((field) => (
               <div key={field.name} className="score-review__item">
                 <dt>{field.label}</dt>
-                <dd>{shownValue(field, matchValues[field.name] ?? field.default, t)}</dd>
+                <dd>{shownValue(field, matchValues[field.name] ?? field.default, t, winnerField)}</dd>
               </div>
             ))}
           </dl>

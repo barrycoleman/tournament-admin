@@ -1156,6 +1156,7 @@
     "notDoneWarningMany": "{{alliances}} 尚未标记完成。仍要提交吗？",
     "yes": "是",
     "no": "否",
+    "tie": "平局",
     "station": {
       "red": "红方",
       "blue": "蓝方"

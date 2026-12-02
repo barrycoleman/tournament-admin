@@ -147,3 +147,31 @@ describe("ScoresheetForm", () => {
     expect(input).toHaveAccessibleDescription("Must be at most 10.");
   });
 });
+
+describe("ScoresheetForm optionLabel", () => {
+  const WINNER = field({
+    name: "auto_winner", label: "Winner", data_type: "enum", widget: "radio", min: null, max: null, step: null,
+    options: ["red", "blue", "tie"], default: "tie",
+  });
+  const label = (f: ScoresheetField, option: string | number | boolean) =>
+    f.name === "auto_winner" ? String(option).toUpperCase().slice(0, 1) + String(option).slice(1) : String(option);
+
+  it("renders the translated radio labels, keeping the raw value on data-option", () => {
+    render(<ScoresheetForm fields={[WINNER]} values={{ auto_winner: "tie" }} onChange={() => {}} t={t} idPrefix="w" optionLabel={label} />);
+    expect(screen.getByRole("radio", { name: "Red" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Tie" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Red" }).closest("label")).toHaveAttribute("data-option", "red");
+  });
+
+  it("renders raw values without optionLabel", () => {
+    render(<ScoresheetForm fields={[WINNER]} values={{ auto_winner: "tie" }} onChange={() => {}} t={t} idPrefix="w" />);
+    expect(screen.getByRole("radio", { name: "red" }).closest("label")).toHaveAttribute("data-option", "red");
+  });
+
+  it("labels select options but keeps their values", () => {
+    const SEL = { ...WINNER, widget: "select" as const };
+    render(<ScoresheetForm fields={[SEL]} values={{ auto_winner: "tie" }} onChange={() => {}} t={t} idPrefix="w" optionLabel={label} />);
+    const option = screen.getByRole("option", { name: "Blue" }) as HTMLOptionElement;
+    expect(option.value).toBe("blue");
+  });
+});

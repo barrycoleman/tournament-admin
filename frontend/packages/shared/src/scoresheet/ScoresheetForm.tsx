@@ -15,6 +15,7 @@ interface FieldProps {
   id: string;
   errorId: string | undefined;
   t: ScoresheetTranslate;
+  optionLabel: (field: ScoresheetField, option: ScoresheetValue) => string;
 }
 
 function Icon({ icon }: { icon: string | null }) {
@@ -96,7 +97,7 @@ function optionFor(field: ScoresheetField, text: string): ScoresheetValue {
   return (field.options ?? []).find((option) => String(option) === text) ?? text;
 }
 
-function SelectField({ field, value, onChange, id, errorId }: FieldProps) {
+function SelectField({ field, value, onChange, id, errorId, optionLabel }: FieldProps) {
   const options = field.options ?? [];
   const hasChoice = value !== undefined && options.some((option) => String(option) === String(value));
   return (
@@ -121,7 +122,7 @@ function SelectField({ field, value, onChange, id, errorId }: FieldProps) {
         )}
         {options.map((option) => (
           <option key={String(option)} value={String(option)}>
-            {String(option)}
+            {optionLabel(field, option)}
           </option>
         ))}
       </select>
@@ -129,7 +130,7 @@ function SelectField({ field, value, onChange, id, errorId }: FieldProps) {
   );
 }
 
-function RadioField({ field, value, onChange, id, errorId }: FieldProps) {
+function RadioField({ field, value, onChange, id, errorId, optionLabel }: FieldProps) {
   return (
     <fieldset className="scoresheet__field scoresheet__radio" aria-describedby={errorId}>
       <legend className="scoresheet__label">
@@ -137,9 +138,9 @@ function RadioField({ field, value, onChange, id, errorId }: FieldProps) {
         {field.label}
       </legend>
       {(field.options ?? []).map((option) => (
-        <label className="choice" key={String(option)}>
+        <label className="choice" key={String(option)} data-option={String(option)}>
           <input type="radio" name={id} checked={value === option} onChange={() => onChange(option)} />
-          {String(option)}
+          {optionLabel(field, option)}
         </label>
       ))}
     </fieldset>
@@ -153,6 +154,8 @@ const WIDGETS: Record<ScoresheetWidget, ComponentType<FieldProps>> = {
   radio: RadioField,
 };
 
+const defaultOptionLabel = (_field: ScoresheetField, option: ScoresheetValue) => String(option);
+
 export interface ScoresheetFormProps {
   fields: ScoresheetField[];
   values: ScoresheetValues;
@@ -163,10 +166,12 @@ export interface ScoresheetFormProps {
   notes?: Record<string, string>;
   t: ScoresheetTranslate;
   idPrefix: string;
+  /** The text shown for a radio or select option; default is the option's own value. */
+  optionLabel?: (field: ScoresheetField, option: ScoresheetValue) => string;
 }
 
 /** A plugin scoresheet drawn from its field list. Knows nothing about skills or teamwork. */
-export function ScoresheetForm({ fields, values, onChange, errors = {}, notes = {}, t, idPrefix }: ScoresheetFormProps) {
+export function ScoresheetForm({ fields, values, onChange, errors = {}, notes = {}, t, idPrefix, optionLabel = defaultOptionLabel }: ScoresheetFormProps) {
   return (
     <div className="scoresheet">
       {fields.map((field) => {
@@ -183,6 +188,7 @@ export function ScoresheetForm({ fields, values, onChange, errors = {}, notes = 
               id={id}
               errorId={errorId}
               t={t}
+              optionLabel={optionLabel}
               onChange={(value) => onChange({ ...values, [field.name]: value })}
             />
             {error && (

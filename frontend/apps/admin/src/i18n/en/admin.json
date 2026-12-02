@@ -1159,6 +1159,7 @@
     "notDoneWarningMany": "{{alliances}} aren't marked done. Submit anyway?",
     "yes": "Yes",
     "no": "No",
+    "tie": "Tie",
     "station": {
       "red": "Red",
       "blue": "Blue"

@@ -267,6 +267,7 @@ function SubmittedMatch({
           t={scorerT}
           schema={sideSchema}
           matchFields={stripFields}
+          winnerField={format.autonomous?.winner_field ?? null}
           matchValues={{ ...defaultValues(stripFields), ...(stripRow?.data ?? {}) }}
           secondsLeft={match.seconds_left_at_finish ?? null}
           sheets={[...alliances]
