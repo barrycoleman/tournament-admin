@@ -300,6 +300,15 @@ describe("LiveScoringPage review, split view and done marks", () => {
     expect(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase Balls" })).toBeInTheDocument();
   });
 
+  it("reports the review opening and closing through onReviewingChange", async () => {
+    const onReviewingChange = vi.fn();
+    renderPage({ extra: { reviewStep: true, onReviewingChange } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    expect(onReviewingChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "← Back to edit" }));
+    expect(onReviewingChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("submits from the review with Teams agree and asks about an unscored alliance there", async () => {
     renderPage({ extra: { reviewStep: true } });
     fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));

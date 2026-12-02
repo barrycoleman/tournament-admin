@@ -275,6 +275,80 @@ describe("Teamwork flow: check teams and scoring", () => {
   });
 });
 
+describe("Teamwork flow: the view switch", () => {
+  const openScore = async () => {
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    await screen.findByRole("region", { name: "Red" });
+  };
+  const sw = () => screen.getByRole("group", { name: "Score which side" });
+
+  it("is hidden on check teams, shows on the score screen with Both pressed, and the bar and chip are on", async () => {
+    serve();
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    await screen.findByRole("button", { name: "Teams are correct → Score" });
+    expect(screen.queryByRole("group", { name: "Score which side" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Teams are correct → Score" }));
+    await screen.findByRole("region", { name: "Red" });
+    expect(within(sw()).getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("button.clock-bar__open")).not.toBeNull();
+    expect(document.querySelector("p.save-status")).not.toBeNull();
+  });
+
+  it("Red keeps only the red column and stores the choice; Both restores both with every value", async () => {
+    serve();
+    renderFlow();
+    await openScore();
+    fireEvent.click(within(screen.getByRole("region", { name: "Blue" })).getByRole("button", { name: "Increase High Balls" }));
+    fireEvent.click(within(sw()).getByRole("button", { name: "Red only" }));
+    expect(localStorage.getItem("scorer.view")).toBe("red");
+    expect(screen.queryByRole("region", { name: "Blue" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Red" })).toBeInTheDocument();
+    expect(screen.getByTestId("teamwork-match")).toHaveClass("scorer-flow--red");
+    fireEvent.click(within(sw()).getByRole("button", { name: "Both" }));
+    expect(screen.getByTestId("teamwork-match")).not.toHaveClass("scorer-flow--red");
+    const blue = screen.getByRole("region", { name: "Blue" });
+    expect(within(blue).getByRole("textbox", { name: "High Balls" })).toHaveValue("1");
+  });
+
+  it("switching with a change pending sends each PATCH exactly once", async () => {
+    const { writes } = serve();
+    renderFlow();
+    await openScore();
+    fireEvent.click(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase High Balls" }));
+    fireEvent.click(within(sw()).getByRole("button", { name: "Blue only" }));
+    fireEvent.click(within(sw()).getByRole("button", { name: "Both" }));
+    await waitFor(() => expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("is hidden while reviewing and back after Back to edit", async () => {
+    serve();
+    renderFlow();
+    await openScore();
+    fireEvent.click(screen.getByRole("button", { name: "Review with teams →" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Score which side" })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "← Back to edit" }));
+    expect(await screen.findByRole("group", { name: "Score which side" })).toBeInTheDocument();
+  });
+
+  it("is hidden for a cooperative match", async () => {
+    serve({}, (url) =>
+      url === "/api/event/match-format" ? new Response(JSON.stringify({ game_model: "cooperative_score", driver_seconds: 105 })) : undefined
+    );
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    await screen.findByRole("button", { name: /Review with teams|Submit/ });
+    expect(screen.queryByRole("group", { name: "Score which side" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Teamwork flow: stale list and unsaved changes", () => {
   it("a match the list still shows open but another tablet already submitted opens read-only, not saved", async () => {
     serve({

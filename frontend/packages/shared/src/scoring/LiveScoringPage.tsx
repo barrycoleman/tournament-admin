@@ -67,6 +67,8 @@ export interface LiveScoringPageProps {
   doneMarks?: boolean;
   /** Only the header line per alliance ("Blue: scoring…" / "Blue done ✓"), with no done buttons and no Submit check. Implied by `doneMarks`. */
   doneHeader?: boolean;
+  /** Called when the review screen opens or closes (and with false when the page goes away or the match changes). */
+  onReviewingChange?: (reviewing: boolean) => void;
   /** Called once when the match becomes submitted, from this device or another. */
   onSubmitted?: () => void;
 }
@@ -130,6 +132,7 @@ export function LiveScoringView({
   saveStatus = false,
   doneMarks = false,
   doneHeader = false,
+  onReviewingChange,
   onSubmitted,
   live,
 }: LiveScoringViewProps) {
@@ -154,6 +157,11 @@ export function LiveScoringView({
     setAskingNotDone(false);
     setTab(0);
   }
+
+  const onReviewingChangeRef = useRef(onReviewingChange);
+  onReviewingChangeRef.current = onReviewingChange;
+  useEffect(() => onReviewingChangeRef.current?.(reviewing), [reviewing]);
+  useEffect(() => () => onReviewingChangeRef.current?.(false), []);
 
   const onSubmittedRef = useRef(onSubmitted);
   onSubmittedRef.current = onSubmitted;

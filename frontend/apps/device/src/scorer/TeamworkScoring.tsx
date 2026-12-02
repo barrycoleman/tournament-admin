@@ -21,6 +21,7 @@ import {
   useScorerMatches,
   useScorerT,
   useScorerView,
+  type ScorerView,
   useScoresheet,
   useScoringFormat,
   useScoringSocket,
@@ -65,6 +66,8 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
   // Decided once, when the match is first known: a submit made here stays on the live page.
   const [readOnly, setReadOnly] = useState<boolean | null>(null);
   if (readOnly === null && match) setReadOnly(match.status === "completed");
+  const [view, setView] = useScorerView();
+  const [reviewing, setReviewing] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [askLeave, setAskLeave] = useState(false);
   // Once everything is sent there is nothing left to ask about.
@@ -113,13 +116,22 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
         schema={schema}
         format={format}
         onUnsavedChange={setUnsaved}
+        view={view}
+        onView={setView}
+        onReviewingChange={setReviewing}
         onAlreadySubmitted={() => setReadOnly(true)}
       />
     );
   }
 
+  const cooperative = format?.game_model === "cooperative_score";
+  const hasBoth = !!match && match.alliances.some((a) => a.station === "red") && match.alliances.some((a) => a.station === "blue");
+  const onScore = props.screen === "score" && !readOnly && !missing && !!match && !!alliances && !!schema && !!format;
+  const showSwitch = onScore && !cooperative && hasBoth && !reviewing;
+  const colour = onScore && !cooperative && hasBoth && (view === "red" || view === "blue") ? ` scorer-flow--${view}` : "";
+
   return (
-    <section className="scorer-flow teamwork-match" data-testid="teamwork-match">
+    <section className={`scorer-flow teamwork-match${colour}`} data-testid="teamwork-match">
       <header className="teamwork-match__header">
         <button
           type="button"
@@ -129,10 +141,31 @@ export function TeamworkScoring(props: TeamworkScoringProps) {
           {t("scorer.backToList")}
         </button>
         <h2 className="teamwork-match__title">{[match?.label, fieldName].filter(Boolean).join(" · ")}</h2>
+        {showSwitch && <ViewSwitch view={view} onView={setView} />}
       </header>
       {askLeave && !readOnly && <LeaveConfirm onStay={() => setAskLeave(false)} onLeave={onBack} />}
       {body}
     </section>
+  );
+}
+
+const SWITCH_VIEWS: { view: ScorerView; key: string }[] = [
+  { view: "both", key: "scorer.viewBoth" },
+  { view: "red", key: "scorer.viewRed" },
+  { view: "blue", key: "scorer.viewBlue" },
+];
+
+/** Which side this tablet scores, changeable while scoring; drafts are untouched. */
+function ViewSwitch({ view, onView }: { view: ScorerView; onView: (view: ScorerView) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="view-switch" role="group" aria-label={t("scorer.viewSwitch")}>
+      {SWITCH_VIEWS.map((entry) => (
+        <button key={entry.view} type="button" className="scorer-button" aria-pressed={view === entry.view} onClick={() => onView(entry.view)}>
+          {t(entry.key)}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -157,6 +190,9 @@ function LiveTeamwork({
   onGone,
   onUnsavedChange,
   onAlreadySubmitted,
+  view,
+  onView,
+  onReviewingChange,
   deviceName,
   connected,
   match,
@@ -170,13 +206,15 @@ function LiveTeamwork({
   format: ScoringMatchFormat;
   /** The first draft read found the match submitted (the list was out of date). */
   onAlreadySubmitted: () => void;
+  view: ScorerView;
+  onView: (view: ScorerView) => void;
+  onReviewingChange: (reviewing: boolean) => void;
 }) {
   const { t } = useTranslation();
   const scorerT = useScorerT();
   const queryClient = useQueryClient();
   const request = useScoringRequest();
   const socketEvents = useScoringSocket(connected);
-  const [view, setView] = useScorerView();
   useViewing(matchId);
   const cooperative = format.game_model === "cooperative_score";
   // A missing side's zero fill must not reset the match items another side set.
@@ -205,7 +243,7 @@ function LiveTeamwork({
         live={live}
         cooperative={cooperative}
         view={view}
-        onView={setView}
+        onView={onView}
         onContinue={() => onScreen("score")}
       />
     );
@@ -225,6 +263,9 @@ function LiveTeamwork({
       request={request}
       onClockChanged={() => void queryClient.invalidateQueries({ queryKey: ["matches", sessionId] })}
       reviewStep
+      clock="bar"
+      saveStatus
+      onReviewingChange={onReviewingChange}
       visibleAllianceIds={split ? chosen : undefined}
       doneMarks={split}
       doneHeader={!split && !cooperative}
