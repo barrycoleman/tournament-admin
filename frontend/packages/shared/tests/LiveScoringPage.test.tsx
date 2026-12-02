@@ -381,16 +381,68 @@ describe("LiveScoringPage review, split view and done marks", () => {
   });
 });
 
+describe("LiveScoringPage station classes and done tags", () => {
+  it("gives red and blue columns a station class, and a cooperative sheet none", async () => {
+    renderPage();
+    expect(await screen.findByRole("region", { name: "Red" })).toHaveClass("scoring__column", "scoring__column--red");
+    expect(screen.getByRole("region", { name: "Blue" })).toHaveClass("scoring__column--blue");
+    expect(screen.getByRole("region", { name: "Red" }).querySelector("header.scoring__column-head h2")).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Red" }).querySelector("header.scoring__column-head .scoring__total")).not.toBeNull();
+  });
+
+  it("a cooperative shared sheet has no station class and no tag", async () => {
+    renderPage({
+      format: { game_model: "cooperative_score", autonomous_seconds: 0, driver_seconds: 60 },
+      extra: { doneMarks: true },
+    });
+    const sheet = await screen.findByRole("region", { name: "Shared score" });
+    expect(sheet.className).toBe("panel scoring__column");
+    expect(document.querySelector(".scoring__done-tag")).toBeNull();
+  });
+
+  it("split view puts the visible alliance's tag in its column and lists only the hidden alliance", async () => {
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true } });
+    const red = await screen.findByRole("region", { name: "Red" });
+    expect(red.querySelector(".scoring__column-head .scoring__done-tag")).toHaveTextContent("Red: scoring…");
+    const list = document.querySelector(".scoring__done-states") as HTMLElement;
+    expect(within(list).getByText("Blue: scoring…")).toBeInTheDocument();
+    expect(within(list).queryByText(/Red/)).toBeNull();
+  });
+
+  it("the admin default render has no tags and no list", async () => {
+    renderPage();
+    await screen.findByRole("region", { name: "Red" });
+    expect(document.querySelector(".scoring__done-tag")).toBeNull();
+    expect(document.querySelector(".scoring__done-states")).toBeNull();
+  });
+
+  it("the review keeps the full list of both alliances", async () => {
+    renderPage({ extra: { visibleAllianceIds: [11], doneMarks: true, reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    const list = document.querySelector(".scoring__done-states") as HTMLElement;
+    expect(within(list).getByText("Red: scoring…")).toBeInTheDocument();
+    expect(within(list).getByText("Blue: scoring…")).toBeInTheDocument();
+  });
+});
+
 describe("LiveScoringPage done marks, fix round", () => {
-  it("doneHeader alone shows each alliance's state with no done button and no Submit check", async () => {
+  it("doneHeader alone shows no done tags until an alliance is done, then tags every column, with no done button and no Submit check", async () => {
     drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
     renderPage({ extra: { doneHeader: true } });
-    expect(await screen.findByText("Blue: scoring…")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Blue" });
+    expect(document.querySelector(".scoring__done-tag")).toBeNull();
+    expect(document.querySelector(".scoring__done-states")).toBeNull();
     emit({
       event: "score_draft_changed",
       data: { match_id: 1, ...draft({ alliance_id: 12, data: { balls: 1 }, version: 2, done: true, done_by: "Tablet B" }) },
     });
-    expect(screen.getByText("Blue done ✓")).toBeInTheDocument();
+    const red = screen.getByRole("region", { name: "Red" });
+    const blue = screen.getByRole("region", { name: "Blue" });
+    expect(red.querySelector(".scoring__column-head .scoring__done-tag")).toHaveTextContent("Red: scoring…");
+    expect(red.querySelector(".scoring__done-tag")).toHaveAttribute("data-done", "false");
+    expect(blue.querySelector(".scoring__column-head .scoring__done-tag")).toHaveTextContent("Blue done ✓");
+    expect(blue.querySelector(".scoring__done-tag")).toHaveAttribute("data-done", "true");
+    expect(document.querySelector(".scoring__done-states")).toBeNull();
     expect(screen.queryByRole("button", { name: /done/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();

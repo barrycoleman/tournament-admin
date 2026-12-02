@@ -232,9 +232,10 @@ describe("Teamwork flow: check teams and scoring", () => {
     expect(screen.getByRole("button", { name: "Review with teams →" })).toBeInTheDocument();
   });
 
-  it("Both view has no done button but still shows each alliance's done state", async () => {
+  it("Both view has no done button and no done tags until an alliance is done, then tags both columns", async () => {
     localStorage.setItem("scorer.view", "both");
-    serve();
+    const { state } = serve();
+    state.drafts[2] = { match_id: 2, submitted: false, alliances: [emptyDraft(21), emptyDraft(22)] };
     renderFlow();
     await waitFor(() => expect(row("Q2")).toBeInTheDocument());
     fireEvent.click(row("Q2"));
@@ -242,7 +243,25 @@ describe("Teamwork flow: check teams and scoring", () => {
     expect(await screen.findByRole("region", { name: "Blue" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Red" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Red done" })).not.toBeInTheDocument();
-    expect(screen.getByText("Red: scoring…")).toBeInTheDocument();
+    expect(screen.queryByText("Red: scoring…")).not.toBeInTheDocument();
+    expect(document.querySelector(".scoring__done-states")).toBeNull();
+  });
+
+  it("Both view tags each column once the other tablet marks an alliance done", async () => {
+    localStorage.setItem("scorer.view", "both");
+    const { state } = serve();
+    state.drafts[2] = {
+      match_id: 2,
+      submitted: false,
+      alliances: [emptyDraft(21, { version: 2 }), emptyDraft(22, { version: 2, done: true, done_by: "Tablet B" })],
+    };
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    const red = await screen.findByRole("region", { name: "Red" });
+    expect(red.querySelector(".scoring__done-tag")).toHaveTextContent("Red: scoring…");
+    expect(screen.getByRole("region", { name: "Blue" }).querySelector(".scoring__done-tag")).toHaveTextContent("Blue done ✓");
   });
 
   it("a submitted match opens read-only", async () => {

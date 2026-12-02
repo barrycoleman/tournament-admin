@@ -279,9 +279,9 @@ export function LiveScoringView({
     setAskingNotDone(false);
   };
 
-  const doneStates = showDoneHeader && (
+  const doneStateList = (list: ScoringAlliance[]) => (
     <ul className="list-plain scoring__done-states" aria-live="polite">
-      {ordered.map((alliance) => {
+      {list.map((alliance) => {
         const name = stationLabel(alliance.station);
         const done = draftFor(alliance.alliance_id).done;
         return (
@@ -292,6 +292,14 @@ export function LiveScoringView({
       })}
     </ul>
   );
+  /** The review keeps the full list. */
+  const reviewDoneStates = showDoneHeader && doneStateList(ordered);
+  // Split view: the tag sits in the column header, so only alliances with no visible column are listed.
+  // Both view: tags appear on every column once at least one alliance is done.
+  const visibleIds = new Set(visible.map((sheet) => sheet.allianceId));
+  const hiddenDoneStates = showDone && ordered.some((alliance) => !visibleIds.has(alliance.alliance_id)) &&
+    doneStateList(ordered.filter((alliance) => !visibleIds.has(alliance.alliance_id)));
+  const showTags = showDone || (showDoneHeader && ordered.some((alliance) => draftFor(alliance.alliance_id).done));
 
   /** The match items, once above the sides, written through one alliance's draft whatever the view. */
   const matchStrip = stripAllianceId !== null && (() => {
@@ -399,7 +407,7 @@ export function LiveScoringView({
     return (
       <div className="scoring scoring--review">
         {banners}
-        {doneStates}
+        {reviewDoneStates}
         <ScoreReview
           t={t}
           schema={sideSchema}
@@ -445,7 +453,7 @@ export function LiveScoringView({
         </p>
       )}
       {banners}
-      {doneStates}
+      {hiddenDoneStates}
       {matchStrip}
       {narrow && shown.length > 1 && (
         <div className="division-tabs" role="tablist" aria-label={t("scoring.alliances")}>
@@ -472,10 +480,24 @@ export function LiveScoringView({
             const device = live.flashing[flashKey(sheet.allianceId, field.name)];
             if (device) notes[field.name] = t("scoring.changedBy", { device });
           }
+          const station = cooperative ? undefined : alliances.find((entry) => entry.alliance_id === sheet.allianceId)?.station;
+          const stationClass = station === "red" || station === "blue" ? `scoring__column--${station}` : "";
           return (
-            <section key={sheet.allianceId} className="panel scoring__column" role="region" aria-label={sheet.title}>
-              <h2>{sheet.title}</h2>
-              <p className="scoring__total">{t("scoring.scoreSoFar", { score: draft.score })}</p>
+            <section
+              key={sheet.allianceId}
+              className={stationClass ? `panel scoring__column ${stationClass}` : "panel scoring__column"}
+              role="region"
+              aria-label={sheet.title}
+            >
+              <header className="scoring__column-head">
+                <h2>{sheet.title}</h2>
+                <p className="scoring__total">{t("scoring.scoreSoFar", { score: draft.score })}</p>
+                {showTags && !cooperative && (
+                  <span className="scoring__done-tag" data-done={draft.done ? "true" : "false"}>
+                    {t(draft.done ? "scoring.done" : "scoring.stillScoring", { alliance: stationOf(sheet.allianceId) })}
+                  </span>
+                )}
+              </header>
               {showDone && (
                 <button
                   className={draft.done ? "btn btn-primary scoring__done" : "btn scoring__done"}
