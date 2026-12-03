@@ -90,7 +90,7 @@ export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result 
         <div
           className="saved-next__countdown"
           role="progressbar"
-          aria-label={t("scorer.stayHere")}
+          aria-label={t("scorer.countdownLabel")}
           aria-valuemin={0}
           aria-valuemax={SAVED_JUMP_MS / 1000}
           style={{ animationDuration: `${SAVED_JUMP_MS}ms` }}

@@ -730,6 +730,33 @@ describe("Teamwork flow: saved screen", () => {
   });
 });
 
+describe("Teamwork flow: saved screen with partial scores", () => {
+  it("keeps loading and names no winner while only one alliance has a score row", async () => {
+    let submitted = false;
+    const route: Route = (url, method) => {
+      if (url === "/api/matches/2/submit" && method === "POST") {
+        submitted = true;
+        return new Response(JSON.stringify({ match_id: 2, submitted: true, alliances: [] }), { status: 200 });
+      }
+      if (url === "/api/scores?session_id=1") {
+        return new Response(JSON.stringify(submitted ? [{ match_id: 2, alliance_id: 21, score: 8, data: {}, teams: [], saved_at: null }] : []), { status: 200 });
+      }
+      return undefined;
+    };
+    serve({ drafts: { 2: { match_id: 2, submitted: false, alliances: [emptyDraft(21, { data: { high_balls: 8 }, version: 2, score: 8 }), emptyDraft(22, { data: { high_balls: 12 }, version: 2, score: 12 })] } } }, route);
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams agree: Submit" }));
+    await screen.findByTestId("saved-next");
+    expect(await screen.findByText("Loading the score…")).toBeInTheDocument();
+    expect(screen.queryByText(/wins|Tie/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Red 1001/)).not.toBeInTheDocument();
+  });
+});
+
 describe("Teamwork flow: a submitted match with match and win point items", () => {
   const schema = [
     ...SCHEMA,
