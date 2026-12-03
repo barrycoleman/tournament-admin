@@ -18,18 +18,20 @@ const RUN: SkillsRun = {
 };
 
 let run: SkillsRun | null;
+let setTimer: Partial<SkillsSet["timer"]> = {};
 let refuse: Record<string, unknown>;
 let request: ReturnType<typeof vi.fn>;
 
 function skillsSet(): SkillsSet {
   return {
-    timer: { field_set_id: 9, skills_type: "driver", phase: "ended", deadline: null, paused: false, remaining_seconds: 0, count_in_until: null, count_in_remaining: null, run_seconds: 60, ended_early: false },
+    timer: { field_set_id: 9, skills_type: "driver", phase: "ended", deadline: null, paused: false, remaining_seconds: 0, count_in_until: null, count_in_remaining: null, run_seconds: 60, ended_early: false, ...setTimer },
     fields: [{ field_id: 3, name: "Skills 1", run }],
   };
 }
 
 beforeEach(() => {
   run = RUN;
+  setTimer = {};
   refuse = {};
   request = vi.fn(async (path: string, options?: ApiRequestOptions) => {
     const key = `${options?.method ?? "GET"} ${path}`;
@@ -140,9 +142,35 @@ describe("SkillsRunPanel", () => {
 
 describe("skills timer in the count-in", () => {
   it("shows the full run length through the count-in", () => {
-    const counting = { phase: "countdown" as const, deadline: "2026-10-19T10:01:03Z", paused: false, remaining_seconds: 60 };
+    const counting = { phase: "countdown" as const, deadline: "2026-10-19T10:01:03Z", paused: false, remaining_seconds: 60, count_in_until: "2026-10-19T10:00:03Z" };
     expect(timerSeconds(counting, null, Date.parse(AT) + 1_000)).toBe(60);
     expect(timerSeconds({ ...counting, paused: true, remaining_seconds: null }, 45, Date.parse(AT))).toBe(45);
+  });
+
+  it("counts the run down once count_in_until has passed, without a new read", () => {
+    const counting = {
+      phase: "countdown" as const,
+      deadline: "2026-10-19T10:01:03Z",
+      paused: false,
+      remaining_seconds: 60,
+      count_in_until: "2026-10-19T10:00:03Z",
+    };
+    expect(timerSeconds(counting, null, Date.parse(AT) + 2_900)).toBe(60);
+    expect(timerSeconds(counting, null, Date.parse(AT) + 3_100)).toBeCloseTo(59.9, 5);
+    expect(timerSeconds(counting, null, Date.parse("2026-10-19T10:01:04Z"))).toBe(0);
+  });
+
+  it("stops showing the count-in on the panel's label and buttons once it has ended", async () => {
+    const until = new Date(Date.now() - 500).toISOString();
+    const deadline = new Date(Date.now() + 57_500).toISOString();
+    const counting = { phase: "countdown" as const, deadline, count_in_until: until, remaining_seconds: 60 };
+    run = { ...RUN, ...counting };
+    setTimer = { ...counting, paused: false };
+    renderPanel();
+    const panel = await screen.findByRole("region", { name: "Skills 1" });
+    expect(within(panel).getByText(/^Running/)).toBeInTheDocument();
+    expect(within(panel).queryByText(/Countdown/i)).not.toBeInTheDocument();
+    expect(within(panel).getByTestId("skills-clock").textContent).not.toBe("1:00");
   });
 
   it("offers Pause or Resume, End and Reset in the count-in, as while running", () => {

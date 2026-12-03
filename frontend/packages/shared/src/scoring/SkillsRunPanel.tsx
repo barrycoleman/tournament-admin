@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../api-client";
 import { formatClock } from "../display/clock";
+import { skillsClockPhase, skillsClockSeconds } from "../display/skillsClock";
 import { ScoresheetForm, defaultValues, type ScoresheetField, type ScoresheetTranslate } from "../scoresheet";
 import { scoringPaths } from "./api";
 import { humanize, useClockNow } from "./ClockControls";
@@ -20,15 +21,20 @@ export interface SkillsRunPanelProps {
 
 /** Seconds left on a run's or set's timer at `now`; `fullLength` stands in while it has never started. */
 export function timerSeconds(
-  timer: { phase: SkillsPhase; deadline: string | null; paused: boolean; remaining_seconds: number | null },
+  timer: {
+    phase: SkillsPhase;
+    deadline: string | null;
+    paused: boolean;
+    remaining_seconds: number | null;
+    count_in_until?: string | null;
+    count_in_remaining?: number | null;
+  },
   fullLength: number | null,
   now: number
 ): number {
   if (timer.phase === "ended") return 0;
-  // The count-in shows the run's full length, which the server sends as the time left.
-  if (timer.phase === "countdown") return timer.remaining_seconds ?? fullLength ?? 0;
-  if (timer.paused || timer.deadline === null) return timer.remaining_seconds ?? fullLength ?? 0;
-  return Math.max(0, (Date.parse(timer.deadline) - now) / 1000);
+  // Through the count-in the run's full length; past count_in_until the run counts down.
+  return skillsClockSeconds({ ...timer, ended_early: false }, now, fullLength);
 }
 
 /** A timer's buttons. End and Reset ask first, like the match clock's. */
@@ -139,6 +145,9 @@ export function SkillsRunPanel({
   const title = field?.name ?? t("scoring.loading");
   const run = live.run;
   const timer = live.set?.timer ?? null;
+  // The phase at this moment, so a count-in that has ended stops reading as one.
+  const runPhase = run ? skillsClockPhase({ ...run, ended_early: false }, now) : "ready";
+  const setPhase = timer ? skillsClockPhase({ ...timer, ended_early: false }, now) : "ready";
   const followingCount = live.set?.fields.filter((entry) => entry.run?.follows_set).length ?? 0;
 
   return (
@@ -178,13 +187,13 @@ export function SkillsRunPanel({
             {formatClock(timerSeconds(run, run.follows_set ? (timer?.run_seconds ?? null) : null, now))}
           </p>
           <p>
-            {run.paused ? t("scoring.clock.paused") : t(`scoring.skills.phase.${run.phase}`, { defaultValue: humanize(run.phase) })}
+            {run.paused ? t("scoring.clock.paused") : t(`scoring.skills.phase.${runPhase}`, { defaultValue: humanize(runPhase) })}
             {" · "}
             {run.follows_set ? t("scoring.skills.followsSet") : t("scoring.skills.alone")}
           </p>
           <TimerButtons
             label={t("scoring.skills.fieldTimer")}
-            phase={run.phase}
+            phase={runPhase}
             paused={run.paused}
             t={t}
             confirmHeadings={{
@@ -196,7 +205,7 @@ export function SkillsRunPanel({
           {run.follows_set && timer && (
             <TimerButtons
               label={t("scoring.skills.setTimer")}
-              phase={timer.phase}
+              phase={setPhase}
               paused={timer.paused}
               t={t}
               confirmHeadings={{
