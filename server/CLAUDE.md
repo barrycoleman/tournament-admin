@@ -1054,6 +1054,22 @@ with `skills_rules.scoresheet_violations`, writes the attempt with `field_id`
 (now on `SkillsAttemptRead`) and deletes the run; Discard uses no attempt.
 Displays may read `GET /api/field-sets/{id}/skills`.
 
+Every Start counts in for `COUNT_IN_SECONDS` (3, from
+`match_control.COUNTDOWN_SECONDS`) before the run clock. Internally a count-in
+is the `running` phase plus `count_in_until` (and `count_in_seconds_at_pause`
+while paused inside it) on `skills_set_timers` and `skills_runs`, so every
+rule that checks `RUNNING` (live scores, a run created while the set runs,
+field timer copying, Submit time left) is unchanged; only the read schemas
+(`read_phase`) report `phase: "countdown"`, with `count_in_until` (while it
+runs) and `count_in_remaining` (float seconds, while paused inside it). Start
+sets `deadline = count_in_until + run_seconds`; `remaining_seconds` is the run
+length during the count-in. Pause inside it keeps the rest of the count-in and
+Resume restores it, so the run always gets its full length; End inside it is an
+early end with the full run time left; Reset, and End or Pause after the
+count-in, clear both fields. The routers call `schedule_expiry` for
+`count_in_until` as well as the deadline, so clients are re-notified when the
+count-in ends.
+
 **Scorer bindings** (`services/scorer_bindings.py`, `routers/bindings.py`). One
 per session and device; it belongs to its session and is not cleared when the
 active session changes. `GET/PUT/DELETE /api/devices/me/binding` (scorer and

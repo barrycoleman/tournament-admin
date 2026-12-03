@@ -113,6 +113,8 @@ def _set_deadline(client, model, seconds_left: float, **where) -> None:
     with client.app.state.session_factory() as db:
         row = db.execute(select(model).filter_by(**where)).scalars().one()
         row.deadline = utc_now() + dt.timedelta(seconds=seconds_left - 0.5)
+        if hasattr(row, "count_in_until"):
+            row.count_in_until = None  # a skills timer well past its count-in
         db.commit()
 
 

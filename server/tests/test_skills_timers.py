@@ -8,10 +8,11 @@ from sqlalchemy import select
 
 from device_helpers import paired_device
 from skills_helpers import admin_token, next_event
-from skills_run_helpers import expire, read_set, run_length, run_on, runs_by_field, skills_event, start_run
+from skills_run_helpers import age_timer, expire, read_set, run_length, run_on, runs_by_field, skills_event, start_run
 from tournament_server.db import utc_now
 from tournament_server.models.scoring_draft import SkillsRun, SkillsSetTimer
 from tournament_server.services import skills as skills_service
+from tournament_server.services.skills_runs import COUNT_IN_SECONDS
 
 
 @pytest.fixture
@@ -54,10 +55,10 @@ def test_the_set_timer_moves_every_following_run_at_once(client, event):
     start_run(client, second, event["teams"][1])
     before = utc_now()
     started = _set_action(client, event, "start")
-    assert started["timer"]["phase"] == "running"
-    assert _within(started["timer"]["deadline"], before, run_length(client, "autonomous"))
+    assert started["timer"]["phase"] == "countdown"
+    assert _within(started["timer"]["deadline"], before, COUNT_IN_SECONDS + run_length(client, "autonomous"))
     for run in runs_by_field(started).values():
-        assert (run["phase"], run["paused"], run["follows_set"]) == ("running", False, True)
+        assert (run["phase"], run["paused"], run["follows_set"]) == ("countdown", False, True)
         assert run["deadline"] == started["timer"]["deadline"]
     paused = _set_action(client, event, "pause")
     assert (paused["timer"]["paused"], paused["timer"]["deadline"]) == (True, None)
@@ -65,7 +66,7 @@ def test_the_set_timer_moves_every_following_run_at_once(client, event):
     for run in runs_by_field(paused).values():
         assert run["paused"] and run["remaining_seconds"] == paused["timer"]["remaining_seconds"]
     resumed = _set_action(client, event, "resume")
-    assert all(run["phase"] == "running" and not run["paused"] for run in runs_by_field(resumed).values())
+    assert all(run["phase"] == "countdown" and not run["paused"] for run in runs_by_field(resumed).values())
     ended = _set_action(client, event, "end")
     assert ended["timer"]["phase"] == "ended"
     assert {run["phase"] for run in runs_by_field(ended).values()} == {"ended"}
@@ -91,7 +92,7 @@ def test_a_field_timer_action_takes_the_field_off_the_set_timer(client, event):
     start_run(client, second, event["teams"][1])
     _set_action(client, event, "start")
     alone = _field_action(client, first, "pause")
-    assert (alone["follows_set"], alone["phase"], alone["paused"]) == (False, "running", True)
+    assert (alone["follows_set"], alone["phase"], alone["paused"]) == (False, "countdown", True)
     assert alone["remaining_seconds"] > 0
     runs = runs_by_field(_set_action(client, event, "pause"))
     assert (runs[second]["follows_set"], runs[second]["paused"]) == (True, True)
@@ -99,9 +100,9 @@ def test_a_field_timer_action_takes_the_field_off_the_set_timer(client, event):
     assert runs[first]["paused"] is True
     assert runs[second]["paused"] is False
     own = _field_action(client, first, "resume")
-    assert (own["phase"], own["paused"]) == ("running", False)
+    assert (own["phase"], own["paused"]) == ("countdown", False)
     runs = runs_by_field(_set_action(client, event, "end"))
-    assert (runs[first]["phase"], runs[second]["phase"]) == ("running", "ended")
+    assert (runs[first]["phase"], runs[second]["phase"]) == ("countdown", "ended")
 
 
 def test_a_field_on_its_own_timer_runs_its_own_type(client, event):
@@ -109,8 +110,8 @@ def test_a_field_on_its_own_timer_runs_its_own_type(client, event):
     start_run(client, field_id, event["teams"][0], skills_type="driver", follows_set=False)
     before = utc_now()
     started = _field_action(client, field_id, "start")
-    assert (started["phase"], started["skills_type"]) == ("running", "driver")
-    assert _within(started["deadline"], before, run_length(client, "driver"))
+    assert (started["phase"], started["skills_type"]) == ("countdown", "driver")
+    assert _within(started["deadline"], before, COUNT_IN_SECONDS + run_length(client, "driver"))
     assert read_set(client, event["set"]["id"])["timer"]["phase"] == "ready"
     again = client.post(f"/api/fields/{field_id}/skills-run/start")
     assert (again.status_code, again.json()["detail"]) == (409, "The timer has already started; reset it first.")
@@ -260,6 +261,8 @@ def test_the_breakdown_goes_out_when_the_timer_runs_out(client, event, monkeypat
         _set_action(client, event, "start")
         assert _next_live(socket, field_id) == {"field_id": field_id, "score": 4}
         expired = _next_live(socket, field_id)
+        while "breakdown" not in expired:  # the count-in's end announces the score alone
+            expired = _next_live(socket, field_id)
         assert expired["breakdown"][0] == {"label": "Objects Scored", "value": 2}
         assert expired["score"] == 4
     assert read_set(client, event["set"]["id"])["timer"]["phase"] == "ended"
@@ -384,3 +387,172 @@ def test_a_run_left_behind_by_the_next_batch_keeps_the_time_it_stopped_at(client
     runs = runs_by_field(body)
     assert (runs[first]["follows_set"], runs[first]["remaining_seconds"]) == (False, left)
     assert body["timer"]["remaining_seconds"] is None
+
+
+def _set_timer_read(client, event) -> dict:
+    return read_set(client, event["set"]["id"])["timer"]
+
+
+def _start_set(client, event) -> tuple[dict, dt.datetime]:
+    start_run(client, event["set"]["field_ids"][0], event["teams"][0])
+    before = utc_now()
+    return _set_action(client, event, "start"), before
+
+
+def _at(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value)
+
+
+def _close(a: dt.datetime, b: dt.datetime) -> bool:
+    return abs((a - b).total_seconds()) < 2
+
+
+def test_start_enters_count_in(client, event):
+    started, before = _start_set(client, event)
+    timer = started["timer"]
+    run_seconds = run_length(client, "autonomous")
+    assert timer["phase"] == "countdown"
+    assert _close(_at(timer["count_in_until"]), before + dt.timedelta(seconds=COUNT_IN_SECONDS))
+    assert _at(timer["deadline"]) - _at(timer["count_in_until"]) == dt.timedelta(seconds=run_seconds)
+    assert timer["remaining_seconds"] == run_seconds
+    assert timer["count_in_remaining"] is None
+
+
+def test_count_in_turns_running(client, event):
+    started, _ = _start_set(client, event)
+    deadline = started["timer"]["deadline"]
+    age_timer(client, SkillsSetTimer, COUNT_IN_SECONDS + 0.5, field_set_id=event["set"]["id"])
+    timer = _set_timer_read(client, event)
+    assert (timer["phase"], timer["count_in_until"]) == ("running", None)
+    assert _at(timer["deadline"]) == _at(deadline) - dt.timedelta(seconds=COUNT_IN_SECONDS + 0.5)
+    assert timer["remaining_seconds"] <= run_length(client, "autonomous")
+
+
+def test_pause_resume_in_count_in(client, event):
+    _start_set(client, event)
+    run_seconds = run_length(client, "autonomous")
+    age_timer(client, SkillsSetTimer, 1, field_set_id=event["set"]["id"])
+    paused = _set_action(client, event, "pause")["timer"]
+    assert (paused["phase"], paused["paused"]) == ("countdown", True)
+    assert 1.5 < paused["count_in_remaining"] <= 2
+    assert (paused["remaining_seconds"], paused["deadline"], paused["count_in_until"]) == (run_seconds, None, None)
+    resumed_at = utc_now()
+    resumed = _set_action(client, event, "resume")["timer"]
+    assert (resumed["phase"], resumed["paused"], resumed["count_in_remaining"]) == ("countdown", False, None)
+    count_in_until = _at(resumed["count_in_until"])
+    assert abs((count_in_until - resumed_at).total_seconds() - paused["count_in_remaining"]) < 1
+    assert _at(resumed["deadline"]) - count_in_until == dt.timedelta(seconds=run_seconds)
+
+
+def test_end_in_count_in_is_early_end_with_full_time(client, event):
+    _start_set(client, event)
+    ended = _set_action(client, event, "end")["timer"]
+    assert (ended["phase"], ended["ended_early"]) == ("ended", True)
+    assert ended["remaining_seconds"] == run_length(client, "autonomous")
+    assert (ended["count_in_until"], ended["count_in_remaining"]) == (None, None)
+
+
+def test_reset_in_count_in(client, event):
+    _start_set(client, event)
+    reset = _set_action(client, event, "reset")["timer"]
+    assert reset["phase"] == "ready"
+    assert (reset["count_in_until"], reset["count_in_remaining"], reset["deadline"]) == (None, None, None)
+    with client.app.state.session_factory() as db:
+        row = db.execute(select(SkillsSetTimer)).scalars().one()
+        assert (row.count_in_until, row.count_in_seconds_at_pause) == (None, None)
+
+
+def test_pause_after_count_in_unchanged(client, event):
+    _start_set(client, event)
+    age_timer(client, SkillsSetTimer, COUNT_IN_SECONDS + 2, field_set_id=event["set"]["id"])
+    paused = _set_action(client, event, "pause")["timer"]
+    assert (paused["phase"], paused["paused"]) == ("running", True)
+    assert (paused["count_in_remaining"], paused["count_in_until"]) == (None, None)
+    assert paused["remaining_seconds"] < run_length(client, "autonomous")
+    resumed = _set_action(client, event, "resume")["timer"]
+    assert (resumed["phase"], resumed["paused"], resumed["count_in_until"]) == ("running", False, None)
+    assert _set_timer_read(client, event)["phase"] == "running"
+
+
+def test_a_field_leaving_the_set_in_its_count_in_copies_it(client, event):
+    first, second = event["set"]["field_ids"]
+    start_run(client, first, event["teams"][0])
+    start_run(client, second, event["teams"][1])
+    started = _set_action(client, event, "start")["timer"]
+    own = _field_action(client, first, "pause")
+    assert (own["phase"], own["follows_set"], own["paused"]) == ("countdown", False, True)
+    resumed = _field_action(client, first, "resume")
+    assert resumed["phase"] == "countdown"
+    assert _at(resumed["count_in_until"]) <= _at(started["count_in_until"]) + dt.timedelta(seconds=COUNT_IN_SECONDS)
+    other = _set_action(client, event, "pause")
+    runs = runs_by_field(other)
+    assert runs[first]["paused"] is False and runs[second]["paused"] is True
+
+
+def test_a_following_field_leaving_copies_the_same_count_in_end(client, event):
+    first, second = event["set"]["field_ids"]
+    start_run(client, first, event["teams"][0])
+    start_run(client, second, event["teams"][1])
+    started = _set_action(client, event, "start")["timer"]
+    with client.app.state.session_factory() as db:
+        run = db.execute(select(SkillsRun).filter_by(field_id=first)).scalars().one()
+        from tournament_server.services import skills_runs as svc
+
+        svc._copy_state(run, svc.timer_state(db.execute(select(SkillsSetTimer)).scalars().one()))
+        run.follows_set = False
+        db.commit()
+    own = run_on(client, event["set"]["id"], first)
+    assert own["phase"] == "countdown"
+    assert own["count_in_until"] == started["count_in_until"]
+    assert own["deadline"] == started["deadline"]
+
+
+def test_submit_after_end_in_count_in_records_the_full_run_time(client, event):
+    field_id = event["set"]["field_ids"][0]
+    _start_set(client, event)
+    ended = _field_action(client, field_id, "end")
+    run_seconds = run_length(client, "autonomous")
+    assert (ended["phase"], ended["remaining_seconds"]) == ("ended", run_seconds)
+    assert _submit(client, field_id).status_code == 200
+    with client.app.state.session_factory() as db:
+        attempt = db.execute(select(skills_service.SkillsAttempt)).scalars().one()
+        assert attempt.seconds_left == run_seconds
+
+
+def test_the_live_total_is_sent_while_a_run_is_in_the_count_in(client, event):
+    field_id = event["set"]["field_ids"][0]
+    start_run(client, field_id, event["teams"][0])
+    client.patch(f"/api/fields/{field_id}/skills-run/draft", json={"changes": {"objects_scored": 2}})
+    with client.websocket_connect(f"/ws/active-session?token={admin_token(client)}") as socket:
+        _set_action(client, event, "start")
+        assert _next_live(socket, field_id) == {"field_id": field_id, "score": 4}
+    assert run_on(client, event["set"]["id"], field_id)["phase"] == "countdown"
+
+
+def test_expiry_is_announced_at_the_count_in_end_and_at_the_deadline(client, event, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        "tournament_server.routers.skills_runs.skills_runs.schedule_expiry",
+        lambda app, set_id, field_id, when: calls.append((set_id, field_id, when)),
+    )
+    started, _ = _start_set(client, event)
+    timer = started["timer"]
+    times = {when.isoformat() if when else None for _, _, when in calls}
+    assert _at(timer["count_in_until"]) in {when for _, _, when in calls if when}
+    assert _at(timer["deadline"]) in {when for _, _, when in calls if when}
+    assert len(times) == 2
+
+
+def test_both_expiry_announcements_fire(client, event, monkeypatch):
+    monkeypatch.setattr(skills_service, "run_seconds", lambda plugin, skills_type: 1)
+    monkeypatch.setattr("tournament_server.services.skills_runs.COUNT_IN_SECONDS", 0.3)
+    field_id = event["set"]["field_ids"][0]
+    start_run(client, field_id, event["teams"][0])
+    with client.websocket_connect(f"/ws/active-session?token={admin_token(client)}") as socket:
+        _set_action(client, event, "start")
+        events = []
+        while len(events) < 3:
+            message = socket.receive_json()
+            if message["event"] == "skills_run_changed":
+                events.append(message)
+    assert len(events) == 3  # the start itself, the count-in's end, then the deadline

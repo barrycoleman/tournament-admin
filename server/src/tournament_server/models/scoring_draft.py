@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tournament_server.db import Base, UTCDateTime, utc_now
@@ -58,6 +58,11 @@ class SkillsSetTimer(Base):
     ended_early: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Whole seconds left when the operator ended the timer early; null otherwise.
     remaining_seconds_at_end: Mapped[int | None] = mapped_column(Integer, default=None)
+    # While the count-in before the run clock is still to come: when it ends.
+    # The timer is RUNNING meanwhile; only the reads call the phase "countdown".
+    count_in_until: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, default=None)
+    # Seconds of the count-in still left when the timer was paused inside it.
+    count_in_seconds_at_pause: Mapped[float | None] = mapped_column(Float, default=None)
 
 
 class SkillsRun(Base):
@@ -88,6 +93,11 @@ class SkillsRun(Base):
     ended_early: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Whole seconds left when the operator ended the timer early; null otherwise.
     remaining_seconds_at_end: Mapped[int | None] = mapped_column(Integer, default=None)
+    # While the count-in before the run clock is still to come: when it ends.
+    # The timer is RUNNING meanwhile; only the reads call the phase "countdown".
+    count_in_until: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, default=None)
+    # Seconds of the count-in still left when the timer was paused inside it.
+    count_in_seconds_at_pause: Mapped[float | None] = mapped_column(Float, default=None)
     created_by_device: Mapped[str | None] = mapped_column(String(200), default=None)
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utc_now)
 

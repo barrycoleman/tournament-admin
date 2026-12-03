@@ -73,3 +73,14 @@ def expire(client, model, **where) -> None:
         row = db.execute(select(model).filter_by(**where)).scalars().one()
         row.deadline = utc_now() - dt.timedelta(seconds=1)
         db.commit()
+
+
+def age_timer(client, model, seconds: float, **where) -> None:
+    """Pretends `seconds` have passed for a running timer: moves its deadline
+    and count-in end back, straight in the test database."""
+    with client.app.state.session_factory() as db:
+        row = db.execute(select(model).filter_by(**where)).scalars().one()
+        shift = dt.timedelta(seconds=seconds)
+        row.deadline = row.deadline - shift if row.deadline else None
+        row.count_in_until = row.count_in_until - shift if row.count_in_until else None
+        db.commit()

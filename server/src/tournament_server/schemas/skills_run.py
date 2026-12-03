@@ -47,6 +47,10 @@ class SkillsRunRead(BaseModel):
     remaining_seconds: int | None
     # True when the operator stopped this timer rather than it running out.
     ended_early: bool = False
+    # The phase is "countdown" during the count-in before the run: count_in_until
+    # while it runs, count_in_remaining (seconds) while paused inside it.
+    count_in_until: dt.datetime | None = None
+    count_in_remaining: float | None = None
 
 
 class SkillsSetTimerRead(BaseModel):
@@ -58,6 +62,8 @@ class SkillsSetTimerRead(BaseModel):
     remaining_seconds: int | None
     # True when the operator stopped this timer rather than it running out.
     ended_early: bool = False
+    count_in_until: dt.datetime | None = None
+    count_in_remaining: float | None = None
     run_seconds: int | None
 
 

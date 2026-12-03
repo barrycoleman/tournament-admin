@@ -162,6 +162,9 @@ def field_timer(
     except skills_runs.RunRefused as refused:
         return _refusal(refused)
     skills_runs.schedule_expiry(request.app, run.field_set_id, run.field_id, run.deadline)
+    skills_runs.schedule_expiry(
+        request.app, run.field_set_id, run.field_id, skills_runs.timer_state(run).count_in_until
+    )
     skills_runs.notify(request.app, run.field_set_id, run.field_id)
     return skills_runs.run_read(db, plugin, run)
 
@@ -181,6 +184,7 @@ def set_timer(
     except skills_runs.RunRefused as refused:
         return _refusal(refused)
     skills_runs.schedule_expiry(request.app, field_set_id, None, timer.deadline)
+    skills_runs.schedule_expiry(request.app, field_set_id, None, skills_runs.timer_state(timer).count_in_until)
     skills_runs.notify(request.app, field_set_id)
     return skills_runs.read_set(db, plugin, field_set)
 

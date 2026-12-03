@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from tournament_server import realtime
 from tournament_server.db import utc_now
+from tournament_server.match_control import COUNTDOWN_SECONDS
 from tournament_server.models.field import Field
 from tournament_server.models.field_set import SKILLS, FieldSet
 from tournament_server.models.scoring_draft import SkillsRun, SkillsSetTimer
@@ -58,6 +59,8 @@ def ensure_set_timer(db: Session, field_set: FieldSet) -> SkillsSetTimer | None:
 
 
 READY, RUNNING, ENDED = "ready", "running", "ended"
+COUNTDOWN = "countdown"  # read-only phase name: RUNNING inside its count-in
+COUNT_IN_SECONDS = COUNTDOWN_SECONDS
 RUN_EVENT_ROLES = ("admin", "scorer", "referee", "display_device")
 
 NOT_SKILLS_FIELD = "This is not a skills field."
@@ -87,6 +90,17 @@ class TimerState(NamedTuple):
     # True only for a timer the operator ended with END; a deadline that
     # passed reads as ended with this False.
     ended_early: bool = False
+    # Inside the count-in (internally still RUNNING): when it ends while it
+    # runs, or the seconds left of it while paused inside it.
+    count_in_until: dt.datetime | None = None
+    count_in_remaining: float | None = None
+
+
+def read_phase(state: TimerState) -> str:
+    """The phase the read schemas report: "countdown" inside a count-in."""
+    if state.count_in_until is not None or state.count_in_remaining is not None:
+        return COUNTDOWN
+    return state.phase
 
 
 _READY_STATE = TimerState(READY, None, False, None)
@@ -99,11 +113,17 @@ def timer_state(row: SkillsSetTimer | SkillsRun | None, now: dt.datetime | None 
     if row is None:
         return _READY_STATE
     if row.phase == RUNNING and row.paused:
-        return TimerState(RUNNING, None, True, row.remaining_seconds_at_pause)
+        return TimerState(
+            RUNNING, None, True, row.remaining_seconds_at_pause, count_in_remaining=row.count_in_seconds_at_pause
+        )
     if row.phase == RUNNING and row.deadline is not None:
-        left = (row.deadline - (now or utc_now())).total_seconds()
+        now = now or utc_now()
+        left = (row.deadline - now).total_seconds()
         if left <= 0:
             return TimerState(ENDED, None, False, None)
+        if row.count_in_until is not None and now < row.count_in_until:
+            run_left = math.ceil((row.deadline - row.count_in_until).total_seconds())
+            return TimerState(RUNNING, row.deadline, False, run_left, count_in_until=row.count_in_until)
         return TimerState(RUNNING, row.deadline, False, math.ceil(left))
     ended_early = row.phase == ENDED and row.ended_early
     # An early end keeps the whole seconds left when it was stopped.
@@ -122,6 +142,8 @@ def _copy_state(row: SkillsSetTimer | SkillsRun, state: TimerState) -> None:
     row.remaining_seconds_at_pause = state.remaining if state.paused else None
     row.ended_early = state.ended_early
     row.remaining_seconds_at_end = state.remaining if state.phase == ENDED and state.ended_early else None
+    row.count_in_until = state.count_in_until
+    row.count_in_seconds_at_pause = state.count_in_remaining if state.paused else None
 
 
 def require_skills_set(field_set: FieldSet) -> FieldSet:
@@ -339,11 +361,13 @@ def _run_read(db: Session, plugin: LoadedPlugin, run: SkillsRun, set_timer: Skil
         version=run.version,
         score=run_score(plugin, run.skills_type, data),
         follows_set=run.follows_set,
-        phase=state.phase,
+        phase=read_phase(state),
         deadline=state.deadline,
         paused=state.paused,
         remaining_seconds=state.remaining,
         ended_early=state.ended_early,
+        count_in_until=state.count_in_until,
+        count_in_remaining=state.count_in_remaining,
     )
 
 
@@ -357,11 +381,13 @@ def _timer_read(plugin: LoadedPlugin, field_set_id: int, set_timer: SkillsSetTim
     return SkillsSetTimerRead(
         field_set_id=field_set_id,
         skills_type=skills_type,
-        phase=state.phase,
+        phase=read_phase(state),
         deadline=state.deadline,
         paused=state.paused,
         remaining_seconds=state.remaining,
         ended_early=state.ended_early,
+        count_in_until=state.count_in_until,
+        count_in_remaining=state.count_in_remaining,
         run_seconds=_run_length(plugin, skills_type),
     )
 
@@ -425,22 +451,34 @@ class TimerAction(str, enum.Enum):
 def _apply_action(row: SkillsSetTimer | SkillsRun, action: str, length: int | None, now: dt.datetime) -> None:
     """One timer control on a set timer or a run's own timer, like the match
     clock: start from ready (deadline = now + the type's run length), pause and
-    resume a running timer, end it, or reset it to ready from anywhere."""
+    resume a running timer, end it, or reset it to ready from anywhere. Start
+    counts in first: the timer is running with a count-in end time, and the run
+    deadline is that plus the type's run length."""
     state = timer_state(row, now)
     if action == TimerAction.START:
         if state.phase != READY:
             raise RunRefused(409, TIMER_NOT_READY)
         if length is None:
             raise RunRefused(409, NO_RUN_LENGTH)
-        _copy_state(row, TimerState(RUNNING, now + dt.timedelta(seconds=length), False, None))
+        count_in_until = now + dt.timedelta(seconds=COUNT_IN_SECONDS)
+        _copy_state(
+            row,
+            TimerState(RUNNING, count_in_until + dt.timedelta(seconds=length), False, length, count_in_until=count_in_until),
+        )
     elif action == TimerAction.PAUSE:
         if state.phase != RUNNING or state.paused:
             raise RunRefused(409, TIMER_NOT_RUNNING)
-        _copy_state(row, TimerState(RUNNING, None, True, state.remaining))
+        count_in_left = (state.count_in_until - now).total_seconds() if state.count_in_until else None
+        _copy_state(row, TimerState(RUNNING, None, True, state.remaining, count_in_remaining=count_in_left))
     elif action == TimerAction.RESUME:
         if state.phase != RUNNING or not state.paused:
             raise RunRefused(409, TIMER_NOT_PAUSED)
-        _copy_state(row, TimerState(RUNNING, now + dt.timedelta(seconds=state.remaining), False, None))
+        if state.count_in_remaining is not None:
+            count_in_until = now + dt.timedelta(seconds=state.count_in_remaining)
+            deadline = count_in_until + dt.timedelta(seconds=state.remaining)
+            _copy_state(row, TimerState(RUNNING, deadline, False, state.remaining, count_in_until=count_in_until))
+        else:
+            _copy_state(row, TimerState(RUNNING, now + dt.timedelta(seconds=state.remaining), False, None))
     elif action == TimerAction.END:
         if state.phase != RUNNING:
             raise RunRefused(409, TIMER_NOT_RUNNING)
