@@ -143,8 +143,8 @@ export function SkillsTimer({ run, live, typeLabel, typeSeconds, onScoring }: Sk
         <button type="button" className="btn btn-primary btn-large" onClick={onScoring}>
           {t("scorer.skills.goScoring")}
         </button>
+        <DiscardRun live={live} />
       </div>
-      <DiscardRun live={live} />
     </div>
   );
 }

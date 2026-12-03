@@ -116,3 +116,12 @@ body {
 }
 .field-question__roaming { border-style: dashed; font-weight: 600; }
 .field-question__field:disabled, .field-question__roaming:disabled { opacity: 0.6; cursor: wait; }
+
+/* Keyboard focus: one clear ring everywhere, including the scorer's choice
+ * buttons, whose native input is invisible over the label. */
+:where(button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+.choice:has(input:focus-visible) {
+  outline: 3px solid var(--device-accent);
+  outline-offset: 2px;
+}
+::selection { background: color-mix(in srgb, var(--device-accent) 30%, transparent); }
