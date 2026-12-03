@@ -4,6 +4,7 @@ import { useFields, useMatchFormat, useRanks, useTeamsById, type Team } from "..
 import { groupScore, scoreGroups, sideGroups, type ScoreGroup } from "../logic/sides";
 import { matchTitle } from "../matchTitle";
 import { useLiveScores } from "../useLiveScores";
+import { CountInOverlay } from "./CountInOverlay";
 import { FitText } from "./FitText";
 import { BottomBar, MatchFrame } from "./MatchFrame";
 import { TeamBand } from "./TeamBand";
@@ -99,9 +100,7 @@ export function InMatchView({ match, sessionId, now }: { match: LiveMatch; sessi
       <div className="in-match__centre">{clock}</div>
       <div className="in-match__under">{under}</div>
       {COUNT_IN_PHASES.has(match.phase) && (
-        <div className="count-in-overlay" data-testid="count-in">
-          <FitText className="count-in-overlay__number">{Math.min(COUNT_IN_SECONDS, Math.max(1, Math.ceil(remaining - 1e-9)))}</FitText>
-        </div>
+        <CountInOverlay seconds={Math.min(COUNT_IN_SECONDS, Math.max(1, Math.ceil(remaining - 1e-9)))} />
       )}
     </MatchFrame>
   );

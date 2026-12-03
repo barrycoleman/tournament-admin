@@ -206,3 +206,57 @@ describe("skills set TV", () => {
     expect(screen.getByTestId("set-clock")).toHaveTextContent("0:23");
   });
 });
+
+describe("skills count-in on the TVs", () => {
+  const counting = () => {
+    const fields = { phase: "countdown", deadline: iso(63_000), count_in_until: iso(3_000), remaining_seconds: 60 };
+    set = { timer: timer(fields), fields: [fieldRow(run({ ...fields, follows_set: true }))] };
+  };
+
+  it("field TV: overlay over the loaded run, counts down, then clears", async () => {
+    counting();
+    const { emit } = showFieldTv();
+    expect(await screen.findByTestId("count-in")).toHaveTextContent("3");
+    expect(screen.getByText("101A")).toBeInTheDocument();
+    expect(screen.getByTestId("skills-clock")).toHaveTextContent("1:00");
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
+    expect(screen.getByTestId("count-in")).toHaveTextContent("1");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByTestId("count-in")).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByTestId("skills-clock")).toHaveTextContent("0:59");
+    void emit;
+  });
+
+  it("field TV: a reset read removes the overlay", async () => {
+    counting();
+    const { emit } = showFieldTv();
+    await screen.findByTestId("count-in");
+    set = { timer: timer(), fields: [fieldRow(run())] };
+    emit("skills_run_changed", { field_set_id: 20, field_id: 31 });
+    await waitFor(() => expect(screen.queryByTestId("count-in")).not.toBeInTheDocument());
+  });
+
+  it("set TV: overlay with the full run time, counts down, then clears", async () => {
+    counting();
+    const { emit } = show(audienceGroup({ id: 61, name: "Skills Row", field_set_id: 20, screen: "in_match" }));
+    expect(await screen.findByTestId("count-in")).toHaveTextContent("3");
+    expect(screen.getByTestId("set-clock")).toHaveTextContent("1:00");
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
+    expect(screen.getByTestId("count-in")).toHaveTextContent("1");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByTestId("count-in")).not.toBeInTheDocument();
+    set = { timer: timer(), fields: [fieldRow(run())] };
+    emit("skills_run_changed", { field_set_id: 20, field_id: 31 });
+    void emit;
+  });
+
+  it("set TV: a reset read removes the overlay", async () => {
+    counting();
+    const { emit } = show(audienceGroup({ id: 61, name: "Skills Row", field_set_id: 20, screen: "in_match" }));
+    await screen.findByTestId("count-in");
+    set = { timer: timer(), fields: [fieldRow(run())] };
+    emit("skills_run_changed", { field_set_id: 20, field_id: 31 });
+    await waitFor(() => expect(screen.queryByTestId("count-in")).not.toBeInTheDocument());
+  });
+});

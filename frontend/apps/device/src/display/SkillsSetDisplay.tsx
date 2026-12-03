@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { formatClock, skillsClockPhase, skillsClockSeconds, useServerNow } from "@tournament-admin/shared";
+import { formatClock, skillsClockPhase, skillsClockSeconds, skillsCountInSeconds, useServerNow } from "@tournament-admin/shared";
 import { useFieldSets, useSkillsSet, useSkillsSettings } from "./api";
+import { CountInOverlay } from "./components/CountInOverlay";
 import { ScreenFrame, WaitingForData } from "./components/ScreenFrame";
 
 /** A skills field set's audience TV: the set's name, its type and its shared
@@ -19,6 +20,7 @@ export function SkillsSetDisplay({ sessionId, fieldSetId }: { sessionId: number;
       ? undefined
       : settings.data.types.find((type) => type.key === timer.skills_type)?.label ?? timer.skills_type;
   const phase = skillsClockPhase(timer, now);
+  const countIn = phase === "countdown" ? skillsCountInSeconds(timer, now) : null;
   return (
     <ScreenFrame title={name} subtitle={typeLabel} className="skills-set-tv">
       <div className="in-match__centre">
@@ -36,6 +38,7 @@ export function SkillsSetDisplay({ sessionId, fieldSetId }: { sessionId: number;
           {t("display.paused")}
         </p>
       )}
+      {countIn !== null && <CountInOverlay seconds={countIn} />}
     </ScreenFrame>
   );
 }

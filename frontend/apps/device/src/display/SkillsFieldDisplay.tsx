@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { formatClock, skillsClockPhase, skillsClockSeconds, useServerNow } from "@tournament-admin/shared";
+import { formatClock, skillsClockPhase, skillsClockSeconds, skillsCountInSeconds, useServerNow } from "@tournament-admin/shared";
 import { useFields, useSkillsAttempts, useSkillsSet, useSkillsSettings, useTeamsById, type SkillsAttempt } from "./api";
+import { CountInOverlay } from "./components/CountInOverlay";
 import { ScreenFrame, ScreenNotice, WaitingForData } from "./components/ScreenFrame";
 import { formatSheetValue } from "./logic/sheet";
 import { useLiveScores } from "./useLiveScores";
@@ -79,6 +80,7 @@ export function SkillsFieldDisplay({
   const fullSeconds = run.follows_set
     ? set.data.timer.run_seconds
     : types.find((type) => type.key === run.skills_type)?.run_seconds ?? null;
+  const countIn = phase === "countdown" ? skillsCountInSeconds(run, now) : null;
   const entry = live.skills.find((row) => row.field_id === fieldId);
   return (
     <ScreenFrame title={fieldName} subtitle={typeLabel(run.skills_type)} className="skills-field">
@@ -124,6 +126,7 @@ export function SkillsFieldDisplay({
           )}
         </>
       )}
+      {countIn !== null && <CountInOverlay seconds={countIn} />}
     </ScreenFrame>
   );
 }
