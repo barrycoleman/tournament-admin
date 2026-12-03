@@ -90,7 +90,12 @@ test.describe.serial("scorer tablet: skills", () => {
     await expect(timer.getByRole("heading", { name: "81A Arrow · Driver" })).toBeVisible();
     await expect(timer.getByTestId("skills-clock")).toHaveText("1:00");
     await timer.getByRole("button", { name: "Start", exact: true }).click();
+    // A 3 s count-in comes first, with the clock still at the full time.
+    await expect(timer.getByText(/^Starting… [123]/)).toBeVisible({ timeout: 10_000 });
+    await expect(timer.getByTestId("skills-clock")).toHaveText("1:00");
     await expect(timer.getByText(/^Running · On its own timer$/)).toBeVisible({ timeout: 10_000 });
+    // Only after the count-in does the clock count down from the full time.
+    await expect(timer.getByTestId("skills-clock")).not.toHaveText("1:00", { timeout: 5_000 });
     await tablet.getByRole("button", { name: "Go to scoring →" }).click();
 
     // The strip opens the timer controls over the sheet: reset, start again, end early.

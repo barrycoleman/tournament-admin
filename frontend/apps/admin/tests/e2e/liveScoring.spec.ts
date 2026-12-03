@@ -268,6 +268,10 @@ test.describe.serial("live scoring", () => {
 
     // The set timer starts Skills 1 and Skills 2 together.
     await card.getByRole("group", { name: "Set timer" }).getByRole("button", { name: "Start", exact: true }).click();
+    // The skills TV shows the count-in over the full run time, then the countdown.
+    await expect(skillsTv.getByTestId("count-in")).toBeVisible({ timeout: 5_000 });
+    await expect(skillsTv.getByTestId("count-in")).toHaveCount(0, { timeout: 10_000 });
+    await expect(skillsTv.getByTestId("skills-clock")).not.toHaveText("1:00", { timeout: 5_000 });
     await expect(row("Skills 1")).toContainText("Running");
     await expect(row("Skills 2")).toContainText("Running");
     const read = await call(request, "get", `/api/field-sets/${skillsRow}/skills`);

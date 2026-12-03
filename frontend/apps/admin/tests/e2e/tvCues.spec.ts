@@ -486,14 +486,15 @@ test.describe.serial("TV cues", () => {
     const setPhase = async () => (await call(request, "get", `/api/field-sets/${skillsRow}/skills`)).timer.phase as string;
 
     await timer("start");
-    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["start"]);
+    // A 3 s count-in beeps on 3, 2 and 1, then the run clock starts with the start cue.
+    await expect.poll(() => cuesOf(skills), { timeout: 8_000 }).toEqual(["beep", "beep", "beep", "start"]);
     // The cue game's skills run lasts 6 s.
     await expect.poll(setPhase, { timeout: 15_000 }).toBe("ended");
     const time = fieldTv.locator('[data-testid="cue-flash"][data-kind="over"]');
     await expect(time).toBeVisible({ timeout: 5_000 });
     await expect(time).toHaveClass(/cue-flash--top/);
     await saveShot(fieldTv, testInfo, "skills-tv-white-time-top-1280x720");
-    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["start", "beep", "beep", "beep", "buzzer"]);
+    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["beep", "beep", "beep", "start", "beep", "beep", "beep", "buzzer"]);
     for (const page of [skills, fieldTv]) {
       const flashes = await flashesOf(page);
       expect(flashes.map((f) => `${f.kind}:${f.text}`)).toEqual(["over:TIME"]);
@@ -512,12 +513,12 @@ test.describe.serial("TV cues", () => {
     expect(await flashesOf(fieldTv)).toEqual([]);
 
     await timer("start");
-    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["start"]);
+    await expect.poll(() => cuesOf(skills), { timeout: 8_000 }).toEqual(["beep", "beep", "beep", "start"]);
     await timer("end");
     const stopped = skills.locator('[data-testid="cue-flash"][data-kind="stop"]');
     await expect(stopped).toBeVisible({ timeout: 5_000 });
     await saveShot(skills, testInfo, "skills-tv-red-stopped-top-1280x720");
-    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["start", "stop"]);
+    await expect.poll(() => cuesOf(skills), { timeout: 5_000 }).toEqual(["beep", "beep", "beep", "start", "stop"]);
     for (const page of [skills, fieldTv]) {
       const flashes = await flashesOf(page);
       expect(flashes.map((f) => `${f.kind}:${f.text}`)).toEqual(["stop:STOPPED"]);
