@@ -870,10 +870,9 @@ describe("LiveScoringPage clock bar and save status", () => {
 });
 
 describe("submitWaitReason", () => {
-  it("prefers offline, then sending, and says nothing while submitting (the button already does)", () => {
-    expect(submitWaitReason({ pending: 2, offline: true, submitting: false }, t)).toBe("Offline: changes will send when the connection is back");
-    expect(submitWaitReason({ pending: 2, offline: false, submitting: true }, t)).toBe("Waiting for changes to send…");
-    expect(submitWaitReason({ pending: 0, offline: false, submitting: true }, t)).toBeNull();
-    expect(submitWaitReason({ pending: 0, offline: false, submitting: false }, t)).toBeNull();
+  it("prefers offline, then sending, and has no reason of its own for submitting (the button already says it)", () => {
+    expect(submitWaitReason({ pending: 2, offline: true }, t)).toBe("Offline: changes will send when the connection is back");
+    expect(submitWaitReason({ pending: 2, offline: false }, t)).toBe("Waiting for changes to send…");
+    expect(submitWaitReason({ pending: 0, offline: false }, t)).toBeNull();
   });
 });
