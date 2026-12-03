@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useFields, useTeamsById } from "../display/api";
+import { useFields, useScores, useTeamsById } from "../display/api";
 import { useLiveEvents } from "../display/events";
 import { MatchList } from "./MatchList";
 import { nextMatch } from "./nextMatch";
-import { SavedNext } from "./SavedNext";
+import { SavedNext, type SavedResult } from "./SavedNext";
 import { TeamworkScoring } from "./TeamworkScoring";
-import { scoringStatusKey, useScorerMatches, useScoringStatus, type ScorerMatch } from "./useTeamworkData";
+import { scoringStatusKey, useScorerMatches, useScoringFormat, useScoringStatus, type ScorerMatch } from "./useTeamworkData";
 import type { ScorerField } from "./useScorerField";
 
 export interface FlowProps {
@@ -48,6 +48,13 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   const fields = useFields(sessionId).data;
   const fieldNames = useMemo(() => new Map((fields ?? []).map((entry) => [entry.id, entry.name])), [fields]);
   const fieldId = field?.id ?? null;
+  const scores = useScores(sessionId);
+  const format = useScoringFormat();
+  const savedMatchId = state.screen === "saved" ? state.matchId : null;
+  // The cached scores may predate the submit: read them again when the saved screen opens.
+  useEffect(() => {
+    if (savedMatchId !== null) void queryClient.invalidateQueries({ queryKey: ["scores", sessionId] });
+  }, [savedMatchId, sessionId, queryClient]);
 
   const idle = state.screen === "list" || state.screen === "saved";
   useEffect(() => onIdleChange(idle), [idle, onIdleChange]);
@@ -100,9 +107,26 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
     const rest = matches.filter((entry) => entry.id !== state.matchId);
     const nextId = fieldId === null ? null : nextMatch(rest, status, fieldId, deviceId);
     const next = nextId === null ? null : { id: nextId, label: rest.find((entry) => entry.id === nextId)!.label };
+    const rows = (scores.data ?? []).filter((row) => row.match_id === state.matchId).sort((a, b) => a.alliance_id - b.alliance_id);
+    // Until every alliance has its row the score is still loading.
+    const result: SavedResult | null =
+      done && rows.length > 0 && done.alliances.every((a) => rows.some((row) => row.alliance_id === a.id))
+        ? {
+            cooperative: format?.game_model === "cooperative_score",
+            sides: rows.map((row) => {
+              const alliance = done.alliances.find((a) => a.id === row.alliance_id);
+              return {
+                station: alliance?.station ?? "",
+                teams: (alliance?.team_ids ?? []).map((id) => teams.get(id)?.number ?? String(id)),
+                score: row.score,
+              };
+            }),
+          }
+        : null;
     return (
       <section className="scorer-flow" data-testid="teamwork-flow">
         <SavedNext
+          result={result}
           matchLabel={done?.label ?? ""}
           fieldName={field?.name ?? null}
           next={next}

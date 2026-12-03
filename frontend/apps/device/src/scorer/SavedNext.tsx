@@ -1,8 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** How long the saved screen shows before moving on. */
 export const SAVED_JUMP_MS = 3000;
+
+/** The submitted match's final score; sides are in alliance order. */
+export interface SavedResult {
+  cooperative: boolean;
+  sides: { station: string; teams: string[]; score: number }[];
+}
 
 export interface SavedNextProps {
   matchLabel: string;
@@ -12,53 +18,101 @@ export interface SavedNextProps {
   next: { id: number; label: string } | null;
   onNext: (matchId: number) => void;
   onList: () => void;
+  /** The final score, or null while the score rows load. */
+  result: SavedResult | null;
 }
 
 /**
- * Saved and next (scorer app spec §3.6): "Submitted ✓", then after 3 s the
+ * Saved and next (scorer app spec §3.6): the final score, then after 3 s the
  * next match's check teams screen, or the match list when there is no next
- * match. "Stay here" cancels the jump and goes to the list.
+ * match. "Stay here" cancels the jump and stays on this screen.
  */
-export function SavedNext({ matchLabel, fieldName, next, onNext, onList }: SavedNextProps) {
+export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result }: SavedNextProps) {
   const { t } = useTranslation();
   // The jump goes wherever "next" points when the time is up (the list may refresh meanwhile).
   const latest = useRef({ next, onNext, onList });
   latest.current = { next, onNext, onList };
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [counting, setCounting] = useState(true);
 
   useEffect(() => {
-    timer.current = setTimeout(() => {
-      timer.current = null;
+    if (!counting) return;
+    const timer = setTimeout(() => {
       const { next: target, onNext: jump, onList: toList } = latest.current;
       if (target) jump(target.id);
       else toList();
     }, SAVED_JUMP_MS);
-    return () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    };
-  }, []);
+    return () => clearTimeout(timer);
+  }, [counting]);
 
-  const stay = () => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    onList();
+  const goNext = () => {
+    setCounting(false);
+    if (next) onNext(next.id);
   };
+
+  let winner: string | null = null;
+  if (result && !result.cooperative && result.sides.length >= 2) {
+    const top = Math.max(...result.sides.map((side) => side.score));
+    const leaders = result.sides.filter((side) => side.score === top);
+    winner =
+      leaders.length === 1
+        ? t("scorer.winner", { side: t(`scoring.station.${leaders[0].station}`, { defaultValue: leaders[0].station }) })
+        : t("scorer.tieResult");
+  }
 
   return (
     <div className="saved-next" data-testid="saved-next">
       <p className="saved-next__done" role="status">
-        {t("scorer.submitted", { match: matchLabel })}
+        {t("scorer.submittedTitle", { match: matchLabel })}
       </p>
+      <p className="saved-next__admin">{t("scorer.adminOnlyNow")}</p>
+      {result === null ? (
+        <p className="saved-next__result">{t("scorer.resultLoading")}</p>
+      ) : (
+        <div className="saved-next__result">
+          {result.cooperative ? (
+            <p className="saved-next__side">{t("scorer.combinedScore", { score: result.sides[0]?.score ?? 0 })}</p>
+          ) : (
+            result.sides.map((side) => (
+              <p key={side.station} className={`saved-next__side saved-next__side--${side.station}`}>
+                {`${t(`scoring.station.${side.station}`, { defaultValue: side.station })} ${side.teams.join(" ")}: ${side.score}`}
+              </p>
+            ))
+          )}
+          {winner && <p className="saved-next__winner">{winner}</p>}
+        </div>
+      )}
       {next && fieldName !== null ? (
-        <>
-          <p className="saved-next__next">{t("scorer.upNext", { field: fieldName, match: next.label })}</p>
-          <button type="button" className="scorer-button" onClick={stay}>
-            {t("scorer.stayHere")}
-          </button>
-        </>
+        <p className="saved-next__next">{t("scorer.upNext", { field: fieldName, match: next.label })}</p>
       ) : (
         fieldName !== null && <p className="saved-next__next">{t("scorer.nothingLeft")}</p>
       )}
+      {counting && (
+        <div
+          className="saved-next__countdown"
+          role="progressbar"
+          aria-label={t("scorer.stayHere")}
+          aria-valuemin={0}
+          aria-valuemax={SAVED_JUMP_MS / 1000}
+          style={{ animationDuration: `${SAVED_JUMP_MS}ms` }}
+        />
+      )}
+      <div className="saved-next__actions">
+        {counting && (
+          <button type="button" className="scorer-button" onClick={() => setCounting(false)}>
+            {t("scorer.stayHere")}
+          </button>
+        )}
+        {next && (
+          <button type="button" className="scorer-button" onClick={goNext}>
+            {t("scorer.nextMatch")}
+          </button>
+        )}
+        {!counting && (
+          <button type="button" className="scorer-button scorer-button--quiet" onClick={onList}>
+            {t("scorer.backToMatches")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

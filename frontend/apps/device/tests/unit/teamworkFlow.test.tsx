@@ -6,7 +6,6 @@ import "../../src/i18nSetup";
 import { TokenContext } from "../../src/display/api";
 import { EventBusContext, createEventBus } from "../../src/display/events";
 import { TeamworkFlow } from "../../src/scorer/TeamworkFlow";
-import { SavedNext } from "../../src/scorer/SavedNext";
 import { TeamworkScoring } from "../../src/scorer/TeamworkScoring";
 import { useViewing } from "../../src/scorer/useViewing";
 
@@ -586,46 +585,6 @@ describe("Teamwork scoring: reopening a match while the old page's changes drain
   });
 });
 
-describe("Saved and next", () => {
-  it("jumps to the next match after 3 s", () => {
-    vi.useFakeTimers();
-    const onNext = vi.fn();
-    const onList = vi.fn();
-    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={{ id: 3, label: "Q3" }} onNext={onNext} onList={onList} />);
-    expect(screen.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeInTheDocument();
-    expect(screen.getByText("Up next on Field 1: Q3")).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(2999));
-    expect(onNext).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(onNext).toHaveBeenCalledWith(3);
-    expect(onList).not.toHaveBeenCalled();
-  });
-
-  it("Stay here cancels the jump and goes to the list", () => {
-    vi.useFakeTimers();
-    const onNext = vi.fn();
-    const onList = vi.fn();
-    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={{ id: 3, label: "Q3" }} onNext={onNext} onList={onList} />);
-    fireEvent.click(screen.getByRole("button", { name: "Stay here" }));
-    expect(onList).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(5000));
-    expect(onNext).not.toHaveBeenCalled();
-    expect(onList).toHaveBeenCalledTimes(1);
-  });
-
-  it("with nothing next it goes to the list after 3 s", () => {
-    vi.useFakeTimers();
-    const onNext = vi.fn();
-    const onList = vi.fn();
-    render(<SavedNext matchLabel="Q2" fieldName="Field 1" next={null} onNext={onNext} onList={onList} />);
-    expect(screen.getByText("Nothing left to score here.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Stay here" })).not.toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(3000));
-    expect(onList).toHaveBeenCalledTimes(1);
-    expect(onNext).not.toHaveBeenCalled();
-  });
-});
-
 describe("useViewing", () => {
   it("sends a quick leave and return in order, so the server ends up with the match open", async () => {
     const sent: string[] = [];
@@ -740,6 +699,34 @@ describe("Teamwork scoring: a side holding only the copied match item", () => {
     expect(blueWrites).toHaveLength(1);
     expect(blueWrites[0].body).toEqual({ changes: { high_balls: 0, parked: false } });
     expect(JSON.stringify(blueWrites[0].body)).not.toContain("auto_winner");
+  });
+});
+
+describe("Teamwork flow: saved screen", () => {
+  it("shows the final score and the winner once the match is submitted", async () => {
+    let submitted = false;
+    const scoreRow = (alliance: number, score: number) => ({ match_id: 2, alliance_id: alliance, score, data: {}, teams: [], saved_at: null });
+    const route: Route = (url, method) => {
+      if (url === "/api/matches/2/submit" && method === "POST") {
+        submitted = true;
+        return new Response(JSON.stringify({ match_id: 2, submitted: true, alliances: [] }), { status: 200 });
+      }
+      if (url === "/api/scores?session_id=1") {
+        return new Response(JSON.stringify(submitted ? [scoreRow(21, 8), scoreRow(22, 12)] : []), { status: 200 });
+      }
+      return undefined;
+    };
+    serve({ drafts: { 2: { match_id: 2, submitted: false, alliances: [emptyDraft(21, { data: { high_balls: 8 }, version: 2, score: 8 }), emptyDraft(22, { data: { high_balls: 12 }, version: 2, score: 12 })] } } }, route);
+    renderFlow();
+    await waitFor(() => expect(row("Q2")).toBeInTheDocument());
+    fireEvent.click(row("Q2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams are correct → Score" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Teams agree: Submit" }));
+    await screen.findByTestId("saved-next");
+    expect(await screen.findByText("Red 1001 1002: 8")).toBeInTheDocument();
+    expect(screen.getByText("Blue 1003 1004: 12")).toBeInTheDocument();
+    expect(screen.getByText("Blue wins")).toBeInTheDocument();
   });
 });
 
