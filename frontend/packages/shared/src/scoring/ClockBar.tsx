@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClockControls, clockText, humanize, useClockNow, type ClockControlsProps } from "./ClockControls";
 
 /** A slim sticky clock; the full controls open in a sheet from its Timer button. */
-export function ClockBar({ match, matchFormat, t, busy = false, onAction }: ClockControlsProps) {
+export function ClockBar({
+  match,
+  matchFormat,
+  t,
+  busy = false,
+  onAction,
+  status,
+}: ClockControlsProps & {
+  /** The save-status chip, kept inside the sticky bar so it stays in view while scrolling. */
+  status?: ReactNode;
+}) {
   const now = useClockNow();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -37,7 +47,15 @@ export function ClockBar({ match, matchFormat, t, busy = false, onAction }: Cloc
             {t("scoring.clock.startDriver")}
           </button>
         )}
-        <button ref={buttonRef} className="btn clock-bar__open" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {status}
+        <button
+          ref={buttonRef}
+          className="btn clock-bar__open"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
           {t("scoring.clock.timerButton")}
         </button>
       </div>

@@ -122,7 +122,11 @@ body {
 
 /* Keyboard focus: one clear ring everywhere, including the scorer's choice
  * buttons, whose native input is invisible over the label. */
-:where(button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+:where(button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid var(--device-accent);
+  outline-offset: 2px;
+}
+/* Separate rule: a browser without :has() would drop a shared selector list. */
 .choice:has(input:focus-visible) {
   outline: 3px solid var(--device-accent);
   outline-offset: 2px;

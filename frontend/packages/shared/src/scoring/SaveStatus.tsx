@@ -24,13 +24,12 @@ export function SaveStatusChip({ pending, offline, t }: SaveStatusProps) {
   );
 }
 
-/** Why Submit is disabled right now, or null when nothing is holding it back. */
+/** Why Submit is disabled right now, or null when nothing is holding it back (while submitting, the button's own text says so). */
 export function submitWaitReason(
-  state: { pending: number; offline: boolean; submitting: boolean },
+  state: { pending: number; offline: boolean },
   t: ScoresheetTranslate
 ): string | null {
   if (state.offline) return t("scoring.submitWait.offline");
   if (state.pending > 0) return t("scoring.submitWait.sending");
-  if (state.submitting) return t("scoring.submitting");
   return null;
 }

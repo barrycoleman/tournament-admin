@@ -58,7 +58,6 @@
     "winner": "{{side}} 获胜",
     "tieResult": "平局",
     "resultLoading": "正在加载分数…",
-    "countdownLabel": "即将继续",
     "combinedScore": "得分：{{score}}",
     "adminOnly": "只有管理员可以修改此分数。",
     "upNext": "{{field}} 的下一场：{{match}}",

@@ -160,14 +160,20 @@
   background: var(--color-bg-elevated); color: var(--color-text); font-size: var(--text-lg); font-weight: 600; line-height: 1.2; cursor: pointer;
   user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.scorer .choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
-.scorer .choice:has(input:checked) { background: var(--choice-fill); border-color: var(--choice-fill); color: var(--color-accent-contrast); }
-.scorer .choice:has(input:checked)::before { content: "✓"; font-weight: 800; }
-.scorer .choice:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+/* Without :has() the native control stays visible and shows the state itself. */
+@supports selector(:has(*)) {
+  .scorer .choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+  .scorer .choice:has(input:checked) { background: var(--choice-fill); border-color: var(--choice-fill); color: var(--color-accent-contrast); }
+  /* The glyph's alt text is empty so it stays out of the accessible name. */
+  .scorer .choice:has(input:checked)::before { content: "✓"; content: "✓" / ""; font-weight: 800; }
+  .scorer .choice:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+}
 .scorer .choice:active { transform: translateY(1px); }
 /* Flags (No-show, DQ): danger when on, ✕ so the state never rests on colour. */
 .scorer .scoring__flag .choice { --choice-fill: var(--color-danger); flex: 1; justify-content: center; padding-inline: var(--space-2); text-align: center; font-size: var(--text-base); }
-.scorer .scoring__flag .choice:has(input:checked)::before { content: "✕"; }
+@supports selector(:has(*)) {
+  .scorer .scoring__flag .choice:has(input:checked)::before { content: "✕"; content: "✕" / ""; }
+}
 /* Radio groups: one row of equal segments; red and blue options wear their side. */
 .scorer .scoresheet__radio { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; border: 0; margin: 0; padding: 0; }
 .scorer .scoresheet__radio > legend { padding: 0; margin-block-end: var(--space-2); }
@@ -182,9 +188,6 @@
 .scorer .scoring { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 /* These placements assume the clock bar is .scoring's first child (LiveScoringView renders it first). */
 .scorer .scoring > * { grid-column: 1 / -1; }
-.scorer .scoring:has(> .clock-bar) { grid-template-columns: minmax(0, 1fr) auto; }
-.scorer .scoring > .clock-bar { grid-column: 1; grid-row: 1; }
-.scorer .scoring:has(> .clock-bar) > .save-status { grid-column: 2; grid-row: 1; align-self: center; }
 .scorer .scoring__columns { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 /* The Match strip: one compact row per item, label left and control right. */
 .scorer .scoring__match { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
@@ -257,6 +260,8 @@
 .scorer .clock-bar__clock { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .scorer .clock-bar__phase { flex: 1; min-width: 0; color: var(--color-text-secondary); font-size: var(--text-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scorer .clock-bar .btn { min-height: 48px; white-space: nowrap; }
+/* The save-status chip lives inside the sticky bar, so it is always in view. */
+.scorer .clock-bar .save-status { flex: none; }
 .scorer .clock-overlay, .scorer .skills-overlay {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
   padding: var(--space-5) var(--space-4); background: rgb(0 0 0 / 0.45); overflow-y: auto;

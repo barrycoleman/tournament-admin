@@ -58,7 +58,6 @@
     "winner": "{{side}} wins",
     "tieResult": "Tie",
     "resultLoading": "Loading the score…",
-    "countdownLabel": "Moving on shortly",
     "combinedScore": "Score: {{score}}",
     "adminOnly": "Only an admin can change this score.",
     "upNext": "Up next on {{field}}: {{match}}",

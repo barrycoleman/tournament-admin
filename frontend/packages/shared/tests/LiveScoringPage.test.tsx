@@ -782,7 +782,9 @@ describe("LiveScoringPage clock bar and save status", () => {
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     const timer = screen.getByRole("button", { name: "Timer ▾" });
     expect(timer).toHaveAttribute("aria-haspopup", "dialog");
+    expect(timer).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(timer);
+    expect(timer).toHaveAttribute("aria-expanded", "true");
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(within(dialog).getByRole("button", { name: "Start" })).toBeInTheDocument();
@@ -790,6 +792,7 @@ describe("LiveScoringPage clock bar and save status", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(timer).toHaveFocus();
+    expect(timer).toHaveAttribute("aria-expanded", "false");
   });
 
   it("clock bar: Start driver shows on the bar and posts start-driver", async () => {
@@ -830,6 +833,7 @@ describe("LiveScoringPage clock bar and save status", () => {
     const chip = () => document.querySelector(".save-status") as HTMLElement;
     expect(chip()).toHaveTextContent("All changes saved ✓");
     expect(chip()).toHaveAttribute("data-state", "saved");
+    expect(document.querySelectorAll(".save-status")).toHaveLength(1);
     refuse["PATCH /api/matches/1/alliances/11/draft"] = new TypeError("Failed to fetch");
     fireEvent.click(within(screen.getByRole("region", { name: "Red" })).getByRole("button", { name: "Increase Balls" }));
     await waitFor(() => expect(chip()).toHaveAttribute("data-state", "offline"));
@@ -837,6 +841,13 @@ describe("LiveScoringPage clock bar and save status", () => {
     expect(screen.queryByText("Offline, changes not saved yet")).toBeNull();
     expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     expect(document.querySelector(".submit-reason")).toHaveTextContent("Offline: changes will send when the connection is back");
+  });
+
+  it("with a clock bar the chip sits inside the sticky bar, once", async () => {
+    renderPage({ extra: { saveStatus: true, clock: "bar" } });
+    await screen.findByRole("region", { name: "Red" });
+    expect(document.querySelectorAll(".save-status")).toHaveLength(1);
+    expect(document.querySelector(".clock-bar .save-status")).toBeInTheDocument();
   });
 
   it("the review step shows the chip and the reason beside a disabled Teams agree", async () => {
@@ -859,10 +870,10 @@ describe("LiveScoringPage clock bar and save status", () => {
 });
 
 describe("submitWaitReason", () => {
-  it("prefers offline, then sending, then submitting, else null", () => {
+  it("prefers offline, then sending, and says nothing while submitting (the button already does)", () => {
     expect(submitWaitReason({ pending: 2, offline: true, submitting: false }, t)).toBe("Offline: changes will send when the connection is back");
     expect(submitWaitReason({ pending: 2, offline: false, submitting: true }, t)).toBe("Waiting for changes to send…");
-    expect(submitWaitReason({ pending: 0, offline: false, submitting: true }, t)).toBe("Submitting…");
+    expect(submitWaitReason({ pending: 0, offline: false, submitting: true }, t)).toBeNull();
     expect(submitWaitReason({ pending: 0, offline: false, submitting: false }, t)).toBeNull();
   });
 });

@@ -472,11 +472,18 @@ export function LiveScoringView({
   return (
     <div className="scoring">
       {clock === "bar" ? (
-        <ClockBar match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
+        <ClockBar
+          match={match}
+          matchFormat={matchFormat}
+          t={t}
+          busy={clockBusy}
+          onAction={(a, b) => void runClock(a, b)}
+          status={statusChip}
+        />
       ) : (
         <ClockControls match={match} matchFormat={matchFormat} t={t} busy={clockBusy} onAction={(a, b) => void runClock(a, b)} />
       )}
-      {statusChip}
+      {clock !== "bar" && statusChip}
       {clockError && (
         <p className="alert alert-danger" role="alert">
           {clockError}

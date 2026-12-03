@@ -229,6 +229,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
     // On an 820 x 1180 tablet the first scoring control sits in the first viewport (top under 600)
     // and the first counter button is fully on screen without scrolling.
     await tabletA.setViewportSize({ width: 820, height: 1180 });
+    await tabletA.evaluate(() => window.scrollTo(0, 0));
     const flag = (await red.getByRole("checkbox", { name: /^No-show/ }).first().boundingBox())!;
     expect(flag.y).toBeLessThan(600);
     const plus = (await increase(tabletA, "Red").boundingBox())!;
@@ -306,7 +307,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
 
   test("offline while scoring: the status chip shows, leaving asks first, and the change reaches the server once back", async ({ request }) => {
     await row(tabletA, "Q3").click();
-    // The view is still Red only from the split test.
+    // The view is whichever the tablet last used (kept in localStorage); the Red column shows in every view.
     await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
     await expect(increase(tabletA, "Red")).toBeVisible();
     await tabletA.route("**/api/**", (route) => route.abort());

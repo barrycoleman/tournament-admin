@@ -54,13 +54,13 @@ function liveMatch(overrides: Partial<LiveMatch> = {}): LiveMatch {
   };
 }
 
-function renderScores(match: LiveMatch = liveMatch()) {
+function renderScores(match: LiveMatch = liveMatch(), scores: AllianceScore[] = SCORES) {
   const i18n = initI18n({ en: { translation: enAdmin } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <SubmittedScores match={match} scores={SCORES} schema={[BALLS, WINNER, AWP]} matchFormat={FORMAT} teams={TEAMS} />
+        <SubmittedScores match={match} scores={scores} schema={[BALLS, WINNER, AWP]} matchFormat={FORMAT} teams={TEAMS} />
       </I18nextProvider>
     </QueryClientProvider>
   );
@@ -87,6 +87,14 @@ describe("SubmittedScores match strip", () => {
     expect(within(screen.getByRole("region", { name: "Blue" })).getByText("Autonomous Win Point").nextSibling).toHaveTextContent("No");
     expect(screen.queryByText("true")).not.toBeInTheDocument();
     expect(screen.queryByText("red")).not.toBeInTheDocument();
+  });
+
+  it("shows a tied autonomous winner by its translated label, not the raw value", () => {
+    const tied = SCORES.map((row) => ({ ...row, data: { ...row.data, auto_winner: "tie" } }));
+    renderScores(liveMatch(), tied);
+    const strip = screen.getByRole("region", { name: "Match" });
+    expect(within(strip).getByText("Autonomous Winner").nextSibling).toHaveTextContent("Tie");
+    expect(screen.queryByText("tie")).not.toBeInTheDocument();
   });
 
   it("corrects the strip once and sends the same value in every alliance's POST", async () => {

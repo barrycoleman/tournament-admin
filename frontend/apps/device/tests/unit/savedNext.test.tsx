@@ -55,8 +55,8 @@ describe("SavedNext result", () => {
 describe("SavedNext countdown", () => {
   it("goes to the next match after 3 s with a countdown bar", () => {
     const { onNext, onList } = setup();
-    const bar = screen.getByRole("progressbar");
-    expect(bar).toHaveAttribute("aria-valuemax", "3");
+    expect(screen.getByTestId("saved-countdown")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     act(() => vi.advanceTimersByTime(2999));
     expect(onNext).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
@@ -71,8 +71,9 @@ describe("SavedNext countdown", () => {
     act(() => vi.advanceTimersByTime(3500));
     expect(onNext).not.toHaveBeenCalled();
     expect(onList).not.toHaveBeenCalled();
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("saved-countdown")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stay here" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next match" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Next match" }));
     expect(onNext).toHaveBeenCalledWith(3);
     fireEvent.click(screen.getByRole("button", { name: "Back to matches" }));
@@ -100,7 +101,8 @@ describe("SavedNext countdown", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stay here" }));
     act(() => vi.advanceTimersByTime(3500));
     expect(onList).not.toHaveBeenCalled();
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("saved-countdown")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to matches" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Back to matches" }));
     expect(onList).toHaveBeenCalledTimes(1);
   });

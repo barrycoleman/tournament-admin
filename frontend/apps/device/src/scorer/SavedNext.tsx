@@ -33,6 +33,15 @@ export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result 
   const latest = useRef({ next, onNext, onList });
   latest.current = { next, onNext, onList };
   const [counting, setCounting] = useState(true);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLButtonElement>(null);
+  const stayed = useRef(false);
+
+  // "Stay here" removes itself, so focus moves to the next button that is left.
+  useEffect(() => {
+    if (counting || !stayed.current) return;
+    (nextRef.current ?? listRef.current)?.focus();
+  }, [counting]);
 
   useEffect(() => {
     if (!counting) return;
@@ -89,26 +98,31 @@ export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result 
       {counting && (
         <div
           className="saved-next__countdown"
-          role="progressbar"
-          aria-label={t("scorer.countdownLabel")}
-          aria-valuemin={0}
-          aria-valuemax={SAVED_JUMP_MS / 1000}
+          data-testid="saved-countdown"
+          aria-hidden="true"
           style={{ animationDuration: `${SAVED_JUMP_MS}ms` }}
         />
       )}
       <div className="saved-next__actions">
         {counting && (
-          <button type="button" className="scorer-button" onClick={() => setCounting(false)}>
+          <button
+            type="button"
+            className="scorer-button"
+            onClick={() => {
+              stayed.current = true;
+              setCounting(false);
+            }}
+          >
             {t("scorer.stayHere")}
           </button>
         )}
         {next && (
-          <button type="button" className="scorer-button" onClick={goNext}>
+          <button ref={nextRef} type="button" className="scorer-button" onClick={goNext}>
             {t("scorer.nextMatch")}
           </button>
         )}
         {!counting && (
-          <button type="button" className="scorer-button scorer-button--quiet" onClick={onList}>
+          <button ref={listRef} type="button" className="scorer-button scorer-button--quiet" onClick={onList}>
             {t("scorer.backToMatches")}
           </button>
         )}

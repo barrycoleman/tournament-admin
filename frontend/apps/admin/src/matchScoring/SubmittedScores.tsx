@@ -74,6 +74,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
   const alliances = [...match.alliances].sort((a, b) => a.id - b.id);
   const stationLabel = (station: string) => t(`scoring.station.${station}`, { defaultValue: station });
   const teamNumber = (id: number) => teams.get(id)?.number ?? String(id);
+  const winnerField = matchFormat.autonomous?.winner_field ?? null;
   const sideSchema = sideFields(schema, { finals: match.is_finals, autonomous: matchFormat.autonomous ?? null });
   // Match items show once; a one-sided run (score-chase) has none to set.
   const stripFields = alliances.length >= 2 ? matchFields(schema) : [];
@@ -122,7 +123,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
               {stripFields.map((field) => (
                 <div key={field.name}>
                   <dt>{field.label}</dt>
-                  <dd>{shownValue(field, scores.find((row) => row.alliance_id === stripAllianceId)?.data[field.name] ?? field.default, scoresheetT)}</dd>
+                  <dd>{shownValue(field, scores.find((row) => row.alliance_id === stripAllianceId)?.data[field.name] ?? field.default, scoresheetT, winnerField)}</dd>
                 </div>
               ))}
             </dl>
@@ -148,7 +149,7 @@ export function SubmittedScores({ match, scores, schema, matchFormat, teams }: S
                   {sideSchema.map((field) => (
                     <div key={field.name}>
                       <dt>{field.label}</dt>
-                      <dd>{score ? shownValue(field, score.data[field.name] ?? field.default, scoresheetT) : "–"}</dd>
+                      <dd>{score ? shownValue(field, score.data[field.name] ?? field.default, scoresheetT, winnerField) : "–"}</dd>
                     </div>
                   ))}
                 </dl>
