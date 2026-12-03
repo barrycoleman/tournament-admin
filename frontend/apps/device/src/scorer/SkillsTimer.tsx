@@ -83,32 +83,13 @@ export interface SkillsTimerProps {
   onScoring: () => void;
 }
 
-/**
- * The field timer (scorer app spec §3.9): team, type, a big countdown and the
- * field's timer buttons. "Go to scoring →" is always there; "Discard run"
- * asks first and uses no attempt.
- */
-export function SkillsTimer({ run, live, typeLabel, typeSeconds, onScoring }: SkillsTimerProps) {
+/** "Discard run" with its confirm: uses no attempt and returns the field to the team list. */
+export function DiscardRun({ live }: { live: SkillsRunState }) {
   const { t } = useTranslation();
-  const seconds = useRunSeconds(run, live, typeSeconds);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   return (
-    <div className="skills-timer" data-testid="skills-timer">
-      <h2 className="skills-timer__team">{`${run.team_number} ${run.team_name} · ${typeLabel}`}</h2>
-      <p className="skills-timer__clock" data-testid="skills-clock">
-        {formatClock(seconds)}
-      </p>
-      <RunPhase run={run} />
-      {live.error !== null && (
-        <p className="alert alert-danger" role="alert">
-          {live.error || t("scoring.error")}
-        </p>
-      )}
-      <RunTimerControls run={run} live={live} />
-      <div className="form-actions skills-timer__actions">
-        <button type="button" className="btn btn-primary btn-large" onClick={onScoring}>
-          {t("scorer.skills.goScoring")}
-        </button>
+    <>
+      <div className="form-actions">
         <button type="button" className="btn" onClick={() => setConfirmDiscard(true)}>
           {t("scorer.skills.discard")}
         </button>
@@ -133,6 +114,37 @@ export function SkillsTimer({ run, live, typeLabel, typeSeconds, onScoring }: Sk
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * The field timer (scorer app spec §3.9): team, type, a big countdown and the
+ * field's timer buttons. "Go to scoring →" is always there; "Discard run"
+ * asks first and uses no attempt.
+ */
+export function SkillsTimer({ run, live, typeLabel, typeSeconds, onScoring }: SkillsTimerProps) {
+  const { t } = useTranslation();
+  const seconds = useRunSeconds(run, live, typeSeconds);
+  return (
+    <div className="skills-timer" data-testid="skills-timer">
+      <h2 className="skills-timer__team">{`${run.team_number} ${run.team_name} · ${typeLabel}`}</h2>
+      <p className="skills-timer__clock" data-testid="skills-clock">
+        {formatClock(seconds)}
+      </p>
+      <RunPhase run={run} />
+      {live.error !== null && (
+        <p className="alert alert-danger" role="alert">
+          {live.error || t("scoring.error")}
+        </p>
+      )}
+      <RunTimerControls run={run} live={live} />
+      <div className="form-actions skills-timer__actions">
+        <button type="button" className="btn btn-primary btn-large" onClick={onScoring}>
+          {t("scorer.skills.goScoring")}
+        </button>
+      </div>
+      <DiscardRun live={live} />
     </div>
   );
 }

@@ -253,6 +253,44 @@ describe("Skills flow: a run on the field", () => {
     expect(await screen.findByTestId("skills-team-101A")).toBeInTheDocument();
   });
 
+  it("the timer sheet on the scoring page discards the run after asking, and Cancel keeps it", async () => {
+    const { writes } = serve({ run: run({ phase: "ended", remaining_seconds: 0 }) });
+    renderFlow();
+    await screen.findByRole("button", { name: "Review with team →" });
+    fireEvent.click(screen.getByTestId("skills-timer-strip"));
+    const dialog = screen.getByRole("dialog", { name: "Field timer" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard run" }));
+    let confirm = within(dialog).getByRole("group", { name: "Discard this run? No attempt is used." });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog).queryByRole("group", { name: "Discard this run? No attempt is used." })).not.toBeInTheDocument();
+    expect(writes.filter((write) => write.method === "DELETE")).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard run" }));
+    confirm = within(dialog).getByRole("group", { name: "Discard this run? No attempt is used." });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Discard run" }));
+    await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", url: "/api/fields/21/skills-run", body: undefined }));
+    expect(await screen.findByTestId("skills-team-101A")).toBeInTheDocument();
+  });
+
+  it("the scoring page shows the save-status chip under the timer strip", async () => {
+    serve({ run: run({ phase: "ended", remaining_seconds: 0 }) });
+    renderFlow();
+    await screen.findByRole("button", { name: "Review with team →" });
+    expect(screen.getByText("All changes saved ✓")).toBeInTheDocument();
+  });
+
+  it("review says why Submit waits while a change is still being sent", async () => {
+    const { spy } = serve({ run: run({ phase: "ended", remaining_seconds: 0 }) });
+    const real = spy.getMockImplementation()!;
+    spy.mockImplementation(async (input, init) =>
+      String(input).endsWith("/skills-run/draft") ? new Promise<Response>(() => {}) : real(input, init)
+    );
+    renderFlow();
+    fireEvent.click(await screen.findByRole("button", { name: "Increase Score" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review with team →" }));
+    expect(await screen.findByText("Waiting for changes to send…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teams agree: Submit" })).toBeDisabled();
+  });
+
   it("a run following the set asks before the field leaves the shared timer", async () => {
     const { writes } = serve({ run: run({ follows_set: true, skills_type: "autonomous" }) });
     renderFlow();

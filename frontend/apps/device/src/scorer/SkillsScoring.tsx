@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  SaveStatusChip,
   ScoreReview,
   ScoresheetForm,
   formatClock,
+  submitWaitReason,
   type ScoresheetField,
   type ScoresheetValues,
   type SkillsRun,
   type SkillsRunState,
 } from "@tournament-admin/shared";
-import { RunPhase, RunTimerControls, useRunSeconds } from "./SkillsTimer";
+import { DiscardRun, RunPhase, RunTimerControls, useRunSeconds } from "./SkillsTimer";
 import { useScorerT } from "./useTeamworkData";
 
 /** A Submit refused with 409 (spec §7): the team's runs of the type are used up, or the server's other reason. */
@@ -46,13 +48,10 @@ export function SkillsScoring(props: SkillsScoringProps) {
 
 function Banners({ live, hideError }: { live: SkillsRunState; hideError?: boolean }) {
   const { t } = useTranslation();
+  const scorerT = useScorerT();
   return (
     <>
-      {live.offline && (
-        <p className="alert alert-warning" role="status">
-          {live.pending > 0 ? t("scoring.offline") : t("scoring.reconnecting")}
-        </p>
-      )}
+      <SaveStatusChip pending={live.pending} offline={live.offline} t={scorerT} />
       {live.error !== null && !hideError && (
         <p className="alert alert-danger" role="alert">
           {live.error || t("scoring.error")}
@@ -112,6 +111,7 @@ function SkillsSheet({ run, live, schema, defaults, typeLabel, typeSeconds, onRe
             <p className="skills-timer__clock">{formatClock(seconds)}</p>
             <RunPhase run={run} />
             <RunTimerControls run={run} live={live} />
+            <DiscardRun live={live} />
             <div className="form-actions">
               <button type="button" className="btn btn-large" onClick={() => setTimerOpen(false)}>
                 {t("scorer.skills.close")}
@@ -150,6 +150,7 @@ function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRu
   const scorerT = useScorerT();
   const secondsLeft = run.phase === "ended" && run.ended_early ? run.remaining_seconds : null;
   const busy = live.pending > 0 || live.submitting || live.offline;
+  const waitReason = busy ? submitWaitReason(live, scorerT) : null;
   return (
     <div className="scoring scoring--review">
       <Banners live={live} hideError={refusal !== null} />
@@ -186,6 +187,11 @@ function SkillsReview({ run, live, schema, defaults, typeLabel, runNumber, maxRu
             {t("scorer.skills.discard")}
           </button>
         </div>
+      )}
+      {waitReason && (
+        <p className="submit-reason" aria-live="polite">
+          {waitReason}
+        </p>
       )}
       <div className="form-actions">
         <button className="btn btn-large" type="button" onClick={onBackToEdit}>
