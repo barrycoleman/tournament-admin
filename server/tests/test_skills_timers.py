@@ -254,6 +254,7 @@ def test_skills_live_scores_follow_the_timer_and_the_switch(client, event):
 
 def test_the_breakdown_goes_out_when_the_timer_runs_out(client, event, monkeypatch):
     monkeypatch.setattr(skills_service, "run_seconds", lambda plugin, skills_type: 1)
+    monkeypatch.setattr("tournament_server.services.skills_runs.COUNT_IN_SECONDS", 0.3)
     field_id = event["set"]["field_ids"][0]
     start_run(client, field_id, event["teams"][0])
     client.patch(f"/api/fields/{field_id}/skills-run/draft", json={"changes": {"objects_scored": 2}})
@@ -261,7 +262,9 @@ def test_the_breakdown_goes_out_when_the_timer_runs_out(client, event, monkeypat
         _set_action(client, event, "start")
         assert _next_live(socket, field_id) == {"field_id": field_id, "score": 4}
         expired = _next_live(socket, field_id)
-        while "breakdown" not in expired:  # the count-in's end announces the score alone
+        for _ in range(3):  # the count-in's end announces the score alone
+            if "breakdown" in expired:
+                break
             expired = _next_live(socket, field_id)
         assert expired["breakdown"][0] == {"label": "Objects Scored", "value": 2}
         assert expired["score"] == 4
@@ -551,7 +554,9 @@ def test_both_expiry_announcements_fire(client, event, monkeypatch):
     with client.websocket_connect(f"/ws/active-session?token={admin_token(client)}") as socket:
         _set_action(client, event, "start")
         events = []
-        while len(events) < 3:
+        for _ in range(20):
+            if len(events) == 3:
+                break
             message = socket.receive_json()
             if message["event"] == "skills_run_changed":
                 events.append(message)

@@ -186,18 +186,19 @@ export function holdMatchReading(held: MatchReading | null, next: MatchReading |
  * and still be clock jitter; a bigger rise is a reset and restart. */
 const MAX_JITTER_SECONDS = 1;
 
-/** The same rule for a running skills timer, for a rise of at most a second. */
+/** The same rule for a skills timer, for a rise of at most a second within
+ * its count-in or its run, or a run that has just begun reading as the last
+ * second of its count-in again. */
 export function holdSkillsReading(held: SkillsReading | null, next: SkillsReading | null): SkillsReading | null {
   if (held === null || next === null) return next;
-  const jitter =
-    held.timerKey === next.timerKey &&
-    held.phase === "running" &&
-    next.phase === "running" &&
-    !held.paused &&
-    !next.paused &&
+  if (held.timerKey !== next.timerKey || held.paused || next.paused) return next;
+  const risingInPhase =
+    (held.phase === "running" || held.phase === "countdown") &&
+    next.phase === held.phase &&
     next.whole > held.whole &&
     next.whole <= held.whole + MAX_JITTER_SECONDS;
-  return jitter ? held : next;
+  const backIntoCountIn = held.phase === "running" && next.phase === "countdown" && next.whole <= MAX_JITTER_SECONDS;
+  return risingInPhase || backIntoCountIn ? held : next;
 }
 
 /** A time-out that runs out dings; a cancelled one (no deadline) is silent. */

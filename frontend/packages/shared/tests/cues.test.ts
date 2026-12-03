@@ -341,6 +341,21 @@ describe("holdSkillsReading", () => {
     expect(holdSkillsReading(skills("running", 4), skills("running", 6))?.whole).toBe(6);
   });
 
+  it("holds a count-in that jitters up, so a second is not beeped twice", () => {
+    const held = skills("countdown", 2);
+    expect(holdSkillsReading(held, skills("countdown", 3))).toBe(held);
+    expect(skillsCues(holdSkillsReading(held, skills("countdown", 3)), skills("countdown", 2))).toEqual([]);
+  });
+
+  it("holds a run that jitters back into its count-in, so it does not stop and start again", () => {
+    const held = skills("running", 60);
+    expect(holdSkillsReading(held, skills("countdown", 1))).toBe(held);
+    expect(skillsCues(holdSkillsReading(held, skills("countdown", 1)), skills("running", 60))).toEqual([]);
+    // A restart seen at the start of its count-in still cues.
+    const restarted = skills("countdown", 3);
+    expect(holdSkillsReading(held, restarted)).toBe(restarted);
+  });
+
   it("takes the new reading otherwise", () => {
     const down = skills("running", 3);
     expect(holdSkillsReading(skills("running", 4), down)).toBe(down);
