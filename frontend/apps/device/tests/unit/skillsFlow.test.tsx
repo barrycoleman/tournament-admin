@@ -27,7 +27,7 @@ function run(extra: Run = {}): Run {
   return {
     id: 40, field_id: 21, field_set_id: 5, team_id: 1, team_number: "101A", team_name: "Team 101A", skills_type: "driver",
     data: {}, item_meta: {}, version: 0, score: 0, follows_set: false, phase: "ready", deadline: null, paused: false,
-    remaining_seconds: null, ended_early: false, ...extra,
+    remaining_seconds: null, count_in_until: null, count_in_remaining: null, ended_early: false, ...extra,
   };
 }
 
@@ -230,6 +230,29 @@ describe("Skills flow: a run on the field", () => {
     renderFlow();
     expect(await screen.findByTestId("skills-timer")).toHaveTextContent("0:42");
     expect(screen.getByRole("button", { name: "Go to scoring →" })).toBeInTheDocument();
+  });
+
+  it("a run in the count-in reads Starting with the full time, offers Pause and End, then reads Running without a new read", async () => {
+    const until = new Date(Date.now() + 700).toISOString();
+    serve({ run: run({ phase: "countdown", paused: false, remaining_seconds: 60, count_in_until: until, deadline: new Date(Date.now() + 60_700).toISOString() }) });
+    renderFlow();
+    const timer = await screen.findByTestId("skills-timer");
+    expect(timer).toHaveTextContent("Starting… 1");
+    expect(screen.getByTestId("skills-clock")).toHaveTextContent("1:00");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End" }));
+    expect(screen.getByRole("group", { name: "End this field's timer?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByTestId("skills-timer")).toHaveTextContent("Running"));
+    expect(screen.getByTestId("skills-timer")).not.toHaveTextContent("Starting");
+  });
+
+  it("a paused count-in reads Paused and offers Resume", async () => {
+    serve({ run: run({ phase: "countdown", paused: true, remaining_seconds: 60, count_in_remaining: 1.5 }) });
+    renderFlow();
+    const timer = await screen.findByTestId("skills-timer");
+    expect(timer).toHaveTextContent("Paused");
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
   });
 
   it("an ended run opens scoring", async () => {

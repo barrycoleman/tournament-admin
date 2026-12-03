@@ -1207,6 +1207,7 @@
       "setAffects": "受影响的场地：{{count}}",
       "phase": {
         "ready": "就绪",
+        "countdown": "即将开始… {{seconds}}",
         "running": "进行中",
         "ended": "挑战结束"
       }
@@ -1266,6 +1267,7 @@
     "state": {
       "none": "无轮次",
       "ready": "就绪",
+      "countdown": "即将开始… {{seconds}}",
       "running": "进行中",
       "paused": "已暂停",
       "ended": "已结束",
@@ -1273,6 +1275,7 @@
     },
     "phase": {
       "ready": "就绪",
+      "countdown": "即将开始… {{seconds}}",
       "running": "进行中",
       "paused": "已暂停",
       "ended": "时间到"

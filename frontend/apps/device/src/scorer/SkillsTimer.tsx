@@ -4,6 +4,8 @@ import {
   TimerButtons,
   formatClock,
   humanize,
+  skillsClockPhase,
+  skillsCountInSeconds,
   timerSeconds,
   useClockNow,
   type SkillsRun,
@@ -22,9 +24,13 @@ export function useRunSeconds(run: SkillsRun, live: SkillsRunState, typeSeconds:
 /** The run's phase, and whether it is on the set's timer or its own. */
 export function RunPhase({ run }: { run: SkillsRun }) {
   const { t } = useTranslation();
+  const now = useClockNow();
+  const phase = skillsClockPhase({ ...run, ended_early: false }, now);
   return (
     <p className="skills-timer__phase">
-      {run.paused ? t("scoring.clock.paused") : t(`scoring.skills.phase.${run.phase}`, { defaultValue: humanize(run.phase) })}
+      {run.paused
+        ? t("scoring.clock.paused")
+        : t(`scoring.skills.phase.${phase}`, { defaultValue: humanize(phase), seconds: skillsCountInSeconds(run, now) ?? 0 })}
       {" · "}
       {run.follows_set ? t("scoring.skills.followsSet") : t("scoring.skills.alone")}
     </p>
@@ -39,12 +45,13 @@ export function RunPhase({ run }: { run: SkillsRun }) {
 export function RunTimerControls({ run, live }: { run: SkillsRun; live: SkillsRunState }) {
   const { t } = useTranslation();
   const scorerT = useScorerT();
+  const now = useClockNow();
   const [leaving, setLeaving] = useState<SkillsTimerAction | null>(null);
   return (
     <>
       <TimerButtons
         label={t("scoring.skills.fieldTimer")}
-        phase={run.phase}
+        phase={skillsClockPhase({ ...run, ended_early: false }, now)}
         paused={run.paused}
         t={scorerT}
         confirmHeadings={{ end: t("scoring.skills.endFieldHeading"), reset: t("scoring.skills.resetFieldHeading") }}

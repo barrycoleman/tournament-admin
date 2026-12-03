@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError, type ApiRequestOptions } from "../src/api-client";
 import type { ScoresheetField } from "../src/scoresheet";
 import { TimerButtons, timerSeconds } from "../src/scoring/SkillsRunPanel";
@@ -171,6 +171,19 @@ describe("skills timer in the count-in", () => {
     expect(within(panel).getByText(/^Running/)).toBeInTheDocument();
     expect(within(panel).queryByText(/Countdown/i)).not.toBeInTheDocument();
     expect(within(panel).getByTestId("skills-clock").textContent).not.toBe("1:00");
+  });
+
+  it("reads Starting with the seconds left in the count-in, and Paused when paused", async () => {
+    const counting = { phase: "countdown" as const, deadline: new Date(Date.now() + 62_900).toISOString(), count_in_until: new Date(Date.now() + 2_900).toISOString(), remaining_seconds: 60 };
+    run = { ...RUN, ...counting };
+    setTimer = { ...counting, paused: false };
+    renderPanel();
+    const panel = await screen.findByRole("region", { name: "Skills 1" });
+    expect(within(panel).getByText(/^Starting… 3/)).toBeInTheDocument();
+    cleanup();
+    run = { ...RUN, ...counting, paused: true, deadline: null, count_in_until: null, count_in_remaining: 1.5 };
+    renderPanel();
+    expect(within(await screen.findByRole("region", { name: "Skills 1" })).getByText(/^Paused/)).toBeInTheDocument();
   });
 
   it("offers Pause or Resume, End and Reset in the count-in, as while running", () => {

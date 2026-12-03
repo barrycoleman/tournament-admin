@@ -85,6 +85,7 @@ const EN: Record<string, string> = {
   "scoring.skills.discardHeading": "Discard this run? No attempt is used.",
   "scoring.skills.discardNow": "Discard run",
   "scoring.skills.phase.ready": "Ready",
+  "scoring.skills.phase.countdown": "Starting… {{seconds}}",
   "scoring.skills.phase.running": "Running",
   "scoring.skills.phase.ended": "Run over",
 };

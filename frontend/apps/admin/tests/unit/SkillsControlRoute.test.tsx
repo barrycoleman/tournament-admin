@@ -243,6 +243,33 @@ describe("Skills Control", () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/fields/31/skills-run", { method: "DELETE" }));
   });
 
+  it("reads Starting during a count-in, with Pause, End and Reset, and Paused once it is paused", async () => {
+    const counting = { phase: "countdown", deadline: inSeconds(62.9), remaining_seconds: 60, count_in_until: inSeconds(2.9) };
+    skillsSet.timer = { ...skillsSet.timer, ...counting };
+    skillsSet.fields[0] = { field_id: 31, name: "Skills 1", run: run({ ...counting }) };
+    renderRoute();
+    const set = await card();
+    const timer = within(set).getByRole("group", { name: "Set timer" });
+    expect(timer).toHaveTextContent("Starting… 3");
+    expect(timer).toHaveTextContent("1:00");
+    expect(within(timer).getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause", "End", "Reset"]);
+    const row = within(set).getByRole("row", { name: "Skills 1" });
+    expect(row).toHaveTextContent("Starting… 3");
+    expect(within(row).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "End" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Reset" })).toBeInTheDocument();
+  });
+
+  it("reads Paused for a paused count-in, keeping Resume", async () => {
+    const paused = { phase: "countdown", deadline: null, paused: true, remaining_seconds: 60, count_in_until: null, count_in_remaining: 1.5 };
+    skillsSet.fields[0] = { field_id: 31, name: "Skills 1", run: run({ ...paused }) };
+    renderRoute();
+    const row = within(await card()).getByRole("row", { name: "Skills 1" });
+    expect(row).toHaveTextContent("Paused");
+    expect(row).not.toHaveTextContent("Starting");
+    expect(within(row).getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  });
+
   it("asks before ending or resetting the set timer, naming how many fields it moves", async () => {
     skillsSet.timer = { ...skillsSet.timer, phase: "running", deadline: inSeconds(30) };
     skillsSet.fields[1] = {

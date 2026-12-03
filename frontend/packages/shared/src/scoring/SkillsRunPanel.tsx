@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../api-client";
 import { formatClock } from "../display/clock";
-import { skillsClockPhase, skillsClockSeconds } from "../display/skillsClock";
+import { skillsClockPhase, skillsClockSeconds, skillsCountInSeconds } from "../display/skillsClock";
 import { ScoresheetForm, defaultValues, type ScoresheetField, type ScoresheetTranslate } from "../scoresheet";
 import { scoringPaths } from "./api";
 import { humanize, useClockNow } from "./ClockControls";
@@ -187,7 +187,7 @@ export function SkillsRunPanel({
             {formatClock(timerSeconds(run, run.follows_set ? (timer?.run_seconds ?? null) : null, now))}
           </p>
           <p>
-            {run.paused ? t("scoring.clock.paused") : t(`scoring.skills.phase.${runPhase}`, { defaultValue: humanize(runPhase) })}
+            {run.paused ? t("scoring.clock.paused") : t(`scoring.skills.phase.${runPhase}`, { defaultValue: humanize(runPhase), seconds: skillsCountInSeconds(run, now) ?? 0 })}
             {" · "}
             {run.follows_set ? t("scoring.skills.followsSet") : t("scoring.skills.alone")}
           </p>

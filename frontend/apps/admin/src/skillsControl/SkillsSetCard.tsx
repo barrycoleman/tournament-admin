@@ -6,6 +6,7 @@ import {
   formatClock,
   skillsClockActions,
   skillsClockPhase,
+  skillsCountInSeconds,
   skillsClockSeconds,
   type ScoringSocket,
   type SkillsClockAction,
@@ -29,10 +30,10 @@ type PendingTimer =
   | { scope: "set"; action: "end" | "reset" }
   | { scope: "field"; action: "end" | "reset"; field: FieldRef; teamNumber: string };
 
-/** The phase label key: a paused running timer reads "paused". */
+/** The phase label key: a paused running timer, or a paused count-in, reads "paused". */
 function phaseKey(timer: SkillsClockState, now: number): string {
   const phase = skillsClockPhase(timer, now);
-  return phase === "running" && timer.paused ? "paused" : phase;
+  return (phase === "running" || phase === "countdown") && timer.paused ? "paused" : phase;
 }
 
 function rowStateKey(run: SkillsRun | null, last: SkillsAttemptRead | null, now: number): string {
@@ -144,7 +145,7 @@ export function SkillsSetCard({
           <p className="match-control__clock" data-testid={`set-clock-${fieldSet.id}`}>
             {formatClock(skillsClockSeconds(set.timer, now, set.timer.run_seconds))}
           </p>
-          <p>{t(`skillsControl.phase.${phaseKey(set.timer, now)}`)}</p>
+          <p>{t(`skillsControl.phase.${phaseKey(set.timer, now)}`, { seconds: skillsCountInSeconds(set.timer, now) ?? 0 })}</p>
           <div className="form-actions">
             <TimerButtons
               timer={set.timer}
@@ -198,7 +199,7 @@ export function SkillsSetCard({
                           })
                       : "—"}
                   </td>
-                  <td>{t(`skillsControl.state.${rowStateKey(run, last, now)}`)}</td>
+                  <td>{t(`skillsControl.state.${rowStateKey(run, last, now)}`, { seconds: (run && skillsCountInSeconds(run, now)) ?? 0 })}</td>
                   <td className="table__actions">
                     {run ? (
                       <div className="skills-set__row-actions">

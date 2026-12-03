@@ -1210,6 +1210,7 @@
       "setAffects": "Fields affected: {{count}}",
       "phase": {
         "ready": "Ready",
+        "countdown": "Starting… {{seconds}}",
         "running": "Running",
         "ended": "Run over"
       }
@@ -1269,6 +1270,7 @@
     "state": {
       "none": "No run",
       "ready": "Ready",
+      "countdown": "Starting… {{seconds}}",
       "running": "Running",
       "paused": "Paused",
       "ended": "Ended",
@@ -1276,6 +1278,7 @@
     },
     "phase": {
       "ready": "Ready",
+      "countdown": "Starting… {{seconds}}",
       "running": "Running",
       "paused": "Paused",
       "ended": "Time's up"

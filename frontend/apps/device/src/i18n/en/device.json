@@ -197,6 +197,7 @@
       "setAffects": "Fields affected: {{count}}",
       "phase": {
         "ready": "Ready",
+        "countdown": "Starting… {{seconds}}",
         "running": "Running",
         "ended": "Run over"
       }
