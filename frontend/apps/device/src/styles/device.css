@@ -5,6 +5,9 @@
   --device-accent: #2f5bd3;
   --device-banner-bg: #fff3cd;
   --device-banner-fg: #5c4400;
+  /* The scorer body's padding; full-bleed scorer bands cancel it with negative margins. */
+  --scorer-pad-x: 1rem;
+  --scorer-pad-y: 1.5rem;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -102,7 +105,7 @@ body {
 .scorer-menu__device { display: flex; flex-direction: column; margin: 0; padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--device-muted) 35%, transparent); }
 .scorer-menu__device-name { font-weight: 700; font-size: 1.25rem; }
 .scorer-menu__device-role { color: var(--device-muted); }
-.scorer-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 1.5rem 1rem; }
+.scorer-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: var(--scorer-pad-y) var(--scorer-pad-x); }
 .scorer-waiting { margin: 0; font-size: clamp(1.5rem, 4vw, 2.5rem); color: var(--device-muted); }
 .field-question { display: flex; flex-direction: column; gap: 1.5rem; width: 100%; max-width: 64rem; text-align: left; }
 .field-question__title { margin: 0; text-align: center; font-size: clamp(1.75rem, 4vw, 2.75rem); }

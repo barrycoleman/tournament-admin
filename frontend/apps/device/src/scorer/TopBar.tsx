@@ -26,6 +26,22 @@ export function TopBar({
   const [open, setOpen] = useState(false);
   const barRef = useRef<HTMLElement>(null);
 
+  // The bar is sticky and grows when the offline banner shows; sticky strips
+  // below it (the clock bar, the skills strip) read its height from this variable.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === "undefined") return undefined;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--scorer-topbar-height", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--scorer-topbar-height");
+    };
+  }, []);
+
   // An open menu closes on a tap anywhere outside the bar, or on Escape.
   useEffect(() => {
     if (!open) return undefined;
