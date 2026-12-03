@@ -58,6 +58,11 @@ test.describe.serial("scorer tablet: teamwork", () => {
     };
     return draft.alliances.find((entry) => entry.alliance_id === alliance.id)?.data ?? {};
   };
+  /** The tablet's clock lives in a sheet behind the clock bar's Timer button. */
+  const openTimer = async (page: Page) => {
+    await page.getByRole("button", { name: "Timer ▾" }).click();
+    return page.getByRole("dialog", { name: "Timer" });
+  };
   const chooseField = async (page: Page, name: string) => {
     await page.getByTestId("scorer-field-button").click();
     await page.getByTestId("field-question").getByRole("button", { name, exact: true }).click();
@@ -138,10 +143,15 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await tabletA.getByRole("button", { name: "Both", exact: true }).click();
     await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
 
-    await tabletA.getByRole("button", { name: "Start", exact: true }).click();
+    const startTime = (await tabletA.getByTestId("scoring-clock").textContent())!;
+    const sheet = await openTimer(tabletA);
+    await sheet.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(sheet).toHaveCount(0);
     await expect(tabletA.getByText("Autonomous", { exact: true })).toBeVisible({ timeout: 15_000 });
-    await tabletA.getByRole("button", { name: "End", exact: true }).click();
-    await tabletA.getByRole("button", { name: "End now" }).click();
+    await expect(tabletA.getByTestId("scoring-clock")).not.toHaveText(startTime, { timeout: 10_000 });
+    const endSheet = await openTimer(tabletA);
+    await endSheet.getByRole("button", { name: "End", exact: true }).click();
+    await endSheet.getByRole("button", { name: "End now" }).click();
     await expect(tabletA.getByText("Ended", { exact: true })).toBeVisible({ timeout: 10_000 });
     await increase(tabletA, "Red").click();
     await increase(tabletA, "Red").click();
@@ -159,7 +169,8 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(tabletA.getByText(/^Stopped early: 0:\d\d left$/)).toBeVisible();
     await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
 
-    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q1 now.")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Submitted ✓ Q1")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Only an admin can change it now.")).toBeVisible();
     await expect(tabletA.getByText("Up next on Field 1: Q4")).toBeVisible();
     await expect(tabletA.getByRole("heading", { name: "Q4 · Field 1" })).toBeVisible({ timeout: 6_000 });
     await expect(tabletA.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
@@ -171,18 +182,61 @@ test.describe.serial("scorer tablet: teamwork", () => {
     expect(scores.filter((score) => score.match_id === matches.Q1.id).flatMap((score) => score.teams).filter((team) => team.no_show)).toHaveLength(1);
   });
 
-  test("Stay here cancels the jump and goes to the match list", async () => {
+  test("Stay here keeps the saved screen, and Next match opens the next check teams screen", async () => {
     await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
     await increase(tabletA, "Red").click();
     await increase(tabletA, "Blue").click();
     await tabletA.getByRole("button", { name: "Review with teams →" }).click();
     await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
-    await expect(tabletA.getByText("Up next on Field 1: Q7")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Submitted ✓ Q4")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText(/^Red \w+ \w+: 3$/)).toBeVisible();
+    await expect(tabletA.getByText(/^Blue \w+ \w+: 3$/)).toBeVisible();
+    await expect(tabletA.getByText("Tie", { exact: true })).toBeVisible();
+    await expect(tabletA.getByText("Up next on Field 1: Q7")).toBeVisible();
     await tabletA.getByRole("button", { name: "Stay here" }).click();
-    await expect(row(tabletA, "Q7")).toHaveAttribute("aria-current", "true");
     await tabletA.waitForTimeout(3_500);
-    await expect(row(tabletA, "Q7")).toBeVisible();
+    await expect(tabletA.getByText("Submitted ✓ Q4")).toBeVisible();
+    await expect(tabletA.getByRole("button", { name: "Stay here" })).toHaveCount(0);
+    await expect(tabletA.getByRole("button", { name: "Back to matches" })).toBeVisible();
+    await tabletA.getByRole("button", { name: "Next match" }).click();
+    await expect(tabletA.getByRole("heading", { name: "Q7 · Field 1" })).toBeVisible();
+    await expect(tabletA.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
+    await tabletA.getByRole("button", { name: "← Matches" }).click();
+    await expect(row(tabletA, "Q7")).toHaveAttribute("aria-current", "true");
     await expect(row(tabletA, "Q4")).toContainText("Done");
+  });
+
+  test("the view switch changes sides mid-match without losing a value, and the first counter sits high on a tablet", async () => {
+    await row(tabletA, "Q7").click();
+    await tabletA.getByRole("button", { name: "Both", exact: true }).click();
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    const red = tabletA.getByRole("region", { name: "Red", exact: true });
+    const blue = tabletA.getByRole("region", { name: "Blue", exact: true });
+    await increase(tabletA, "Red").click();
+    await expect(red.getByText("Score so far: 3")).toBeVisible();
+
+    const switcher = tabletA.getByRole("group", { name: "Score which side" });
+    await switcher.getByRole("button", { name: "Red only" }).click();
+    await expect(switcher.getByRole("button", { name: "Red only" })).toHaveAttribute("aria-pressed", "true");
+    await expect(blue).toHaveCount(0);
+    await expect(red.getByText("Score so far: 3")).toBeVisible();
+    await switcher.getByRole("button", { name: "Blue only" }).click();
+    await expect(red).toHaveCount(0);
+    await switcher.getByRole("button", { name: "Both", exact: true }).click();
+    await expect(red.getByText("Score so far: 3")).toBeVisible();
+    await expect(blue).toBeVisible();
+
+    // On an 820 x 1180 tablet the first scoring control sits in the first viewport (top under 600)
+    // and the first counter button is fully on screen without scrolling.
+    await tabletA.setViewportSize({ width: 820, height: 1180 });
+    const flag = (await red.getByRole("checkbox", { name: /^No-show/ }).first().boundingBox())!;
+    expect(flag.y).toBeLessThan(600);
+    const plus = (await increase(tabletA, "Red").boundingBox())!;
+    expect(plus.y + plus.height).toBeLessThan(1180);
+    await tabletA.setViewportSize({ width: 1024, height: 768 });
+    await expect(tabletA.locator("p.save-status")).toHaveText("All changes saved ✓", { timeout: 10_000 });
+    await tabletA.getByRole("button", { name: "← Matches" }).click();
+    await expect(row(tabletA, "Q7")).toBeVisible();
   });
 
   test("leapfrog: a second roaming tablet's next skips the match the first has open", async () => {
@@ -231,8 +285,8 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(tabletA.getByText("Blue done ✓")).toBeVisible({ timeout: 10_000 });
     await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
     await expect(tabletA.getByRole("alertdialog", { name: "Not marked done" })).toHaveCount(0);
-    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeVisible({ timeout: 10_000 });
-    await expect(tabletB.getByText("Submitted ✓ Only an admin can change Q2 now.")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Submitted ✓ Q2")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletB.getByText("Submitted ✓ Q2")).toBeVisible({ timeout: 10_000 });
     // Without a field both go back to the list.
     await expect(row(tabletA, "Q3")).toBeVisible({ timeout: 6_000 });
     await expect(row(tabletB, "Q3")).toBeVisible({ timeout: 6_000 });
@@ -250,14 +304,14 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(row(tabletA, "Q3")).toBeVisible();
   });
 
-  test("offline while scoring: the banner shows, leaving asks first, and the change reaches the server once back", async ({ request }) => {
+  test("offline while scoring: the status chip shows, leaving asks first, and the change reaches the server once back", async ({ request }) => {
     await row(tabletA, "Q3").click();
     // The view is still Red only from the split test.
     await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
     await expect(increase(tabletA, "Red")).toBeVisible();
     await tabletA.route("**/api/**", (route) => route.abort());
     await increase(tabletA, "Red").click();
-    await expect(tabletA.getByText("Offline, changes not saved yet")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.locator("p.save-status")).toHaveText(/^Offline: \d+ changes? waiting$/, { timeout: 10_000 });
     expect(await draftOf(request, "Q3", "red")).not.toHaveProperty("high_balls", 1);
     // Leaving now would drop the change: the tablet asks first, and Stay keeps the match open.
     await tabletA.getByRole("button", { name: "← Matches" }).click();
@@ -268,7 +322,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(increase(tabletA, "Red")).toBeVisible();
     await tabletA.unroute("**/api/**");
     await expect.poll(async () => (await draftOf(request, "Q3", "red")).high_balls, { timeout: 15_000 }).toBe(1);
-    await expect(tabletA.getByText("Offline, changes not saved yet")).toHaveCount(0, { timeout: 10_000 });
+    await expect(tabletA.locator("p.save-status")).toHaveText("All changes saved ✓", { timeout: 10_000 });
     await tabletA.getByRole("button", { name: "← Matches" }).click();
     await expect(row(tabletA, "Q3")).toContainText("Started", { timeout: 10_000 });
   });
@@ -332,10 +386,10 @@ test.describe.serial("scorer tablet: teamwork", () => {
     // One Match strip with one Autonomous Winner control, whichever side a tablet shows.
     const matchA = tabletA.getByRole("region", { name: "Match", exact: true });
     const matchB = tabletB.getByRole("region", { name: "Match", exact: true });
-    await expect(tabletA.getByRole("radio", { name: "blue" })).toHaveCount(1);
-    await expect(matchA.getByRole("radio", { name: "tie" })).toBeChecked();
-    await matchA.getByRole("radio", { name: "blue" }).check();
-    await expect(matchB.getByRole("radio", { name: "blue" })).toBeChecked({ timeout: 10_000 });
+    await expect(tabletA.getByRole("radio", { name: "Blue" })).toHaveCount(1);
+    await expect(matchA.getByRole("radio", { name: "Tie" })).toBeChecked();
+    await matchA.getByRole("radio", { name: "Blue" }).check();
+    await expect(matchB.getByRole("radio", { name: "Blue" })).toBeChecked({ timeout: 10_000 });
     await expect(tabletA.getByRole("region", { name: "Red", exact: true }).getByRole("radio")).toHaveCount(0);
 
     await increase(tabletA, "Red").click();
@@ -351,7 +405,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(tabletA.getByRole("region", { name: "Blue", exact: true })).toContainText("Total: 16", { timeout: 10_000 });
     await expect(tabletA.getByRole("region", { name: "Red", exact: true })).toContainText("Total: 3");
     await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
-    await expect(tabletA.getByText("Submitted ✓ Only an admin can change Q9 now.")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByText("Submitted ✓ Q9")).toBeVisible({ timeout: 10_000 });
 
     // An audience TV on Last Scored Match.
     const tv = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();

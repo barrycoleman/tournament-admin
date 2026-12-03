@@ -174,6 +174,20 @@ test.describe.serial("scorer tablet: skills", () => {
     expect(await attemptsOf(request, "82B")).toHaveLength(3);
   });
 
+  test("Discard run in the scoring screen's timer sheet returns to the team list and uses no attempt", async ({ request }) => {
+    await teamRow("82B").click();
+    await tablet.getByRole("button", { name: "Autonomous", exact: true }).click();
+    await tablet.getByTestId("skills-timer").getByRole("button", { name: "Go to scoring →" }).click();
+    await tablet.getByTestId("skills-timer-strip").click();
+    const controls = tablet.getByRole("dialog", { name: "Field timer" });
+    await controls.getByRole("button", { name: "Discard run" }).click();
+    await controls.getByRole("group", { name: "Discard this run? No attempt is used." }).getByRole("button", { name: "Discard run" }).click();
+    await expect(teamRow("82B")).toContainText("Autonomous 3 left", { timeout: 10_000 });
+    await expect(controls).toHaveCount(0);
+    expect(await attemptsOf(request, "82B")).toHaveLength(3);
+    expect((await attemptsOf(request, "82B")).filter((entry) => entry.skills_type === "autonomous")).toHaveLength(0);
+  });
+
   test("a roaming tablet reaches a skills field through Skills… in the gear menu", async () => {
     await tablet.getByTestId("scorer-field-button").click();
     await tablet.getByRole("button", { name: "I move around (no field)" }).click();
