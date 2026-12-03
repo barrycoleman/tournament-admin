@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError, type ApiRequestOptions } from "../src/api-client";
 import type { ScoresheetField } from "../src/scoresheet";
+import { TimerButtons, timerSeconds } from "../src/scoring/SkillsRunPanel";
 import { SkillsRunPanel, createScoringHub, type ScoringRequest, type SkillsRun, type SkillsSet } from "../src/scoring";
 import { t } from "./scoringT";
 
@@ -13,7 +14,7 @@ const SCORE: ScoresheetField = {
 const RUN: SkillsRun = {
   id: 40, field_id: 3, field_set_id: 9, team_id: 7, team_number: "101A", team_name: "Rockets", skills_type: "driver",
   data: { score: 4 }, item_meta: { score: { device_name: "Admin", at: AT } }, version: 1, score: 4,
-  follows_set: true, phase: "ended", deadline: null, paused: false, remaining_seconds: 0, ended_early: false,
+  follows_set: true, phase: "ended", deadline: null, paused: false, remaining_seconds: 0, count_in_until: null, count_in_remaining: null, ended_early: false,
 };
 
 let run: SkillsRun | null;
@@ -22,7 +23,7 @@ let request: ReturnType<typeof vi.fn>;
 
 function skillsSet(): SkillsSet {
   return {
-    timer: { field_set_id: 9, skills_type: "driver", phase: "ended", deadline: null, paused: false, remaining_seconds: 0, run_seconds: 60, ended_early: false },
+    timer: { field_set_id: 9, skills_type: "driver", phase: "ended", deadline: null, paused: false, remaining_seconds: 0, count_in_until: null, count_in_remaining: null, run_seconds: 60, ended_early: false },
     fields: [{ field_id: 3, name: "Skills 1", run }],
   };
 }
@@ -134,5 +135,22 @@ describe("SkillsRunPanel", () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith("/api/fields/3/skills-run", { method: "DELETE" }));
     expect(await screen.findByText("No run on this field.")).toBeInTheDocument();
     expect(screen.queryByText(/^Saved:/)).not.toBeInTheDocument();
+  });
+});
+
+describe("skills timer in the count-in", () => {
+  it("shows the full run length through the count-in", () => {
+    const counting = { phase: "countdown" as const, deadline: "2026-10-19T10:01:03Z", paused: false, remaining_seconds: 60 };
+    expect(timerSeconds(counting, null, Date.parse(AT) + 1_000)).toBe(60);
+    expect(timerSeconds({ ...counting, paused: true, remaining_seconds: null }, 45, Date.parse(AT))).toBe(45);
+  });
+
+  it("offers Pause or Resume, End and Reset in the count-in, as while running", () => {
+    const heads = { end: "End?", reset: "Reset?" };
+    const { rerender } = render(<TimerButtons label="Timer" phase="countdown" paused={false} t={t} confirmHeadings={heads} onAction={() => {}} />);
+    const names = () => screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names()).toEqual(["Pause", "End run", "Reset timer"].map((n) => expect.stringContaining(n.split(" ")[0])));
+    rerender(<TimerButtons label="Timer" phase="countdown" paused t={t} confirmHeadings={heads} onAction={() => {}} />);
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
   });
 });

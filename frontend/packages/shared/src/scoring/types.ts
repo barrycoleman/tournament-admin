@@ -50,7 +50,7 @@ export interface SubmitViolation {
   messages: string[];
 }
 
-export type SkillsPhase = "ready" | "running" | "ended";
+export type SkillsPhase = "ready" | "countdown" | "running" | "ended";
 
 export interface SkillsSetTimer {
   field_set_id: number;
@@ -59,6 +59,8 @@ export interface SkillsSetTimer {
   deadline: string | null;
   paused: boolean;
   remaining_seconds: number | null;
+  count_in_until: string | null;
+  count_in_remaining: number | null;
   run_seconds: number | null;
   ended_early: boolean;
 }
@@ -81,6 +83,8 @@ export interface SkillsRun {
   deadline: string | null;
   paused: boolean;
   remaining_seconds: number | null;
+  count_in_until: string | null;
+  count_in_remaining: number | null;
   ended_early: boolean;
 }
 

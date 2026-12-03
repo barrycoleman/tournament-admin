@@ -25,6 +25,8 @@ export function timerSeconds(
   now: number
 ): number {
   if (timer.phase === "ended") return 0;
+  // The count-in shows the run's full length, which the server sends as the time left.
+  if (timer.phase === "countdown") return timer.remaining_seconds ?? fullLength ?? 0;
   if (timer.paused || timer.deadline === null) return timer.remaining_seconds ?? fullLength ?? 0;
   return Math.max(0, (Date.parse(timer.deadline) - now) / 1000);
 }
@@ -62,7 +64,7 @@ export function TimerButtons({
             {t("scoring.clock.start")}
           </button>
         )}
-        {phase === "running" &&
+        {(phase === "running" || phase === "countdown") &&
           (paused ? (
             <button className="btn btn-primary" type="button" onClick={() => act("resume")}>
               {t("scoring.clock.resume")}
@@ -72,7 +74,7 @@ export function TimerButtons({
               {t("scoring.clock.pause")}
             </button>
           ))}
-        {phase === "running" && (
+        {(phase === "running" || phase === "countdown") && (
           <button className="btn" type="button" onClick={() => setConfirming("end")}>
             {t("scoring.clock.end")}
           </button>

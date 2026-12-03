@@ -239,6 +239,32 @@ describe("skillsCues", () => {
     expect(skillsCues(skills("running", 50), null)).toEqual([]);
   });
 
+  it("counts a start in: beeps at 3, 2 and 1, then the start sound at the full run time", () => {
+    expect(skillsCues(skills("ready", 60), skills("countdown", 3))).toEqual([BEEP]);
+    expect(skillsCues(skills("countdown", 3), skills("countdown", 2))).toEqual([BEEP]);
+    expect(skillsCues(skills("countdown", 2), skills("countdown", 1))).toEqual([BEEP]);
+    expect(skillsCues(skills("countdown", 3), skills("countdown", 3))).toEqual([]);
+    expect(skillsCues(skills("countdown", 1), skills("running", 60))).toEqual([START]);
+  });
+
+  it("stops a count-in that is reset or ended early", () => {
+    expect(skillsCues(skills("countdown", 2), skills("ready", 60))).toEqual([STOP]);
+    expect(skillsCues(skills("countdown", 2), skills("ended", 60, { endedEarly: true }))).toEqual([STOP]);
+  });
+
+  it("plays nothing for a paused count-in", () => {
+    expect(skillsCues(skills("countdown", 3), skills("countdown", 2, { paused: true }))).toEqual([]);
+    expect(skillsCues(skills("countdown", 2, { paused: true }), skills("countdown", 2))).toEqual([]);
+  });
+
+  it("is silent for a new timer first seen part-way through its count-in, then beeps what is left", () => {
+    const other = { timerKey: "set:2" };
+    expect(skillsCues(skills("running", 30), skills("countdown", 2, other))).toEqual([]);
+    expect(skillsCues(skills("countdown", 2, other), skills("countdown", 1, other))).toEqual([BEEP]);
+    expect(skillsCues(skills("countdown", 1, other), skills("running", 60, other))).toEqual([START]);
+    expect(skillsCues(skills("running", 30), skills("countdown", 3, other))).toEqual([BEEP]);
+  });
+
   it("plays the start sound when a run starts", () => {
     expect(skillsCues(skills("ready", 60), skills("running", 60))).toEqual([START]);
   });

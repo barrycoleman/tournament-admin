@@ -36,7 +36,7 @@ export interface MatchReading {
 /** One reading of a skills timer, keyed so a different timer reads as new. */
 export interface SkillsReading {
   timerKey: string;
-  phase: "ready" | "running" | "ended";
+  phase: "ready" | "countdown" | "running" | "ended";
   whole: number;
   paused: boolean;
   endedEarly: boolean;
@@ -134,22 +134,36 @@ export function matchCues(prev: MatchReading | null, next: MatchReading | null, 
   return cues;
 }
 
-/** The cues between two readings of a skills timer: no count-in, one section. */
+/** The cues between two readings of a skills timer: a count-in, then one
+ * section. Like a match, a timer first seen part-way in plays nothing for
+ * what it missed. */
 export function skillsCues(prev: SkillsReading | null, next: SkillsReading | null): Cue[] {
   if (prev === null || next === null) return [];
-  // A new timer first seen already running: its start was missed.
-  if (prev.timerKey !== next.timerKey && next.phase === "running") return [];
-  const before = prev.timerKey === next.timerKey ? prev : { ...next, phase: "ready" as const, whole: 0, paused: false };
-  const wasLive = before.phase === "running";
+  const sameTimer = prev.timerKey === next.timerKey;
+  // A new timer first seen already running, or in a count-in that has begun: its start was missed.
+  if (!sameTimer && (next.phase === "running" || (next.phase === "countdown" && next.whole < COUNT_IN_SECONDS))) return [];
+  const before = sameTimer ? prev : { ...next, phase: "ready" as const, whole: 0, paused: false };
+  const wasRunning = before.phase === "running";
+  const wasLive = wasRunning || before.phase === "countdown";
 
   if (next.phase === "ended") return wasLive ? [ending(next.endedEarly)] : [];
   if (next.phase === "ready") return wasLive ? [STOP] : [];
   if (next.paused) return [];
-  // Reset and started again between two reads: the TV never saw it ready.
-  if (wasLive && next.whole > before.whole + MAX_JITTER_SECONDS) return [STOP, START];
 
-  const cues: Cue[] = wasLive ? [] : [START];
-  cues.push(...crossings(before.whole, wasLive, next.whole, sectionThresholds([], null)));
+  if (next.phase === "countdown") {
+    // Reset and started again between two reads: the TV never saw it ready.
+    const restarted = wasRunning ? [STOP] : [];
+    const nextWhole = Math.min(next.whole, COUNT_IN_SECONDS);
+    const beforeWhole = Math.min(before.whole, COUNT_IN_SECONDS);
+    const changed = before.phase !== "countdown" || beforeWhole !== nextWhole;
+    return changed && nextWhole > 0 ? [...restarted, BEEP] : restarted;
+  }
+
+  // Reset and started again between two reads: the TV never saw it ready.
+  if (wasRunning && next.whole > before.whole + MAX_JITTER_SECONDS) return [STOP, START];
+
+  const cues: Cue[] = wasRunning ? [] : [START];
+  cues.push(...crossings(before.whole, wasRunning, next.whole, sectionThresholds([], null)));
   return cues;
 }
 

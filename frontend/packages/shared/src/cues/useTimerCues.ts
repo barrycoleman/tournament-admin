@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import { remainingSeconds } from "../display/clock";
 import { latestStartedMatchForFieldSet } from "../display/matchOrder";
-import { skillsClockPhase, skillsClockSeconds, type SkillsClockState } from "../display/skillsClock";
+import { skillsClockPhase, skillsCountInSeconds, skillsClockSeconds, type SkillsClockState } from "../display/skillsClock";
 import type { LiveMatch } from "../display/types";
-import { holdMatchReading, holdSkillsReading, matchCues, skillsCues, timeoutCues, type Cue, type MatchReading, type Moment, type SkillsReading } from "./cues";
+import { COUNT_IN_SECONDS, holdMatchReading, holdSkillsReading, matchCues, skillsCues, timeoutCues, type Cue, type MatchReading, type Moment, type SkillsReading } from "./cues";
 import { useCueTrigger, useHeldReading } from "./useCueTrigger";
 import { useServerNow } from "./serverClock";
 
@@ -50,11 +50,13 @@ export function useMatchReadingFrom(
  * reads as new. */
 export function useSkillsReading(timer: SkillsClockState | null, timerKey: string): SkillsReading | null {
   const now = useServerNow(READ_MS);
-  const reading: SkillsReading | null = timer
+  const phase = timer ? skillsClockPhase(timer, now) : null;
+  const reading: SkillsReading | null = timer && phase
     ? {
         timerKey,
-        phase: skillsClockPhase(timer, now) as SkillsReading["phase"],
-        whole: wholeSeconds(skillsClockSeconds(timer, now, null)),
+        phase,
+        // Through a count-in the whole seconds are the count-in's, as a match's are.
+        whole: phase === "countdown" ? skillsCountInSeconds(timer, now) ?? COUNT_IN_SECONDS : wholeSeconds(skillsClockSeconds(timer, now, null)),
         paused: timer.paused,
         endedEarly: timer.ended_early,
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skillsClockActions, skillsClockPhase, skillsClockSeconds, type SkillsClockState } from "../src";
+import { skillsClockActions, skillsCountInSeconds, skillsClockPhase, skillsClockSeconds, type SkillsClockState } from "../src";
 
 const NOW = Date.parse("2026-11-07T16:00:00Z");
 const at = (ms: number) => new Date(NOW + ms).toISOString();
@@ -46,5 +46,45 @@ describe("skills clock", () => {
       "reset",
     ]);
     expect(skillsClockActions(timer({ phase: "ended" }), NOW)).toEqual(["reset"]);
+  });
+
+  describe("count-in", () => {
+    const countIn = (extra: Partial<SkillsClockState> = {}) =>
+      timer({ phase: "countdown", count_in_until: at(2_800), deadline: at(62_800), remaining_seconds: 60, ...extra });
+
+    it("reads the full run length and 3 seconds at the start", () => {
+      const t = countIn();
+      expect(skillsClockPhase(t, NOW)).toBe("countdown");
+      expect(skillsCountInSeconds(t, NOW)).toBe(3);
+      expect(skillsClockSeconds(t, NOW, 60)).toBe(60);
+      expect(skillsClockActions(t, NOW)).toEqual(["pause", "end", "reset"]);
+    });
+
+    it("counts the last seconds of the count-in down", () => {
+      expect(skillsCountInSeconds(countIn(), NOW + 2_500 - 0)).toBe(1);
+      expect(skillsCountInSeconds(countIn(), NOW + 1_000)).toBe(2);
+    });
+
+    it("moves to running at count_in_until from the same read, counting the run down", () => {
+      const t = countIn();
+      expect(skillsClockPhase(t, NOW + 2_900)).toBe("running");
+      expect(skillsCountInSeconds(t, NOW + 2_900)).toBeNull();
+      expect(skillsClockSeconds(t, NOW + 2_900, 60)).toBeCloseTo(59.9, 5);
+      expect(skillsClockActions(t, NOW + 2_900)).toEqual(["pause", "end", "reset"]);
+      expect(skillsClockPhase(t, NOW + 62_900)).toBe("ended");
+    });
+
+    it("holds a paused count-in", () => {
+      const t = countIn({ paused: true, count_in_until: null, count_in_remaining: 1.2 });
+      expect(skillsClockPhase(t, NOW + 99_000)).toBe("countdown");
+      expect(skillsCountInSeconds(t, NOW)).toBe(2);
+      expect(skillsClockSeconds(t, NOW, 60)).toBe(60);
+      expect(skillsClockActions(t, NOW)).toEqual(["resume", "end", "reset"]);
+    });
+
+    it("has no count-in seconds outside a count-in", () => {
+      expect(skillsCountInSeconds(timer(), NOW)).toBeNull();
+      expect(skillsCountInSeconds(timer({ phase: "running", deadline: at(5_000) }), NOW)).toBeNull();
+    });
   });
 });
