@@ -5,6 +5,17 @@ import QRCode from "qrcode";
 import { apiRequest } from "@tournament-admin/shared";
 import type { ServerInfo } from "../types";
 
+/**
+ * The link a device on this network opens to pair: the server's LAN address
+ * with the port this admin page itself was reached on (the server's own port
+ * in production, the dev server's in development, where the server's port
+ * would miss the device app), at /pair.
+ */
+export function deviceUrl(address: string, location: Pick<Location, "protocol" | "port">): string {
+  const port = location.port ? `:${location.port}` : "";
+  return `${location.protocol}//${address}${port}/pair`;
+}
+
 /** The addresses a device on this network can open, each with a QR code. */
 export function ServerInfoPanel() {
   const { t } = useTranslation();
@@ -19,7 +30,7 @@ export function ServerInfoPanel() {
     for (const address of data.addresses) {
       const canvas = canvasRefs.current[address];
       if (canvas) {
-        void QRCode.toCanvas(canvas, `http://${address}:${data.port}`);
+        void QRCode.toCanvas(canvas, deviceUrl(address, window.location));
       }
     }
   }, [data]);
@@ -38,7 +49,7 @@ export function ServerInfoPanel() {
               }}
             />
             <p>
-              {t("devicesDisplays.serverInfoAddressLabel")}: {address}:{data.port}
+              {t("devicesDisplays.serverInfoAddressLabel")}: {deviceUrl(address, window.location).replace(/^https?:\/\//, "")}
             </p>
           </div>
         ))}

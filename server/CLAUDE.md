@@ -1427,7 +1427,10 @@ alone.
 addresses (`network.py`'s `enumerate_lan_addresses`, via `psutil`'s
 `net_if_addrs()`), with common virtual/container/VPN adapters (`docker*`,
 `br-*`, `veth*`, `tun*`, `tap*`, `vmnet*`, `virbr*`, `utun*`, `ppp*`,
-`vboxnet*`, `zt*`) filtered out by interface name — a plain
+`vboxnet*`, `zt*`) filtered out by interface name, and any interface
+`psutil`'s `net_if_stats()` flags as loopback dropped too, aliases
+included (`lo:<label>` is judged by `lo`), since a private address added to
+the loopback interface reaches no other device — a plain
 loopback/link-local IP-range filter isn't enough, since a Docker bridge
 or an active VPN tunnel both present as ordinary private-range IPv4
 addresses that plain range-filtering can't tell apart from the real
@@ -1435,9 +1438,10 @@ venue LAN interface (verified against this project's own dev machine,
 which has both). `psutil` was picked over a stdlib-only approach
 (hostname-based lookup) specifically because the stdlib approach fails
 outright on the common Debian/Ubuntu default of mapping the hostname to
-`127.0.1.1` in `/etc/hosts` — not a rare edge case. This is what a future
-admin UI uses to show its own LAN-reachable address(es)/port (e.g. as a
-QR code) so other devices on the venue network can find it — filtering
+`127.0.1.1` in `/etc/hosts` — not a rare edge case. The admin's Devices
+& displays page shows one QR code per address, linking to `/pair` on the
+port the admin page itself was reached on (equal to `port` in production;
+the dev server's port in development) — filtering
 is still best-effort and can occasionally miss or include the wrong
 interface on an unusual setup.
 

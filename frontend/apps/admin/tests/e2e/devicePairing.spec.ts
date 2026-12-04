@@ -86,6 +86,16 @@ test.describe.serial("device pairing", () => {
     await expect(admin.getByLabel("Device name")).not.toHaveValue("");
   });
 
+  test("the connect panel's addresses open /pair through the port the admin page is on", async ({ browser }) => {
+    const admin = await adminPage(browser);
+    const panel = admin.locator("section.panel").filter({ has: admin.getByRole("heading", { name: "Connect a device on this network" }) });
+    await expect(panel).toBeVisible();
+    // The LAN addresses depend on the machine; every one must use this page's port and /pair.
+    const labels = await panel.locator("p").allInnerTexts();
+    for (const label of labels) expect(label).toMatch(/^Address: \d+\.\d+\.\d+\.\d+:5192\/pair$/);
+    await expect(panel.locator("canvas")).toHaveCount(labels.length);
+  });
+
   test("an unknown or expired code is refused", async ({ browser }) => {
     const admin = await adminPage(browser);
     await admin.getByLabel("Pairing code").fill("AAA AAA");

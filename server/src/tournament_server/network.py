@@ -83,14 +83,33 @@ def _is_likely_virtual_interface(name: str) -> bool:
     return any(lowered.startswith(prefix) for prefix in _VIRTUAL_INTERFACE_PREFIXES)
 
 
+def _loopback_interface_names() -> set[str]:
+    """Interfaces the OS flags as loopback. An address added to one (a
+    private alias on Linux's "lo", say) passes the IP checks, but no other
+    device can reach it. Best-effort: older psutil versions have no flags,
+    and a failed stats call simply filters nothing."""
+    try:
+        stats = psutil.net_if_stats()
+    except Exception:
+        return set()
+    return {
+        name
+        for name, stat in stats.items()
+        if "loopback" in str(getattr(stat, "flags", "")).split(",")
+    }
+
+
 def enumerate_lan_addresses() -> list[str]:
     """Returns this machine's own non-loopback, non-link-local IPv4
     addresses, excluding common virtual/container/VPN adapters by
     interface name (docker bridges, tun/tap, veth, etc.) — best-effort,
     can still include or miss an address on an unusual setup."""
     addresses: list[str] = []
+    loopback_interfaces = _loopback_interface_names()
     for interface_name, interface_addresses in psutil.net_if_addrs().items():
-        if _is_likely_virtual_interface(interface_name):
+        # A Linux alias ("lo:label") belongs to the interface before the colon.
+        base_name = interface_name.split(":", 1)[0]
+        if _is_likely_virtual_interface(interface_name) or base_name in loopback_interfaces:
             continue
         for addr in interface_addresses:
             if addr.family != socket.AF_INET:

@@ -221,3 +221,38 @@ def test_enumerate_lan_addresses_ignores_non_ipv4_families(monkeypatch):
     addresses = enumerate_lan_addresses()
 
     assert addresses == ["192.168.1.20"]
+
+
+def _fake_stats(flags: str):
+    return types.SimpleNamespace(isup=True, duplex=0, speed=0, mtu=65536, flags=flags)
+
+
+def test_enumerate_lan_addresses_excludes_extra_addresses_on_the_loopback_interface(monkeypatch):
+    # A private address added to the loopback interface (here 192.168.64.1
+    # on "lo", seen on this project's dev machine) passes the IP checks but
+    # no other device can reach it, so it must not get a QR code.
+    fake_interfaces = {
+        "lo": [_fake_addr("127.0.0.1"), _fake_addr("192.168.64.1")],
+        # A Linux alias ("<interface>:<label>") is listed on its own, with no stats of its own.
+        "lo:dev": [_fake_addr("192.168.65.1")],
+        "enx8cae4cdeac07": [_fake_addr("192.168.68.90")],
+    }
+    monkeypatch.setattr(psutil, "net_if_addrs", lambda: fake_interfaces)
+    monkeypatch.setattr(
+        psutil,
+        "net_if_stats",
+        lambda: {"lo": _fake_stats("up,loopback,running"), "enx8cae4cdeac07": _fake_stats("up,broadcast,running,multicast")},
+    )
+
+    assert enumerate_lan_addresses() == ["192.168.68.90"]
+
+
+def test_enumerate_lan_addresses_keeps_addresses_when_interface_stats_fail(monkeypatch):
+    monkeypatch.setattr(psutil, "net_if_addrs", lambda: {"eth0": [_fake_addr("192.168.1.20")]})
+
+    def broken():
+        raise OSError("no stats")
+
+    monkeypatch.setattr(psutil, "net_if_stats", broken)
+
+    assert enumerate_lan_addresses() == ["192.168.1.20"]
