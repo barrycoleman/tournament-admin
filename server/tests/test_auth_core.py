@@ -36,7 +36,7 @@ def _db(tmp_path):
     return make_session_factory(engine)()
 
 
-def test_roles_are_the_six_fixed_names():
+def test_roles_are_the_fixed_names():
     assert ROLES == (
         "admin",
         "scorer",
@@ -45,6 +45,7 @@ def test_roles_are_the_six_fixed_names():
         "attendee",
         "display_device",
         "front_desk",
+        "inspector",
     )
 
 

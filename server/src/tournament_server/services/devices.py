@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from tournament_server.models.event import Event
 
-PAIRABLE_ROLES = ("scorer", "referee", "judge", "front_desk", "display_device")
+PAIRABLE_ROLES = ("scorer", "referee", "judge", "front_desk", "display_device", "inspector")
 SCORING_ROLES = ("scorer", "referee")
 NEVER_IDLE_ROLES = ("display_device",)
 

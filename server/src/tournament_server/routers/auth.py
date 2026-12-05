@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from tournament_server.auth import (
     ACCESS_TOKEN_LIFETIME_SECONDS,
+    PASSWORD_ROLES,
     REFRESH_TOKEN_LIFETIME,
-    ROLES,
     create_access_token,
     decrypt_password,
     encrypt_password,
@@ -71,7 +71,7 @@ def _issue_tokens(db: Session, role: str, label: str | None) -> TokenResponse:
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    if payload.role not in ROLES:
+    if payload.role not in PASSWORD_ROLES:
         raise HTTPException(status_code=422, detail=f"Unknown role: {payload.role!r}")
     credential = _get_credential(db, payload.role)
     if credential is None or not verify_password(payload.password, credential.password_hash):
@@ -140,7 +140,7 @@ def change_password(
     db: Session = Depends(get_db),
     _role: str = Depends(require_admin),
 ) -> Response:
-    if role not in ROLES:
+    if role not in PASSWORD_ROLES:
         raise HTTPException(status_code=422, detail=f"Unknown role: {role!r}")
     credential = _get_credential(db, role)
     if credential is None:
@@ -170,7 +170,7 @@ def read_password(
     db: Session = Depends(get_db),
     _role: str = Depends(require_admin),
 ) -> RolePasswordRead:
-    if role not in ROLES:
+    if role not in PASSWORD_ROLES:
         raise HTTPException(status_code=422, detail=f"Unknown role: {role!r}")
     credential = _get_credential(db, role)
     if credential is None:

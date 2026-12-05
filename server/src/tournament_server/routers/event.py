@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from tournament_server.auth import (
-    ROLES,
+    PASSWORD_ROLES,
     encrypt_password,
     get_password_encryption_key,
     hash_password,
@@ -64,7 +64,7 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> EventRe
     db.flush()  # populates event.id, needed by the Division row below
     db.add(Division(event_id=event.id, name="Division 1"))
     password_hash = hash_password(payload.password)
-    for role in ROLES:
+    for role in PASSWORD_ROLES:
         db.add(
             RoleCredential(
                 role=role, password_hash=password_hash, password_encrypted=password_encrypted

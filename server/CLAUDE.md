@@ -418,6 +418,58 @@ Skills rankings are never stored. `GET /api/skills/rankings?tab={overall|<type>}
 - **The season** uses each team's single best session (the greatest key, and the earlier session by date then id when two are equal), never a mix.
 - Equal keys share a rank (1, 2, 2, 4), ordered by team number.
 
+## Inspections
+
+See `docs/superpowers/specs/2026-12-04-robot-inspections-design.md`.
+`services/inspections.py` holds every rule; the routes are
+`routers/inspections.py`.
+
+**The checklist.** `GET /api/event/inspection` (any role) returns `{mode,
+game_items | null, items}` (`items` is the effective list, empty when off);
+`PUT` (admin, `{mode, items?, reset?}`, `extra=forbid`) sets `game`, `custom`
+or `off`. `Event.inspection_mode` null reads as `game` when the plugin has a
+list and `off` otherwise; `game` without a game list reads as `off` and
+setting it is a 422. Custom items keep their keys; new ones get short random
+keys. A change broadcasts `inspection_checklist_changed {}` to every socket.
+
+**Records.** `InspectionRecord` (one per session and team, created on the
+first save that stores something) has `status` (`not_started | partial |
+passed | field_fail`), `checked_keys`, `notes`, `updated_at`, `updated_by`
+(the device name, or "Admin"). `InspectionChange` is its history (`action`,
+`status_after`, `actor`, `reason`, `at`). A team with no record reads as
+`not_started` (`status_of`). Ticks are stored by key; a key no longer in the
+effective list is ignored in counts and reads, and dropped on the next save.
+Editing the checklist never changes a status. Deleting a session deletes its
+records and history (`delete_session_inspections`, called from
+`services/deletion.delete_session`); a team with a record always has a
+check-in row, which already blocks deleting it.
+
+**Routes** (`/api/sessions/{session_id}/inspections`; an unknown session or
+team is a 404):
+- `GET ""` (any role): `{enabled, item_count, teams: [{team_id, status,
+  checked_count, updated_at, updated_by}], totals: {checked_in, passed,
+  partial, not_started, field_fail}}`, only teams checked in for the session,
+  by team number (natural order). Still listed when inspection is off.
+- `GET "/{team_id}"` (inspector, scorer, referee, front desk, admin): the
+  record with `checked_keys`, `notes` and `history` (newest first).
+- `PUT "/{team_id}"` (`device_auth.require_inspection_actor`: an admin, or a
+  paired inspector device), `{action: partial | complete | cancel,
+  checked_keys, notes (max 2000)}`, `extra=forbid`. Refused 409 "Inspection is
+  off.", 409 "This team isn't checked in for this session.", 422 "Tick every
+  item before completing." (complete without every current key). Keys are
+  filtered to the checklist and de-duplicated in checklist order. `cancel`
+  sets `not_started` and clears ticks and notes; `complete` sets `passed`;
+  `partial` with no ticks and blank notes sets `not_started`, otherwise
+  `partial`. Every save writes one history row, except a save that leaves a
+  team that was already `not_started` (or had no record) at `not_started`,
+  which writes nothing. Last save wins.
+
+`device_auth.require_field_actor` (an admin, or a paired scorer or referee,
+with `require_paired_scoring_device`'s refusals) returns the name a field
+action is attributed to. Every save broadcasts `inspection_changed
+{session_id, team_id}` via `broadcast_for_session`. Records and history go
+through the audit log as usual.
+
 ## Awards
 
 Awards are defined per session (`awards`, ordered by `position`). An award is `judged` (people choose the winner) or `performance` (its winners come from a source at a placement). `scope` is `event` (one slot) or `division` (one slot per division in `division_ids`; `[]` means every division). Sources live in `services/award_sources.py`'s `SOURCES` registry: `teamwork_ranking` (stored `Ranking` rows; `basis` session or season), `finals` (the session's newest bracket for the division; score chase by `FinalsResult.rank`, provisional until complete; single elimination by the round an alliance lost in, then seed), `skills_overall` and `skills_type` (`services/skills.compute_rankings`, filtered to the division and renumbered). In a single-division event the schedule, rankings and finals carry no division id, so for the sole division `teamwork_ranking` and `finals` also match null-division rows (`award_sources._division_match`). Teamwork ranking and finals require division scope; finals require session basis. Automatic winners are computed on read and stored only when an admin finalizes the session (`sessions.awards_finalized_at`), as `award_winners` rows with origin `finalized`; judged entries and admin overrides are stored as `judged` and `override` rows. While a session's awards are finalized, every award write for it returns 409 until `POST .../awards/unfinalize`, which deletes only the `finalized` rows. Admins do everything; judges may set and clear judged slots only (`PUT/DELETE /api/awards/{id}/slots/{division id|event}`); every role can read the awards, the team history, and `GET /api/sessions/{id}/awards.csv`. The CSV prefixes `'` to any cell starting with `=`, `+`, `-`, `@`, tab or CR, so a spreadsheet shows it as text instead of running it as a formula (the same guard the admin UI's team CSV export uses). Every write broadcasts `awards_changed {session_id}` with `broadcast_for_session`. A performance award can only be created or edited when it can ever have a winner (`awards.availability_error`): a game plugin must be selected, and skills sources need skills challenges on (event-scope skills awards get their own detail); changing the game plugin lists the awards this affects in the dry-run preview.
@@ -781,7 +833,7 @@ the exact same `division_id` as the request (including `null` matching
 ## Device pairing
 
 See `docs/superpowers/specs/2026-10-13-device-pairing-design.md`. A tablet
-or TV becomes a scorer, referee, judge, front-desk or display device by
+or TV becomes a scorer, referee, judge, front-desk, inspector or display device by
 being **paired**: it shows a code, an admin types the code into the admin
 UI with a role and a name, and the device is signed in from then on. The
 pairable roles are exactly `PAIRABLE_ROLES` (`services/devices.py`);
@@ -1222,6 +1274,13 @@ Live-scoring events:
 - `scorer_binding_changed` — `{device_id}`, to admins and that device, on every
   binding change.
 
+Inspection events:
+
+- `inspection_changed` — `{session_id, team_id}` (via `broadcast_for_session`),
+  after every inspection save.
+- `inspection_checklist_changed` — `{}`, to every socket (`broadcast_all`),
+  after a checklist or mode change.
+
 The active-session channel records each socket's role, so these role-filtered
 events go only to the roles listed above.
 
@@ -1610,9 +1669,12 @@ password when a tournament already exists in the allowlist).
 
 - Real authentication now exists — see
   `docs/superpowers/specs/2026-09-03-real-authentication-design.md`.
-  Seven roles (`admin`, `scorer`, `judge`, `referee`, `attendee`,
-  `display_device`, `front_desk`) share one password per event until the
-  Admin differentiates them; every endpoint requires a bearer JWT via
+  Eight roles (`admin`, `scorer`, `judge`, `referee`, `attendee`,
+  `display_device`, `front_desk`, `inspector`). All but `inspector`
+  (`auth.PASSWORD_ROLES`) share one password per event until the
+  Admin differentiates them; `inspector` is a paired device role only, with
+  no `RoleCredential` row, and `POST /api/auth/login` and the
+  `/api/auth/passwords/{role}` routes answer 422 "Unknown role" for it; every endpoint requires a bearer JWT via
   `tournament_server.auth.require_role(...)`, with `admin` always
   passing regardless of what a given endpoint's allowed-roles list says.
   `front_desk` (added for the session check-in feature) has the same
@@ -1626,9 +1688,9 @@ password when a tournament already exists in the allowlist).
   startup self-heal (called from `create_app()`, right alongside the
   `assign_sole_division`/zero-division self-heal above) that gives any
   event database missing a `RoleCredential` row for a role in
-  `auth.ROLES` one, idempotently — this is what an existing,
+  `auth.PASSWORD_ROLES` one, idempotently — this is what an existing,
   pre-`front_desk` database needs to gain that role without manual
-  intervention, and it's written generically (iterates `ROLES`, not
+  intervention, and it's written generically (iterates `PASSWORD_ROLES`, not
   hardcoded to `"front_desk"`) so the *next* role this project ever adds
   self-heals the same way for free. A backfilled role's password (both
   `password_hash` and `password_encrypted`) is copied verbatim from that

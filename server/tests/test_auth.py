@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from auth_helpers import TEST_PASSWORD, bearer, login_as
-from tournament_server.auth import ROLES, hash_password
+from tournament_server.auth import PASSWORD_ROLES, hash_password
 from tournament_server.models.auth_session import AuthSession
 from tournament_server.models.event import Event
 from tournament_server.models.role_credential import RoleCredential
@@ -17,7 +17,7 @@ def _seed_event_and_credentials(app, password: str = TEST_PASSWORD) -> None:
     try:
         db.add(Event(name="Regional Qualifier"))
         password_hash = hash_password(password)
-        for role in ROLES:
+        for role in PASSWORD_ROLES:
             db.add(RoleCredential(role=role, password_hash=password_hash))
         db.commit()
     finally:
@@ -32,9 +32,9 @@ def _raw_client(client: TestClient) -> TestClient:
     return raw
 
 
-def test_login_succeeds_for_every_role(client):
+def test_login_succeeds_for_every_password_role(client):
     raw = _raw_client(client)
-    for role in ROLES:
+    for role in PASSWORD_ROLES:
         response = raw.post(
             "/api/auth/login", json={"role": role, "password": TEST_PASSWORD}
         )
@@ -367,12 +367,12 @@ def test_session_revoke_rejects_unknown_id(client):
     assert response.status_code == 404
 
 
-def test_event_creation_seeds_all_six_roles_with_the_shared_password(client):
+def test_event_creation_seeds_every_password_role_with_the_shared_password(client):
     raw = TestClient(client.app)
     raw.post(
         "/api/event", json={"name": "Regional Qualifier", "password": TEST_PASSWORD}
     )
-    for role in ROLES:
+    for role in PASSWORD_ROLES:
         response = raw.post(
             "/api/auth/login", json={"role": role, "password": TEST_PASSWORD}
         )

@@ -31,7 +31,11 @@ ROLES = (
     "attendee",
     "display_device",
     "front_desk",
+    "inspector",
 )
+# Roles that sign in with a role password. The inspector is a paired
+# device role only, like the field tablets, so it has no password.
+PASSWORD_ROLES = tuple(r for r in ROLES if r != "inspector")
 
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_LIFETIME = dt.timedelta(minutes=30)

@@ -28,6 +28,7 @@ from tournament_server.models.score_record import ScoreRecord
 from tournament_server.models.session import TournamentSession
 from tournament_server.models.skills import SkillsAttempt
 from tournament_server.services import displays, drafts
+from tournament_server.services.inspections import delete_session_inspections
 
 
 def delete_matches(db: Session, matches: Iterable[Match]) -> None:
@@ -154,6 +155,7 @@ def delete_session(db: Session, session_obj: TournamentSession) -> bool:
     the event's active session, which is cleared if so."""
     session_id = session_obj.id
     delete_session_awards(db, session_id)
+    delete_session_inspections(db, session_id)
     for bracket in db.execute(
         select(FinalsBracket).where(FinalsBracket.session_id == session_id)
     ).scalars().all():

@@ -37,7 +37,7 @@ def test_disabled_wins_over_idle_and_display():
 
 
 def test_pairable_roles_exclude_admin_and_attendee():
-    assert rules.PAIRABLE_ROLES == ("scorer", "referee", "judge", "front_desk", "display_device")
+    assert rules.PAIRABLE_ROLES == ("scorer", "referee", "judge", "front_desk", "display_device", "inspector")
     assert rules.SCORING_ROLES == ("scorer", "referee")
 
 

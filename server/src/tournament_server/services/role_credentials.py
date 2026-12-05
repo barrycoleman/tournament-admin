@@ -3,13 +3,13 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tournament_server.auth import ROLES
+from tournament_server.auth import PASSWORD_ROLES
 from tournament_server.models.role_credential import RoleCredential
 
 
 def backfill_role_credentials(db: Session) -> None:
-    """Ensures every role in ROLES has a RoleCredential row, for an event
-    database that existed before a role was added to ROLES (e.g.
+    """Ensures every role in PASSWORD_ROLES has a RoleCredential row, for an event
+    database that existed before a role was added to PASSWORD_ROLES (e.g.
     front_desk). A backfilled row's password is copied from the current
     `admin` credential (both password_hash and password_encrypted) --
     mirroring POST /api/event's own original behavior of every role
@@ -20,7 +20,7 @@ def backfill_role_credentials(db: Session) -> None:
     existing_roles = {
         row for row in db.execute(select(RoleCredential.role)).scalars().all()
     }
-    missing_roles = [role for role in ROLES if role not in existing_roles]
+    missing_roles = [role for role in PASSWORD_ROLES if role not in existing_roles]
     if not missing_roles:
         return
     admin_credential = db.execute(
