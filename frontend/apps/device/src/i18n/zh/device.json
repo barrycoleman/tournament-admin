@@ -212,7 +212,8 @@
     "referee": "裁判",
     "judge": "评委",
     "front_desk": "签到",
-    "display_device": "显示屏"
+    "display_device": "显示屏",
+    "inspector": "检查员"
   },
   "display": {
     "live": "实时",
@@ -308,5 +309,33 @@
       "alliance_selection": "联盟选择",
       "logo": "标志"
     }
+  },
+  "inspection": {
+    "status": {
+      "not_started": "未开始",
+      "partial": "部分完成",
+      "passed": "已通过",
+      "field_fail": "场上未通过",
+      "notInspected": "未检查"
+    },
+    "checkAll": "全部勾选",
+    "notes": "备注",
+    "cancel": "取消",
+    "partial": "部分完成",
+    "complete": "完成",
+    "cancelConfirm": "清除这次检查？",
+    "cancelConfirmYes": "是，清除",
+    "keep": "保留",
+    "lastSaved": "最后由 {{by}} 于 {{time}} 保存",
+    "back": "返回",
+    "noItems": "此检查清单没有项目。"
+  },
+  "inspector": {
+    "teams": "待检查的队伍",
+    "search": "按队伍编号搜索",
+    "noTeams": "还没有已签到的队伍。",
+    "waitingSession": "等待组织者开始一个场次",
+    "off": "本次赛事已关闭检查。",
+    "saveFailed": "保存未成功，请重试。"
   }
 }

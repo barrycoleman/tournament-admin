@@ -22,6 +22,8 @@ const REFRESH: Record<string, readonly string[]> = {
   participation_changed: ["participants"],
   finals_changed: ["finals", "matches"],
   sounds_changed: ["sounds"],
+  inspection_changed: ["inspections"],
+  inspection_checklist_changed: ["inspections", "inspectionSettings"],
 };
 
 /** Keeps every screen's data live. Returns how many times the socket has

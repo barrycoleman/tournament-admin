@@ -6,6 +6,9 @@ import {
   type AllianceScore,
   type DisplayGroupState,
   type FieldSetLive,
+  type InspectionDetail,
+  type InspectionList,
+  type InspectionSettings,
   type LiveMatch,
   type Moment,
   type SkillsSet,
@@ -188,6 +191,9 @@ export const paths = {
       ? `/api/finals?session_id=${sessionId}`
       : `/api/finals?session_id=${sessionId}&division_id=${divisionId}`,
   allFinals: (sessionId: number) => `/api/finals?session_id=${sessionId}&all_divisions=true`,
+  inspectionSettings: "/api/event/inspection",
+  inspections: (sessionId: number) => `/api/sessions/${sessionId}/inspections`,
+  inspection: (sessionId: number, teamId: number) => `/api/sessions/${sessionId}/inspections/${teamId}`,
 };
 
 export function useFetchJson() {
@@ -260,6 +266,20 @@ export function useAllDivisionsFinals(sessionId: number | null) {
     enabled: sessionId !== null,
   });
 }
+
+export const useInspectionSettings = () => useJson<InspectionSettings>(["inspectionSettings"], paths.inspectionSettings);
+/** The session's inspection statuses, or nothing (no request) without a session. */
+export function useInspections(sessionId: number | null) {
+  const fetchJson = useFetchJson();
+  return useQuery({
+    queryKey: ["inspections", sessionId],
+    queryFn: () => fetchJson<InspectionList>(paths.inspections(sessionId!)),
+    enabled: sessionId !== null,
+  });
+}
+/** One team's inspection, with its ticks, notes and history. */
+export const useInspection = (sessionId: number, teamId: number) =>
+  useJson<InspectionDetail>(["inspections", sessionId, teamId], paths.inspection(sessionId, teamId));
 
 export function useTeamsById(): Map<number, Team> | undefined {
   const teams = useTeams();

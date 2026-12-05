@@ -974,7 +974,8 @@
       "referee": "裁判",
       "judge": "评委",
       "front_desk": "签到",
-      "display_device": "电视 / 显示屏"
+      "display_device": "电视 / 显示屏",
+      "inspector": "检查员"
     },
     "edit": "编辑",
     "editHeading": "编辑 {{name}}",

@@ -212,7 +212,8 @@
     "referee": "Referee",
     "judge": "Judge",
     "front_desk": "Check-in",
-    "display_device": "Display"
+    "display_device": "Display",
+    "inspector": "Inspector"
   },
   "display": {
     "live": "Live",
@@ -308,5 +309,33 @@
       "alliance_selection": "Alliance selection",
       "logo": "Logo"
     }
+  },
+  "inspection": {
+    "status": {
+      "not_started": "Not started",
+      "partial": "Partial",
+      "passed": "Passed",
+      "field_fail": "Field fail",
+      "notInspected": "Not inspected"
+    },
+    "checkAll": "Check all",
+    "notes": "Notes",
+    "cancel": "Cancel",
+    "partial": "Partial",
+    "complete": "Complete",
+    "cancelConfirm": "Clear this inspection?",
+    "cancelConfirmYes": "Yes, clear it",
+    "keep": "Keep",
+    "lastSaved": "Last saved by {{by}} at {{time}}",
+    "back": "Back",
+    "noItems": "This checklist has no items."
+  },
+  "inspector": {
+    "teams": "Teams to inspect",
+    "search": "Search by team number",
+    "noTeams": "No checked-in teams yet.",
+    "waitingSession": "Waiting for the organiser to start a session",
+    "off": "Inspection is turned off for this event.",
+    "saveFailed": "The save didn't go through. Try again."
   }
 }

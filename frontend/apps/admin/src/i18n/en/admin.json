@@ -977,7 +977,8 @@
       "referee": "Referee",
       "judge": "Judge",
       "front_desk": "Check-in",
-      "display_device": "TV / display"
+      "display_device": "TV / display",
+      "inspector": "Inspector"
     },
     "edit": "Edit",
     "editHeading": "Edit {{name}}",

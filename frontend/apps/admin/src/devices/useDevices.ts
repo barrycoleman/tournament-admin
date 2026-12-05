@@ -29,7 +29,7 @@ export interface PairingCodeCheck {
   expires_at: string;
 }
 
-export const PAIRABLE_ROLES = ["display_device", "scorer", "referee", "judge", "front_desk"] as const;
+export const PAIRABLE_ROLES = ["display_device", "scorer", "referee", "judge", "front_desk", "inspector"] as const;
 export const DEVICES_KEY = ["devices"];
 export const DEVICE_SETTINGS_KEY = ["devices", "settings"];
 

@@ -7,6 +7,7 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { BlockedScreen } from "./screens/BlockedScreen";
 import { ScorerApp } from "./scorer/ScorerApp";
 import { DisplayApp } from "./display/DisplayApp";
+import { InspectorApp } from "./inspector/InspectorApp";
 import { RECONNECTED, createEventBus } from "./display/events";
 
 export function App() {
@@ -35,6 +36,11 @@ export function App() {
   // A paired scorer or referee tablet runs the scorer shell.
   if (screen.kind === "home" && (screen.device.role === "scorer" || screen.device.role === "referee") && session.accessToken) {
     return <ScorerApp accessToken={session.accessToken} device={screen.device} bus={bus} unreachable={unreachable} />;
+  }
+
+  // A paired inspector tablet runs the inspection team list and checklist.
+  if (screen.kind === "home" && screen.device.role === "inspector" && session.accessToken) {
+    return <InspectorApp accessToken={session.accessToken} device={screen.device} bus={bus} unreachable={unreachable} />;
   }
 
   return (
