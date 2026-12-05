@@ -106,6 +106,14 @@
 .scorer .check-teams__no-show.is-on { background: var(--color-danger); border-color: var(--color-danger); color: #fff; }
 .scorer .check-teams__view { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .scorer .check-teams__view-label { font-size: var(--text-lg); font-weight: 600; margin-inline-end: var(--space-2); }
+/* Inspection at the field: a team that hasn't passed shows its badge; Field fail asks for a reason. */
+.scorer .check-teams__no-show { grid-column: 3; grid-row: 1; }
+.scorer .check-teams__team .inspection-badge { grid-column: 2; justify-self: start; }
+.scorer .check-teams__field-fail { grid-column: 3; }
+.scorer .field-fail-dialog h3 { margin: 0; font-size: var(--text-xl); }
+.scorer .field-fail-dialog__reason { display: grid; gap: var(--space-2); font-weight: 600; }
+.scorer .field-fail-dialog__reason input { min-height: 48px; font-size: var(--text-lg); }
+.scorer .field-fail-dialog .form-actions { justify-content: flex-end; }
 .scorer .check-teams__go { align-self: flex-end; min-height: 56px; font-size: var(--text-xl); }
 
 /* Shared page basics, as the admin app has them */
@@ -262,11 +270,11 @@
 .scorer .clock-bar .btn { min-height: 48px; white-space: nowrap; }
 /* The save-status chip lives inside the sticky bar, so it is always in view. */
 .scorer .clock-bar .save-status { flex: none; }
-.scorer .clock-overlay, .scorer .skills-overlay {
+.scorer .clock-overlay, .scorer .skills-overlay, .scorer .field-fail-overlay {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
   padding: var(--space-5) var(--space-4); background: rgb(0 0 0 / 0.45); overflow-y: auto;
 }
-.scorer .clock-sheet, .scorer .skills-overlay__sheet {
+.scorer .clock-sheet, .scorer .skills-overlay__sheet, .scorer .field-fail-dialog {
   width: 100%; max-width: 40rem; display: grid; gap: var(--space-3); padding: var(--space-5);
   background: var(--color-bg-elevated); border: var(--border-width) solid var(--color-border); border-radius: var(--radius);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);

@@ -8,15 +8,16 @@ import {
   matchFields,
   matchStripAllianceId,
   sideFields,
+  statusByTeam,
   useLiveDraft,
   type ScoresheetField,
   type ScoringAlliance,
   type ScoringMatchFormat,
 } from "@tournament-admin/shared";
-import { useScores, useTeamsById } from "../display/api";
+import { useInspections, useScores, useTeamsById } from "../display/api";
 import { CheckTeams } from "./CheckTeams";
 import { LeaveConfirm } from "./LeaveConfirm";
-import { useScoringRequest } from "./scorerApi";
+import { useScorerApi, useScoringRequest } from "./scorerApi";
 import {
   useScorerMatches,
   useScorerT,
@@ -227,6 +228,10 @@ function LiveTeamwork({
   const defaults = useMemo(() => defaultValues(schema.filter((field) => field.scope !== "match")), [schema]);
   const matchItems = useMemo(() => matchFields(schema).map((field) => field.name), [schema]);
   const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative, matchItems });
+  const scorerApi = useScorerApi();
+  const inspection = statusByTeam(useInspections(sessionId).data);
+  // The broadcast refreshes every tablet; this one reads its own change at once.
+  const refreshInspections = () => void queryClient.invalidateQueries({ queryKey: ["inspections", sessionId] });
   useGoneOnce(live.gone || match.status === "not_played", onGone);
   useEffect(() => {
     onSubmittedChange(live.submitted);
@@ -255,6 +260,15 @@ function LiveTeamwork({
         view={view}
         onView={onView}
         onContinue={() => onScreen("score")}
+        inspection={inspection}
+        onFieldFail={async (teamId, reason) => {
+          await scorerApi.fieldFail(sessionId, teamId, reason);
+          refreshInspections();
+        }}
+        onClearFieldFail={async (teamId) => {
+          await scorerApi.clearFieldFail(sessionId, teamId);
+          refreshInspections();
+        }}
       />
     );
   }

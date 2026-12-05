@@ -5,12 +5,14 @@ import {
   ApiError,
   defaultValues,
   errorText,
+  isPassed,
   scoringPaths,
+  statusByTeam,
   useSkillsRun,
   type ScoresheetField,
   type ScoringRequest,
 } from "@tournament-admin/shared";
-import { useFields, useParticipants, useSessionSkills, useSkillsAttempts, useSkillsSchema, useTeamsById } from "../display/api";
+import { useFields, useInspections, useParticipants, useSessionSkills, useSkillsAttempts, useSkillsSchema, useTeamsById } from "../display/api";
 import { useScoringRequest } from "./scorerApi";
 import { skillsCounts } from "./skillsCounts";
 import { SkillsScoring, type SubmitRefusal } from "./SkillsScoring";
@@ -80,6 +82,8 @@ function SkillsField({
   const sessionSkills = useSessionSkills(sessionId).data;
   const attempts = useSkillsAttempts(sessionId).data;
   const participants = useParticipants(sessionId).data;
+  const inspections = useInspections(sessionId);
+  const statusMap = statusByTeam(inspections.data);
   const teams = useTeamsById();
 
   // A submit refused with 409: the team's last run of the type went elsewhere
@@ -212,7 +216,10 @@ function SkillsField({
     );
   }
 
-  const checkedIn = participants.filter((entry) => entry.checked_in).map((entry) => entry.team_id);
+  // A team that hasn't passed inspection is left out (the server refuses its run anyway).
+  const checkedIn = participants
+    .filter((entry) => entry.checked_in && isPassed(statusMap, entry.team_id))
+    .map((entry) => entry.team_id);
 
   if (screen === "pick") {
     const team = teams.get(state.teamId);
@@ -248,6 +255,8 @@ function SkillsField({
     );
   }
 
+  // Until the statuses are read, the list would offer teams it then drops.
+  if (inspections.isPending) return <p className="device-connecting">{t("connecting")}</p>;
   const rows: SkillsTeamRow[] = checkedIn.map((teamId) => ({
     id: teamId,
     number: teams.get(teamId)?.number ?? String(teamId),

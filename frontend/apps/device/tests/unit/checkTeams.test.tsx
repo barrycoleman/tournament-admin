@@ -1,0 +1,121 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { InspectionStatus, LiveDraftState, ScoringAlliance } from "@tournament-admin/shared";
+import "../../src/i18nSetup";
+import { CheckTeams, type CheckTeamsProps } from "../../src/scorer/CheckTeams";
+
+const ALLIANCES: ScoringAlliance[] = [
+  {
+    alliance_id: 1,
+    station: "red",
+    teams: [
+      { id: 11, number: "101A", name: "Arrow" },
+      { id: 12, number: "102B", name: "Beacon" },
+    ],
+  },
+  {
+    alliance_id: 2,
+    station: "blue",
+    teams: [
+      { id: 13, number: "103C", name: "Comet" },
+      { id: 14, number: "104D", name: "Dune" },
+    ],
+  },
+] as ScoringAlliance[];
+
+const LIVE = { draft: null, offline: false, pending: 0, setTeamFlag: vi.fn() } as unknown as LiveDraftState;
+
+function renderCheck(props: Partial<CheckTeamsProps> = {}) {
+  const onFieldFail = vi.fn(async () => {});
+  const onClearFieldFail = vi.fn(async () => {});
+  render(
+    <CheckTeams
+      alliances={ALLIANCES}
+      live={LIVE}
+      cooperative={false}
+      view="both"
+      onView={() => {}}
+      onContinue={() => {}}
+      inspection={null}
+      onFieldFail={onFieldFail}
+      onClearFieldFail={onClearFieldFail}
+      {...props}
+    />
+  );
+  return { onFieldFail, onClearFieldFail };
+}
+
+const team = (label: string) => screen.getByRole("group", { name: label });
+const statuses = () =>
+  new Map<number, InspectionStatus>([
+    [11, "passed"],
+    [12, "partial"],
+    [13, "field_fail"],
+    [14, "not_started"],
+  ]);
+
+describe("CheckTeams inspection", () => {
+  it("shows nothing about inspection when inspection is off", () => {
+    renderCheck({ inspection: null });
+    expect(document.querySelector(".inspection-badge")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Field fail" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear field fail" })).not.toBeInTheDocument();
+  });
+
+  it("badges each team that hasn't passed, and offers Field fail only on a passed team", () => {
+    renderCheck({ inspection: statuses() });
+    expect(within(team("101A Arrow")).queryByText("Passed")).not.toBeInTheDocument();
+    expect(within(team("101A Arrow")).getByRole("button", { name: "Field fail" })).toBeInTheDocument();
+    expect(within(team("102B Beacon")).getByText("Partial")).toBeInTheDocument();
+    expect(within(team("102B Beacon")).queryByRole("button", { name: "Field fail" })).not.toBeInTheDocument();
+    expect(within(team("104D Dune")).getByText("Not started")).toBeInTheDocument();
+    expect(within(team("104D Dune")).queryByRole("button", { name: "Field fail" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Field fail" })).toHaveLength(1);
+  });
+
+  it("a field-fail team shows its badge and Clear field fail, which calls back", async () => {
+    const { onClearFieldFail } = renderCheck({ inspection: statuses() });
+    expect(within(team("103C Comet")).getByText("Field fail")).toBeInTheDocument();
+    fireEvent.click(within(team("103C Comet")).getByRole("button", { name: "Clear field fail" }));
+    await waitFor(() => expect(onClearFieldFail).toHaveBeenCalledWith(13));
+    expect(screen.getAllByRole("button", { name: "Clear field fail" })).toHaveLength(1);
+  });
+
+  it("Field fail asks for a required reason, then calls back with it and closes", async () => {
+    const { onFieldFail } = renderCheck({ inspection: statuses() });
+    fireEvent.click(within(team("101A Arrow")).getByRole("button", { name: "Field fail" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("101A");
+    const reason = within(dialog).getByRole("textbox", { name: "Reason" });
+    const confirm = within(dialog).getByRole("button", { name: "Mark field fail" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(reason, { target: { value: "   " } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(reason, { target: { value: "Over the size limit" } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onFieldFail).toHaveBeenCalledWith(11, "Over the size limit"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("Back closes the dialog without marking", () => {
+    const { onFieldFail } = renderCheck({ inspection: statuses() });
+    fireEvent.click(within(team("101A Arrow")).getByRole("button", { name: "Field fail" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onFieldFail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open with the server's reason when marking is refused", async () => {
+    const onFieldFail = vi.fn(async () => {
+      throw Object.assign(new Error("refused"), { status: 409, detail: "Only a passed team can be marked field fail." });
+    });
+    renderCheck({ inspection: statuses(), onFieldFail });
+    fireEvent.click(within(team("101A Arrow")).getByRole("button", { name: "Field fail" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), { target: { value: "Loose part" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark field fail" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Only a passed team can be marked field fail.");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});

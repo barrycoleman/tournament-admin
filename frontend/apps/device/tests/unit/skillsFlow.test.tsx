@@ -41,6 +41,8 @@ interface Served {
   submit: () => Response;
   /** A created run shows on the field's read; false keeps it hidden, as before the read catches up. */
   createShowsRun: boolean;
+  /** The session's inspection statuses; null answers 404 (as before inspection existed). */
+  inspections: unknown;
 }
 
 function serve(init: Partial<Served> = {}) {
@@ -50,6 +52,7 @@ function serve(init: Partial<Served> = {}) {
     attempts: init.attempts ?? [],
     submit: init.submit ?? (() => json({})),
     createShowsRun: init.createShowsRun ?? true,
+    inspections: init.inspections ?? null,
   };
   const writes: { method: string; url: string; body: unknown }[] = [];
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -63,6 +66,7 @@ function serve(init: Partial<Served> = {}) {
     if (url === "/api/sessions/1/skills/attempts") return json(state.attempts);
     if (url === "/api/sessions/1/participants")
       return json([1, 2, 3].map((id) => ({ id, session_id: 1, team_id: id, checked_in: true })).concat({ id: 4, session_id: 1, team_id: 4, checked_in: false }));
+    if (url === "/api/sessions/1/inspections" && state.inspections) return json(state.inspections);
     if (url === "/api/field-sets/5/skills") {
       return json({
         timer: { field_set_id: 5, skills_type: null, phase: "ready", deadline: null, paused: false, remaining_seconds: null, run_seconds: 60, ended_early: false },
@@ -159,6 +163,28 @@ describe("Skills flow: team list and run type", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search by team number" }), { target: { value: "303" } });
     expect(screen.getAllByTestId(/^skills-team-/)).toHaveLength(1);
     expect(teamRow("303C")).toBeInTheDocument();
+  });
+
+  it("leaves out a checked-in team that hasn't passed inspection", async () => {
+    const row = (team_id: number, status: string) => ({ team_id, status, checked_count: 0, updated_at: null, updated_by: null });
+    serve({
+      inspections: {
+        enabled: true,
+        item_count: 2,
+        teams: [row(1, "passed"), row(2, "partial"), row(3, "passed")],
+        totals: { checked_in: 3, passed: 2, partial: 1, not_started: 0, field_fail: 0 },
+      },
+    });
+    renderFlow();
+    await waitFor(() => expect(teamRow("101A")).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId("skills-team-202B")).not.toBeInTheDocument());
+    expect(screen.getAllByTestId(/^skills-team-/).map((entry) => entry.dataset.testid)).toEqual(["skills-team-101A", "skills-team-303C"]);
+  });
+
+  it("lists every checked-in team with inspection off", async () => {
+    serve({ inspections: { enabled: false, item_count: 0, teams: [], totals: { checked_in: 3, passed: 0, partial: 0, not_started: 0, field_fail: 0 } } });
+    renderFlow();
+    await waitFor(() => expect(screen.getAllByTestId(/^skills-team-/)).toHaveLength(3));
   });
 
   it("shows used, left and best per type with the session total, and a type with 0 left is disabled", async () => {

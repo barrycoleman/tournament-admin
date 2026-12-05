@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { teamRecords } from "../../src/display/logic/records";
 import { screenModule } from "../../src/display/screens/registry";
@@ -576,6 +576,76 @@ describe("Check-in Status", () => {
     });
     renderDisplay();
     expect(await screen.findByText("No teams have been added yet")).toBeInTheDocument();
+  });
+
+  const inspections = (rows: [number, string][], enabled = true) => ({
+    enabled,
+    item_count: 3,
+    teams: rows.map(([team_id, status]) => ({ team_id, status, checked_count: 0, updated_at: null, updated_by: null })),
+    totals: { checked_in: rows.length, passed: 0, partial: 0, not_started: 0, field_fail: 0 },
+  });
+  const serveInspection = (participants: unknown, statuses: unknown) =>
+    serveDisplay({
+      ...baseRoutes(),
+      "/api/teams": [...teams, team(5, "8B"), team(6, "11C")],
+      "/api/displays/me": me(pitGroup({ screen: "checkin_status", division_id: 4 })),
+      "/api/sessions/1/participants": () => participants,
+      "/api/sessions/1/inspections": () => statuses,
+    });
+
+  it("with inspection on, shows the inspection heading, totals and a mark per state", async () => {
+    serveInspection(
+      [part(1, 1, true), part(2, 2, true), part(3, 3, true), part(5, 5, true), part(6, 6, false)],
+      inspections([[1, "passed"], [2, "partial"], [3, "not_started"], [5, "field_fail"]])
+    );
+    renderDisplay();
+    expect(await screen.findByTestId("total-inspected")).toHaveTextContent("1 / 4");
+    expect(screen.getByRole("heading", { name: "CHECK-IN & INSPECTION" })).toBeInTheDocument();
+    expect(screen.getByTestId("total-in")).toHaveTextContent("4 / 5");
+    expect(screen.getByTestId("total-partial")).toHaveTextContent("1 / 4");
+    expect(screen.getByTestId("total-not-started")).toHaveTextContent("1 / 4");
+    expect(screen.getByTestId("total-field-fail")).toHaveTextContent("1 / 4");
+    expect(screen.getByTestId("total-inspected")).toHaveTextContent("Inspected");
+    expect(screen.getByTestId("checkin-1")).toHaveAttribute("data-state", "passed");
+    expect(screen.getByTestId("checkin-2")).toHaveAttribute("data-state", "partial");
+    expect(screen.getByTestId("checkin-3")).toHaveAttribute("data-state", "in");
+    expect(screen.getByTestId("checkin-5")).toHaveAttribute("data-state", "field_fail");
+    expect(screen.getByTestId("checkin-6")).toHaveAttribute("data-state", "out");
+    // A distinct shape per state: a check, a half circle, a circle with a cross.
+    expect(screen.getByTestId("checkin-1").querySelector("svg")).toHaveClass("checkin-icon--passed");
+    expect(screen.getByTestId("checkin-1").querySelector("svg path")).toBeInTheDocument();
+    expect(screen.getByTestId("checkin-2").querySelector("svg")).toHaveClass("checkin-icon--partial");
+    expect(screen.getByTestId("checkin-5").querySelector("svg")).toHaveClass("checkin-icon--field_fail");
+  });
+
+  it("hides the field-fail total at 0 and updates on inspection_changed", async () => {
+    let statuses = inspections([[1, "passed"], [2, "passed"], [3, "partial"]]);
+    serveDisplay({
+      ...baseRoutes(),
+      "/api/teams": teams,
+      "/api/displays/me": me(pitGroup({ screen: "checkin_status", division_id: 4 })),
+      "/api/sessions/1/participants": [part(1, 1, true), part(2, 2, true), part(3, 3, true)],
+      "/api/sessions/1/inspections": () => statuses,
+    });
+    const { emit } = renderDisplay();
+    expect(await screen.findByTestId("total-inspected")).toHaveTextContent("2 / 3");
+    expect(screen.queryByTestId("total-field-fail")).not.toBeInTheDocument();
+    statuses = inspections([[1, "field_fail"], [2, "passed"], [3, "partial"]]);
+    emit("inspection_changed", { session_id: 1, team_id: 1 });
+    expect(await screen.findByTestId("total-field-fail")).toHaveTextContent("1 / 3");
+    expect(screen.getByTestId("total-inspected")).toHaveTextContent("1 / 3");
+    expect(screen.getByTestId("checkin-1")).toHaveAttribute("data-state", "field_fail");
+  });
+
+  it("with inspection off, stays check-in only", async () => {
+    serveInspection([part(1, 1, true), part(2, 2, false), part(3, 3, true)], inspections([], false));
+    renderDisplay();
+    expect(await screen.findByTestId("total-in")).toHaveTextContent("2 / 5");
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByRole("heading", { name: "Check-in" })).toBeInTheDocument();
+    expect(screen.getByTestId("total-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("total-inspected")).not.toBeInTheDocument();
+    expect(screen.getByTestId("checkin-1")).toHaveAttribute("data-state", "in");
   });
 
   it("is registered under checkin_status and scrolls", () => {

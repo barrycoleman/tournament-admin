@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { currentMatchForField, useServerNow } from "@tournament-admin/shared";
-import { useFields, useMatchFormat, useMatches, useRanks, useTeamsById } from "./api";
+import { currentMatchForField, statusByTeam, useServerNow } from "@tournament-admin/shared";
+import { useFields, useInspections, useMatchFormat, useMatches, useRanks, useTeamsById } from "./api";
 import { InMatchView } from "./components/InMatchView";
 import { BottomBar, MatchFrame } from "./components/MatchFrame";
 import { ScreenNotice, WaitingForData } from "./components/ScreenFrame";
@@ -22,6 +22,8 @@ export function FieldDisplay({ sessionId, fieldId }: { sessionId: number; fieldI
   const current = matches.data ? currentMatchForField(matches.data, fieldId) : undefined;
   // Ranks only decide the sides of a score-chase run; they are never shown here.
   const ranks = useRanks(sessionId, current?.division_id ?? null);
+  // Not waited for: the bands show without the marks until the statuses load.
+  const inspection = statusByTeam(useInspections(sessionId).data);
   const fieldName = fields.data?.find((f) => f.id === fieldId)?.name ?? "";
   if (!matches.data || !teams || !format.data) return <WaitingForData title={fieldName} />;
   const match = currentMatchForField(matches.data, fieldId);
@@ -33,7 +35,7 @@ export function FieldDisplay({ sessionId, fieldId }: { sessionId: number; fieldI
       bottom={<BottomBar title={matchTitle(t, match)} field={fieldName} end={<StartCountdown scheduledTime={match.scheduled_time} now={now} />} />}
     >
       {sideGroups(match, ranks).map((group) => (
-        <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="fill" />
+        <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="fill" inspection={inspection} />
       ))}
     </MatchFrame>
   );

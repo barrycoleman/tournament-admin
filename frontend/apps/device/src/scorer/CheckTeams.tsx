@@ -1,6 +1,8 @@
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { LiveDraftState, ScoringAlliance } from "@tournament-admin/shared";
-import type { ScorerView } from "./useTeamworkData";
+import { InspectionBadge, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
+import { Unreachable } from "../deviceApi";
+import { useScorerT, type ScorerView } from "./useTeamworkData";
 
 export interface CheckTeamsProps {
   alliances: ScoringAlliance[];
@@ -11,6 +13,10 @@ export interface CheckTeamsProps {
   view: ScorerView;
   onView: (view: ScorerView) => void;
   onContinue: () => void;
+  /** Each checked-in team's inspection status; null with inspection off. */
+  inspection: Map<number, InspectionStatus> | null;
+  onFieldFail: (teamId: number, reason: string) => Promise<void>;
+  onClearFieldFail: (teamId: number) => Promise<void>;
 }
 
 const VIEWS: { view: ScorerView; key: string }[] = [
@@ -22,10 +28,39 @@ const VIEWS: { view: ScorerView; key: string }[] = [
 /**
  * Check teams (scorer app spec §3.3): each alliance's teams with a No-show
  * toggle that saves into the draft at once, the Both / Red only / Blue only
- * view choice, and "Teams are correct → Score".
+ * view choice, and "Teams are correct → Score". With inspection on, a team
+ * that hasn't passed shows its status; a passed team can be marked field
+ * fail (with a reason) and a field-fail team cleared (robot inspections spec).
  */
-export function CheckTeams({ alliances, live, cooperative, view, onView, onContinue }: CheckTeamsProps) {
+export function CheckTeams({
+  alliances,
+  live,
+  cooperative,
+  view,
+  onView,
+  onContinue,
+  inspection,
+  onFieldFail,
+  onClearFieldFail,
+}: CheckTeamsProps) {
   const { t } = useTranslation();
+  const sharedT = useScorerT();
+  const [failing, setFailing] = useState<ScoringTeam | null>(null);
+  const [clearing, setClearing] = useState<number | null>(null);
+  const [clearError, setClearError] = useState<string | null>(null);
+  const refusal = (error: unknown) =>
+    error instanceof Unreachable ? t("scoring.offline") : (error as { detail?: string | null } | null)?.detail || t("scoring.error");
+  const clear = async (teamId: number) => {
+    setClearing(teamId);
+    setClearError(null);
+    try {
+      await onClearFieldFail(teamId);
+    } catch (error) {
+      setClearError(refusal(error));
+    } finally {
+      setClearing(null);
+    }
+  };
   const noShow = (teamId: number) =>
     live.draft?.alliances.some((alliance) => alliance.teams.some((team) => team.team_id === teamId && team.no_show)) ?? false;
   const ordered = [...alliances].sort((a, b) => a.alliance_id - b.alliance_id);
@@ -36,6 +71,11 @@ export function CheckTeams({ alliances, live, cooperative, view, onView, onConti
       {live.offline && live.pending > 0 && (
         <p className="alert alert-warning" role="status">
           {t("scoring.offline")}
+        </p>
+      )}
+      {clearError && (
+        <p className="alert alert-danger" role="alert">
+          {clearError}
         </p>
       )}
       <div className="check-teams__alliances">
@@ -49,10 +89,27 @@ export function CheckTeams({ alliances, live, cooperative, view, onView, onConti
             <ul className="check-teams__teams">
               {alliance.teams.map((team) => {
                 const on = noShow(team.id);
+                const status = inspection?.get(team.id) ?? null;
                 return (
                   <li key={team.id} role="group" aria-label={`${team.number} ${team.name}`} className="check-teams__team">
                     <span className="check-teams__number">{team.number}</span>
                     <span className="check-teams__name">{team.name}</span>
+                    {status && status !== "passed" && <InspectionBadge status={status} t={sharedT} />}
+                    {status === "passed" && (
+                      <button type="button" className="scorer-button check-teams__field-fail" onClick={() => setFailing(team)}>
+                        {t("scorer.fieldFail")}
+                      </button>
+                    )}
+                    {status === "field_fail" && (
+                      <button
+                        type="button"
+                        className="scorer-button check-teams__field-fail"
+                        disabled={clearing === team.id}
+                        onClick={() => void clear(team.id)}
+                      >
+                        {t("scorer.clearFieldFail")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={on ? "scorer-button check-teams__no-show is-on" : "scorer-button check-teams__no-show"}
@@ -88,6 +145,79 @@ export function CheckTeams({ alliances, live, cooperative, view, onView, onConti
       <button type="button" className="scorer-button scorer-button--primary check-teams__go" onClick={onContinue}>
         {t("scorer.teamsCorrect")}
       </button>
+      {failing && (
+        <FieldFailDialog
+          team={failing}
+          refusal={refusal}
+          onConfirm={(reason) => onFieldFail(failing.id, reason)}
+          onClose={() => setFailing(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Asks for the field fail's reason, which is required; a refusal keeps it open with the server's reason. */
+function FieldFailDialog({
+  team,
+  refusal,
+  onConfirm,
+  onClose,
+}: {
+  team: ScoringTeam;
+  refusal: (error: unknown) => string;
+  onConfirm: (reason: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const trimmed = reason.trim();
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm(trimmed);
+      onClose();
+    } catch (failure) {
+      setError(refusal(failure));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="field-fail-overlay">
+      <form
+        className="field-fail-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="field-fail-title"
+        onSubmit={(event) => void submit(event)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
+      >
+        <h3 id="field-fail-title">{`${t("scorer.fieldFail")}: ${team.number} ${team.name}`}</h3>
+        <label className="field-fail-dialog__reason">
+          {t("scorer.fieldFailReason")}
+          <input type="text" value={reason} required maxLength={200} autoFocus onChange={(event) => setReason(event.target.value)} />
+        </label>
+        {error && (
+          <p className="alert alert-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="form-actions">
+          <button type="button" className="btn btn-large" onClick={onClose}>
+            {t("inspection.back")}
+          </button>
+          <button type="submit" className="btn btn-danger btn-large" disabled={!trimmed || busy}>
+            {t("scorer.fieldFailConfirm")}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

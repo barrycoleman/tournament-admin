@@ -1,5 +1,5 @@
 import { useContext, useMemo } from "react";
-import { ApiError, type ApiRequestOptions, type ScoringRequest } from "@tournament-admin/shared";
+import { ApiError, type ApiRequestOptions, type InspectionDetail, type ScoringRequest } from "@tournament-admin/shared";
 import { Unreachable, getJson, readJson, readNullableJson, sendAuthorized } from "../deviceApi";
 import { TokenContext, paths, type Field, type FieldSet } from "../display/api";
 
@@ -64,6 +64,16 @@ export function createScorerApi(getToken: () => string) {
     },
     async leaveMatch(matchId: number): Promise<void> {
       await sendAuthorized("DELETE", `/api/matches/${matchId}/viewing`, getToken());
+    },
+    /** Marks a passed team field fail with the reason the referee gave. */
+    async fieldFail(sessionId: number, teamId: number, reason: string): Promise<InspectionDetail> {
+      return readJson<InspectionDetail>(
+        await sendAuthorized("POST", `${paths.inspection(sessionId, teamId)}/field-fail`, getToken(), { reason })
+      );
+    },
+    /** Returns a field-fail team to passed. */
+    async clearFieldFail(sessionId: number, teamId: number): Promise<InspectionDetail> {
+      return readJson<InspectionDetail>(await sendAuthorized("POST", `${paths.inspection(sessionId, teamId)}/clear-field-fail`, getToken()));
     },
   };
 }

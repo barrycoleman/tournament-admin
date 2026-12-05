@@ -147,6 +147,8 @@ test.describe.serial("TV screens", () => {
     });
     expect(uploaded.status()).toBe(201);
     await call(request, "post", "/api/event/game-plugin", { name: "example-game" });
+    // These screens are tested without inspection; the game ships a checklist, so turn it off.
+    await call(request, "put", "/api/event/inspection", { mode: "off" });
     expect(TEAMS[0][1]).toHaveLength(40);
     for (const [number, name] of TEAMS) {
       teams.push((await call(request, "post", "/api/teams", { number, name })).id);
@@ -736,6 +738,8 @@ test.describe.serial("TV skills rankings", () => {
     });
     expect(uploaded.status()).toBe(201);
     await call(request, "post", "/api/event/game-plugin", { name: "sample_cooperative" });
+    // These screens are tested without inspection; the game ships a checklist, so turn it off.
+    await call(request, "put", "/api/event/inspection", { mode: "off" });
     for (const [number, name] of [["S1", "Skills One"], ["S2", "Skills Two"], ["S3", "Skills Three"], ["S4", "Skills Four"]]) {
       teams[number] = (await call(request, "post", "/api/teams", { number, name })).id;
     }

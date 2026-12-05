@@ -242,3 +242,52 @@ describe("audience In Match", () => {
     expect(await screen.findByRole("heading", { name: "Time-out" })).toBeInTheDocument();
   });
 });
+
+describe("field display inspection marks", () => {
+  const inspections = (teams: [number, string][], enabled = true) => ({
+    enabled,
+    item_count: 3,
+    teams: teams.map(([team_id, status]) => ({ team_id, status, checked_count: 0, updated_at: null, updated_by: null })),
+    totals: { checked_in: teams.length, passed: 0, partial: 0, not_started: 0, field_fail: 0 },
+  });
+
+  it("marks each team that hasn't passed beside its number, and nothing on a passed team", async () => {
+    showField([match({ scheduled_time: iso(83_000) })], {
+      extra: { "/api/sessions/1/inspections": inspections([[1, "passed"], [2, "partial"], [3, "not_started"], [4, "field_fail"]]) },
+    });
+    expect(await screen.findByTestId("band-inspection-2")).toHaveTextContent("Partial");
+    expect(screen.getByTestId("band-inspection-3")).toHaveTextContent("Not inspected");
+    expect(screen.getByTestId("band-inspection-4")).toHaveTextContent("Field fail");
+    expect(screen.queryByTestId("band-inspection-1")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("band-red")).getByTestId("band-inspection-2")).toBeInTheDocument();
+  });
+
+  it("shows no marks with inspection off", async () => {
+    showField([match({ scheduled_time: iso(83_000) })], {
+      extra: { "/api/sessions/1/inspections": inspections([], false) },
+    });
+    await waitFor(() => expect(screen.getByTestId("band-red")).toHaveTextContent("101A"));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.queryByTestId(/^band-inspection-/)).not.toBeInTheDocument();
+  });
+
+  it("updates a mark when inspection_changed arrives", async () => {
+    let served = inspections([[1, "passed"], [2, "passed"], [3, "passed"], [4, "passed"]]);
+    const { emit } = showField([match({ scheduled_time: iso(83_000) })], { extra: { "/api/sessions/1/inspections": () => served } });
+    await waitFor(() => expect(screen.getByTestId("band-red")).toHaveTextContent("101A"));
+    expect(screen.queryByTestId(/^band-inspection-/)).not.toBeInTheDocument();
+    served = inspections([[1, "field_fail"], [2, "passed"], [3, "passed"], [4, "passed"]]);
+    emit("inspection_changed", { session_id: 1, team_id: 1 });
+    expect(await screen.findByTestId("band-inspection-1")).toHaveTextContent("Field fail");
+  });
+
+  it("shows no marks once the match is running", async () => {
+    showField([match({ phase: "driver", phase_deadline: iso(95_000) })], {
+      extra: { "/api/sessions/1/inspections": inspections([[1, "partial"], [2, "partial"], [3, "partial"], [4, "partial"]]) },
+    });
+    expect(await screen.findByTestId("clock")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("band-red")).toHaveTextContent("101A"));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.queryByTestId(/^band-inspection-/)).not.toBeInTheDocument();
+  });
+});

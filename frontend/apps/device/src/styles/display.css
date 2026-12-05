@@ -54,6 +54,20 @@
 .team-band__cell { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0.5vw 1vw; }
 .team-band--row .team-band__cell + .team-band__cell { border-left: 0.15vw solid rgb(255 255 255 / 0.35); }
 .team-band--fill .team-band__cell + .team-band__cell { border-top: 0.15vw solid rgb(255 255 255 / 0.35); }
+/* A team that hasn't passed inspection: its status in a pill under its number. */
+.team-band__inspection { position: absolute; left: 50%; bottom: 1vw; translate: -50% 0; max-width: 100%; }
+.team-band .inspection-badge {
+  display: inline-flex; align-items: center; gap: 0.5em; padding: 0.25em 0.8em; border-radius: 999px;
+  font-size: max(2vw, 18px); font-weight: 800; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  border: 0.2vw solid transparent;
+}
+.team-band .inspection-badge::before { font-size: 1.2em; line-height: 1; }
+.team-band .inspection-badge--partial { background: var(--kiosk-soon); color: var(--kiosk-ink-on-band); }
+.team-band .inspection-badge--partial::before { content: "◐"; content: "◐" / ""; }
+.team-band .inspection-badge--not_started { background: #d6d2c8; color: var(--kiosk-ink-on-band); }
+.team-band .inspection-badge--not_started::before { content: "○"; content: "○" / ""; }
+.team-band .inspection-badge--field_fail { background: #fff; color: #a3161b; border-color: #a3161b; }
+.team-band .inspection-badge--field_fail::before { content: "✕"; content: "✕" / ""; }
 
 .logo-screen, .name-screen { align-items: center; justify-content: center; text-align: center; }
 .logo-screen__name { font-size: 6vw; font-weight: 800; margin: 0; }
@@ -85,6 +99,8 @@
 .field-next .team-band--fill .team-band__cell { font-size: 11vw; font-weight: 900; padding: 1vw 3vw; }
 .field-next .team-band--fill .team-band__cell:only-child { font-size: 14vw; }
 .field-next .team-band--fill .team-band__cell + .team-band__cell { border-top: 0; border-left: 0.4vw solid rgb(255 255 255 / 0.55); }
+/* After the field-next padding, so a flagged cell keeps room under its number for the status pill. */
+.team-band .team-band__cell.team-band__cell--flagged { position: relative; padding-bottom: calc(max(2vw, 18px) * 2.4 + 1.5vw); }
 .field-next .bottom-bar { min-height: 8vw; padding: 0.5vw 3vw; }
 .field-next .bottom-bar__id { font-size: 3vw; }
 .field-next .start { margin: 0; padding: 0.4vw 2.4vw; font-size: 6vw; font-weight: 900; }
@@ -317,13 +333,21 @@
 .checkin-total__count small { font-size: 1.8vw; font-weight: 600; color: var(--kiosk-muted); }
 .checkin-total__label { margin-top: 0.3vw; font-size: 1.1vw; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kiosk-muted); }
 .checkin-total--out { color: var(--kiosk-muted); }
-.checkin-total--in .checkin-icon { color: var(--kiosk-ink); }
+.checkin-total--total .checkin-icon, .checkin-total--in .checkin-icon { color: var(--kiosk-ink); }
+/* Inspection marks (TV readability §9): green check, amber half circle, red circle with a cross. */
+.checkin-icon--passed { color: var(--kiosk-early); }
+.checkin-icon--partial { color: var(--kiosk-soon); }
+.checkin-icon--field_fail { color: var(--kiosk-late); }
+.checkin-icon--field_fail .checkin-icon__tick { stroke: #fff; }
 .checkin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8vw; font-size: var(--checkin-font); font-variant-numeric: tabular-nums; }
 .checkin-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .checkin-tile { display: flex; align-items: center; gap: 0.7vw; min-width: 0; padding: 0.6vw 1vw; border: 0.15vw solid var(--kiosk-surface); border-radius: 0.5vw; background: var(--kiosk-surface); color: var(--kiosk-ink); }
 .checkin-tile__number { flex: none; font-weight: 800; }
 .checkin-tile__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kiosk-muted); }
 .checkin-tile[data-state="out"] { background: transparent; border-style: dashed; border-color: var(--kiosk-rule); color: var(--kiosk-muted); opacity: 0.75; }
+.checkin-tile[data-state="passed"] { background: color-mix(in srgb, var(--kiosk-early) 18%, var(--kiosk-surface)); border-color: color-mix(in srgb, var(--kiosk-early) 45%, transparent); }
+.checkin-tile[data-state="partial"] { background: color-mix(in srgb, var(--kiosk-soon) 16%, var(--kiosk-surface)); border-color: color-mix(in srgb, var(--kiosk-soon) 45%, transparent); }
+.checkin-tile[data-state="field_fail"] { background: color-mix(in srgb, var(--kiosk-late) 22%, var(--kiosk-surface)); border-color: var(--kiosk-late); }
 
 /* Upcoming Matches: the schedule's red and blue columns, without a played or on-field state. */
 .upcoming-table thead th:nth-child(1) { width: 14vw; text-align: left; }

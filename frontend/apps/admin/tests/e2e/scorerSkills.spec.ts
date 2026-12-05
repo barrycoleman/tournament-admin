@@ -57,6 +57,8 @@ test.describe.serial("scorer tablet: skills", () => {
     });
     expect(uploaded.status()).toBe(201);
     await call(request, "post", "/api/event/game-plugin", { name: "sample_cooperative" });
+    // This flow is tested without inspection; the game ships a checklist, so turn it off.
+    await call(request, "put", "/api/event/inspection", { mode: "off" });
     await call(request, "put", "/api/skills/settings", { enabled: true, attempts: { autonomous: 3, driver: 3 } });
     session = (await call(request, "post", "/api/sessions", { label: "Saturday" })).id;
     await call(request, "post", "/api/event/active-session", { session_id: session });

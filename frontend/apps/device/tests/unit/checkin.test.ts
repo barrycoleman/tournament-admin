@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { InspectionStatus } from "@tournament-admin/shared";
 import type { Participant, Team } from "../../src/display/api";
 import { checkinSummary } from "../../src/display/logic/checkin";
 
@@ -47,5 +48,40 @@ describe("checkinSummary", () => {
     const s = checkinSummary([part(1, 1, true)], new Map(), all);
     expect(s.rows).toEqual([]);
     expect(s.total).toBe(0);
+  });
+});
+
+describe("checkinSummary with inspection", () => {
+  const many = new Map(
+    [team(1, "1A"), team(2, "2A"), team(3, "3A"), team(4, "4A"), team(5, "5A"), team(6, "6A")].map((t) => [t.id, t])
+  );
+  const parts = [part(1, 1, true), part(2, 2, true), part(3, 3, true), part(4, 4, true), part(5, 5, true), part(6, 6, false)];
+
+  it("gives each row its status and counts the checked-in teams by status", () => {
+    const inspection = new Map<number, InspectionStatus>([
+      [1, "passed"],
+      [2, "passed"],
+      [3, "partial"],
+      [4, "not_started"],
+      [5, "field_fail"],
+    ]);
+    const s = checkinSummary(parts, many, all, inspection);
+    expect(s.rows.map((r) => r.inspection)).toEqual(["passed", "passed", "partial", "not_started", "field_fail", null]);
+    expect(s).toMatchObject({ checkedIn: 5, total: 6, inspected: 2, partial: 1, notStarted: 1, fieldFail: 1 });
+  });
+
+  it("counts a checked-in team missing from the statuses as not started, and ignores a team not checked in", () => {
+    const inspection = new Map<number, InspectionStatus>([[6, "passed"]]);
+    const s = checkinSummary(parts, many, all, inspection);
+    expect(s.rows.find((r) => r.team.id === 1)!.inspection).toBe("not_started");
+    expect(s.rows.find((r) => r.team.id === 6)!.inspection).toBeNull();
+    expect(s).toMatchObject({ inspected: 0, partial: 0, notStarted: 5, fieldFail: 0 });
+  });
+
+  it("has no statuses and zero counts with inspection off", () => {
+    const s = checkinSummary(parts, many, all, null);
+    expect(s.rows.every((r) => r.inspection === null)).toBe(true);
+    expect(s).toMatchObject({ inspected: 0, partial: 0, notStarted: 0, fieldFail: 0 });
+    expect(checkinSummary(parts, many, all).rows[0].inspection).toBeNull();
   });
 });

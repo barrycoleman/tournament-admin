@@ -1,26 +1,43 @@
+import { useTranslation } from "react-i18next";
+import { InspectionBadge, type InspectionStatus } from "@tournament-admin/shared";
 import type { Team } from "../api";
 import type { Side } from "../logic/sides";
 import { FitText } from "./FitText";
 
-/** A side-coloured block holding a side's team numbers, each fitted to its own cell. */
+/** A side-coloured block holding a side's team numbers, each fitted to its own
+ * cell. With inspection statuses given, a team that hasn't passed gets its
+ * status under its number, so a problem stands out (robot inspections spec). */
 export function TeamBand({
   side,
   teamIds,
   teams,
   orientation,
+  inspection = null,
 }: {
   side: Side;
   teamIds: number[];
   teams: Map<number, Team>;
   orientation: "row" | "fill";
+  inspection?: Map<number, InspectionStatus> | null;
 }) {
+  const { t } = useTranslation();
+  const badgeT = (key: string, options?: Record<string, unknown>) => String(t(key, options));
   return (
     <div className={`team-band team-band--${side} team-band--${orientation}`} data-testid={`band-${side}`}>
-      {teamIds.map((id) => (
-        <div key={id} className="team-band__cell">
-          <FitText testId={`band-number-${id}`}>{teams.get(id)?.number ?? ""}</FitText>
-        </div>
-      ))}
+      {teamIds.map((id) => {
+        const status = inspection?.get(id);
+        const flagged = status !== undefined && status !== "passed";
+        return (
+          <div key={id} className={flagged ? "team-band__cell team-band__cell--flagged" : "team-band__cell"}>
+            <FitText testId={`band-number-${id}`}>{teams.get(id)?.number ?? ""}</FitText>
+            {flagged && (
+              <span className="team-band__inspection" data-testid={`band-inspection-${id}`}>
+                <InspectionBadge status={status} t={badgeT} variant="tv" />
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
