@@ -8,6 +8,8 @@ import { GamePluginChangeDialog } from "../gamePlugin/GamePluginChangeDialog";
 import { useGamePlugin } from "../gamePlugin/useGamePlugin";
 import { RankingSettingsPanel } from "../rankings/RankingSettingsPanel";
 import { RANKING_SETTINGS_KEY } from "../rankings/useRankingSettings";
+import { InspectionSettingsPanel } from "../inspection/InspectionSettingsPanel";
+import { INSPECTION_SETTINGS_KEY } from "../inspection/useInspectionSettings";
 import { SkillsSettingsPanel } from "../skills/SkillsSettingsPanel";
 import { NextStep } from "../orientation/NextStep";
 import { SKILLS_SETTINGS_KEY } from "../skills/useSkillsSettings";
@@ -124,6 +126,7 @@ function GamePluginSection() {
       ["event"],
       RANKING_SETTINGS_KEY,
       SKILLS_SETTINGS_KEY,
+      INSPECTION_SETTINGS_KEY,
       ["matchFormat"],
       ["awards"],
     ]) {
@@ -313,6 +316,7 @@ export function EventSetupRoute() {
       />
       <RankingSettingsPanel />
       <SkillsSettingsPanel />
+      <InspectionSettingsPanel />
     </div>
   );
 }
