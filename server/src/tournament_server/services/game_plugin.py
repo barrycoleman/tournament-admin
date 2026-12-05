@@ -96,6 +96,8 @@ def empty_preview() -> GamePluginChangePreview:
 
 def reset_settings(db: Session, event: Event) -> None:
     """Puts every plugin-specific setting back to its default. The caller commits."""
+    event.inspection_mode = None
+    event.inspection_items = None
     skills = skills_service.find_settings(db, event.id)
     if skills is not None:
         skills.enabled = False

@@ -54,6 +54,8 @@ def upgrade() -> None:
     sa.Column('name', sa.String(length=200), nullable=False),
     sa.Column('active_session_id', sa.Integer(), nullable=True),
     sa.Column('game_plugin_name', sa.String(length=200), nullable=True),
+    sa.Column('inspection_mode', sa.String(length=10), nullable=True),
+    sa.Column('inspection_items', sa.JSON(), nullable=True),
     sa.Column('device_idle_minutes', sa.Integer(), nullable=False),
     sa.Column('created_at', tournament_server.db.UTCDateTime(), nullable=False),
     sa.PrimaryKeyConstraint('id')
@@ -544,9 +546,36 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('alliance_id', name='uq_score_draft_alliance')
     )
+    op.create_table('inspection_records',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('session_id', sa.Integer(), nullable=False),
+    sa.Column('team_id', sa.Integer(), nullable=False),
+    sa.Column('status', sa.String(length=12), nullable=False),
+    sa.Column('checked_keys', sa.JSON(), nullable=False),
+    sa.Column('notes', sa.Text(), nullable=False),
+    sa.Column('updated_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.Column('updated_by', sa.String(length=200), nullable=False),
+    sa.ForeignKeyConstraint(['session_id'], ['sessions.id'], ),
+    sa.ForeignKeyConstraint(['team_id'], ['teams.id'], ),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('session_id', 'team_id', name='uq_inspection_session_team')
+    )
+    op.create_table('inspection_changes',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('record_id', sa.Integer(), nullable=False),
+    sa.Column('action', sa.String(length=20), nullable=False),
+    sa.Column('status_after', sa.String(length=12), nullable=False),
+    sa.Column('actor', sa.String(length=200), nullable=False),
+    sa.Column('reason', sa.String(length=200), nullable=True),
+    sa.Column('at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.ForeignKeyConstraint(['record_id'], ['inspection_records.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
 
 
 def downgrade() -> None:
+    op.drop_table('inspection_changes')
+    op.drop_table('inspection_records')
     op.drop_table('score_drafts')
     op.drop_table('skills_set_timers')
     op.drop_table('skills_runs')

@@ -42,6 +42,7 @@ from tournament_server.routers import (
     field_sets,
     fields,
     finals,
+    inspections,
     matches,
     pairing,
     participation,
@@ -291,6 +292,8 @@ def create_app(
     app.include_router(awards.router)
     app.include_router(schedule.router)
     app.include_router(finals.router)
+    app.include_router(inspections.router)
+    app.include_router(inspections.settings_router)
     app.include_router(server_info.router)
     app.include_router(backups.router)
     app.include_router(picker.switch_router)

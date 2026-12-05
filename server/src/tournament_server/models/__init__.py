@@ -14,6 +14,7 @@ from tournament_server.models.finals_bracket import FinalsBracket
 from tournament_server.models.finals_exclusion import FinalsExclusion
 from tournament_server.models.finals_pick import FinalsPick
 from tournament_server.models.finals_result import FinalsResult
+from tournament_server.models.inspection import InspectionChange, InspectionRecord
 from tournament_server.models.match import Match
 from tournament_server.models.participation import SessionParticipation
 from tournament_server.models.password_encryption_key import PasswordEncryptionKey
@@ -51,6 +52,8 @@ __all__ = [
     "FinalsExclusion",
     "FinalsPick",
     "FinalsResult",
+    "InspectionChange",
+    "InspectionRecord",
     "Match",
     "PasswordEncryptionKey",
     "Ranking",
