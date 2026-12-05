@@ -52,6 +52,7 @@ export function SessionCheckinRoute() {
   const inspectionStatus = useMemo(() => statusByTeam(inspections.data), [inspections.data]);
   const inspectionChange = useInspectionMutation(session.id);
   const [menu, setMenu] = useState<{ teamId: number; anchor: HTMLElement } | null>(null);
+  const openMenuTeamId = menu?.teamId ?? null;
   const [dialog, setDialog] = useState<InspectionDialog>(null);
 
   const { data: teams } = useQuery({
@@ -225,6 +226,7 @@ export function SessionCheckinRoute() {
                 className="btn btn-small btn-grid"
                 tabIndex={tabIndex}
                 aria-haspopup="menu"
+                aria-expanded={openMenuTeamId === row.id}
                 aria-label={t("inspection.menu.label", { name: row.name })}
                 onClick={(event) => {
                   const anchor = event.currentTarget;
@@ -238,7 +240,7 @@ export function SessionCheckinRoute() {
       });
     }
     return base;
-  }, [t, showDivisionColumn, toggleMutation, inspectionStatus, sharedT]);
+  }, [t, showDivisionColumn, toggleMutation, inspectionStatus, sharedT, openMenuTeamId]);
 
   return (
     <div>

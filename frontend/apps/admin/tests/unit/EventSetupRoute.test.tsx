@@ -27,7 +27,7 @@ interface ServerState {
 }
 
 const EMPTY_PREVIEW: GamePluginChangePreview = {
-  would_reset: { skills_enabled: false, session_attempt_overrides: 0, ranking_settings: false },
+  would_reset: { skills_enabled: false, session_attempt_overrides: 0, ranking_settings: false, inspection_checklist: false },
   awards_needing_attention: [],
 };
 
@@ -186,7 +186,7 @@ describe("EventSetupRoute", () => {
       selected: "example-game",
       locked: false,
       preview: {
-        would_reset: { skills_enabled: true, session_attempt_overrides: 2, ranking_settings: true },
+        would_reset: { skills_enabled: true, session_attempt_overrides: 2, ranking_settings: true, inspection_checklist: true },
         awards_needing_attention: [
           { award_id: 7, session_id: 1, session_label: "Saturday", name: "Driver Champion", reason: "unknown_skills_type" },
         ],
@@ -198,6 +198,7 @@ describe("EventSetupRoute", () => {
     expect(dialog).toHaveTextContent("Skills challenges will be turned off.");
     expect(dialog).toHaveTextContent("Skills attempts set for 2 sessions go back to the default.");
     expect(dialog).toHaveTextContent("Ranking settings go back to their defaults.");
+    expect(dialog).toHaveTextContent("Your customised inspection checklist will be thrown away.");
     expect(dialog).toHaveTextContent("Saturday: Driver Champion");
     expect(calls.some((c) => c.path === "/api/event/game-plugin?dry_run=true")).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Switch plugin" }));
@@ -214,6 +215,7 @@ describe("EventSetupRoute", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Clear the game plugin?" });
     expect(dialog).toHaveTextContent("No settings need resetting.");
+    expect(dialog).not.toHaveTextContent("inspection checklist");
     fireEvent.click(within(dialog).getByRole("button", { name: "Clear plugin" }));
     await waitFor(() =>
       expect(calls.some((c) => c.path === "/api/event/game-plugin" && c.method === "DELETE")).toBe(true)

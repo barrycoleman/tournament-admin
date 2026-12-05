@@ -322,7 +322,11 @@ describe("SessionCheckinRoute — inspection", () => {
   it("offers Inspect, Field fail and History for a passed team, and marks a field fail with a reason", async () => {
     stub(true);
     renderRoute();
-    fireEvent.click(await screen.findByRole("button", { name: "Inspection actions for Robo Raiders" }));
+    const menuButton = await screen.findByRole("button", { name: "Inspection actions for Robo Raiders" });
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(menuButton);
+    expect(screen.getByRole("button", { name: "Inspection actions for Robo Raiders" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Inspection actions for Circuit Breakers" })).toHaveAttribute("aria-expanded", "false");
     const menu = screen.getByRole("menu");
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Inspect", "Field fail", "History"]);
     expect(within(menu).getByRole("menuitem", { name: "Inspect" })).toHaveAttribute("href", "/sessions/1/inspection?team=1");

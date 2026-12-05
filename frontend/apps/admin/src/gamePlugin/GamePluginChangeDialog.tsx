@@ -25,7 +25,10 @@ export function GamePluginChangeDialog({
   const headingId = useId();
   const { would_reset: reset, awards_needing_attention: awards } = preview;
   const nothingToReset =
-    !reset.skills_enabled && reset.session_attempt_overrides === 0 && !reset.ranking_settings;
+    !reset.skills_enabled &&
+    reset.session_attempt_overrides === 0 &&
+    !reset.ranking_settings &&
+    !reset.inspection_checklist;
 
   return (
     <Modal
@@ -46,6 +49,7 @@ export function GamePluginChangeDialog({
           <li>{t("eventSetup.resetOverrides", { count: reset.session_attempt_overrides })}</li>
         )}
         {reset.ranking_settings && <li>{t("eventSetup.resetRanking")}</li>}
+        {reset.inspection_checklist && <li>{t("eventSetup.resetInspection")}</li>}
         {nothingToReset && <li>{t("eventSetup.resetNothing")}</li>}
       </ul>
       {awards.length > 0 && (

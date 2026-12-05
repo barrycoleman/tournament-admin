@@ -127,7 +127,7 @@ describe("handleGamePluginEvent", () => {
     const spy = vi.spyOn(queryClient, "invalidateQueries");
     handleGamePluginEvent(queryClient, { event: "game_plugin_changed", data: { game_plugin_name: "x" } });
     const keys = spy.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
-    for (const key of ['["event"]', '["matchFormat"]', '["awards"]', '["rankings"]', '["skillsRankings"]', '["sessionSkills"]']) {
+    for (const key of ['["event"]', '["matchFormat"]', '["awards"]', '["rankings"]', '["skillsRankings"]', '["sessionSkills"]', '["inspectionSettings"]', '["inspections"]']) {
       expect(keys).toContain(key);
     }
   });

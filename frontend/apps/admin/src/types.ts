@@ -342,7 +342,13 @@ export interface AwardNeedingAttention {
 }
 
 export interface GamePluginChangePreview {
-  would_reset: { skills_enabled: boolean; session_attempt_overrides: number; ranking_settings: boolean };
+  would_reset: {
+    skills_enabled: boolean;
+    session_attempt_overrides: number;
+    ranking_settings: boolean;
+    /** A customised inspection checklist, which the change throws away. */
+    inspection_checklist: boolean;
+  };
   awards_needing_attention: AwardNeedingAttention[];
 }
 

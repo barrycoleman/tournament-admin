@@ -48,11 +48,24 @@ function InspectionSettingsForm({
   const [resetAsked, setResetAsked] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const custom = settings.mode === "custom";
+  const noGameList = settings.game_items === null;
+  // With no game list there is nothing to copy, so Customise opens an empty
+  // editor here and nothing is saved until the organiser saves some items.
+  const [customising, setCustomising] = useState(false);
+  const custom = settings.mode === "custom" || customising;
+  const shownMode: Mode = customising ? "custom" : settings.mode;
 
   function chooseMode(mode: Mode) {
-    if (mode === settings.mode) return;
+    if (mode === shownMode) return;
     setFileError(null);
+    save.reset();
+    if (mode === "custom" && noGameList) {
+      setDraft([{ id: nextId.current++, text: "" }]);
+      setCustomising(true);
+      return;
+    }
+    setCustomising(false);
+    if (mode === settings.mode) return;
     save.mutate({ mode });
   }
   function edit(index: number, changes: Partial<DraftItem>) {
@@ -93,7 +106,6 @@ function InspectionSettingsForm({
     }
   }
 
-  const noGameList = settings.game_items === null;
   const radios: { mode: Mode; label: string; disabled?: boolean }[] = [
     { mode: "game", label: t("eventSetup.inspection.modeGame"), disabled: noGameList },
     { mode: "custom", label: t("eventSetup.inspection.modeCustom") },
@@ -111,7 +123,7 @@ function InspectionSettingsForm({
             <input
               type="radio"
               name="inspection-mode"
-              checked={settings.mode === mode}
+              checked={shownMode === mode}
               disabled={disabled}
               onChange={() => chooseMode(mode)}
             />
@@ -132,18 +144,30 @@ function InspectionSettingsForm({
                   value={item.text}
                   onChange={(changeEvent) => edit(index, { text: changeEvent.target.value })}
                 />
-                <button type="button" className="btn btn-small" disabled={index === 0} onClick={() => move(index, -1)}>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  aria-label={t("eventSetup.inspection.moveUpItem", { number: index + 1 })}
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                >
                   {t("eventSetup.inspection.moveUp")}
                 </button>
                 <button
                   type="button"
                   className="btn btn-small"
+                  aria-label={t("eventSetup.inspection.moveDownItem", { number: index + 1 })}
                   disabled={index === draft.length - 1}
                   onClick={() => move(index, 1)}
                 >
                   {t("eventSetup.inspection.moveDown")}
                 </button>
-                <button type="button" className="btn btn-small" onClick={() => remove(index)}>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  aria-label={t("eventSetup.inspection.deleteItem", { number: index + 1 })}
+                  onClick={() => remove(index)}
+                >
                   {t("eventSetup.inspection.delete")}
                 </button>
               </li>

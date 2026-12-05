@@ -74,9 +74,9 @@ describe("InspectionSettingsPanel", () => {
     renderPanel();
     const first = await screen.findByRole("textbox", { name: "Item 1" });
     fireEvent.change(first, { target: { value: "Fits the sizing box" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Move down" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Move down item 1" }));
     // now: weight, size(edited), edges. Delete "edges".
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete item 3" }));
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Item 3" }), { target: { value: "Bumpers on" } });
     fireEvent.click(screen.getByRole("button", { name: "Save checklist" }));
@@ -89,6 +89,44 @@ describe("InspectionSettingsPanel", () => {
         { text: "Bumpers on" },
       ],
     });
+  });
+
+  it("names each row's buttons by the item they act on", async () => {
+    stub({ mode: "custom", game_items: GAME, items: GAME });
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Move up item 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move down item 1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Move up item 2" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Move down item 2" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete item 2" })).toHaveTextContent("Delete");
+  });
+
+  it("with no game list, Customise opens an empty editor and saves only with items", async () => {
+    stub({ mode: "off", game_items: null, items: [] }, (body) => ({
+      mode: "custom",
+      game_items: null,
+      items: [{ key: "k1", text: "Bumpers on" }],
+      ...(body as object),
+    }));
+    renderPanel();
+    fireEvent.click(await screen.findByRole("radio", { name: "Customise" }));
+    expect(puts()).toHaveLength(0);
+    expect(screen.getByRole("radio", { name: "Customise" })).toBeChecked();
+    fireEvent.change(screen.getByRole("textbox", { name: "Item 1" }), { target: { value: "Bumpers on" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save checklist" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(lastPutBody()).toEqual({ mode: "custom", items: [{ text: "Bumpers on" }] });
+  });
+
+  it("with no game list, going back to Off closes the unsaved editor without saving", async () => {
+    stub({ mode: "off", game_items: null, items: [] });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("radio", { name: "Customise" }));
+    expect(screen.getByRole("textbox", { name: "Item 1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Off" }));
+    expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
+    expect(screen.queryByRole("textbox", { name: "Item 1" })).not.toBeInTheDocument();
+    expect(puts()).toHaveLength(0);
   });
 
   it("asks before resetting to the game's list", async () => {

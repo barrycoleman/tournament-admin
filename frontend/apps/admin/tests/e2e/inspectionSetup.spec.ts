@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { buildSampleCooperativePluginZip } from "./fixtures/buildPluginZip";
+import { buildCooperativeGamePluginZip, buildSampleCooperativePluginZip } from "./fixtures/buildPluginZip";
 import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
 
 const PASSWORD = "inspection-setup-e2e-pw";
@@ -102,5 +102,37 @@ test.describe.serial("inspection setup", () => {
     const imported = await settingsOf(request);
     expect(imported.mode).toBe("custom");
     expect(imported.items.map((item) => item.text)).toEqual(current.items.map((item) => item.text));
+  });
+
+  test("switching games warns about the customised list, and a game without a list can still be customised", async ({ page, request }) => {
+    const uploaded = await request.post(api("/api/plugins/games"), {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { file: { name: "plugin.zip", mimeType: "application/zip", buffer: fs.readFileSync(await buildCooperativeGamePluginZip()) } },
+    });
+    expect(uploaded.status()).toBe(201);
+    expect((await settingsOf(request)).mode).toBe("custom");
+    await openSetup(page);
+    await page.getByRole("listitem").filter({ hasText: "Cooperative Scoring Game" }).getByRole("button", { name: "Switch to this" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Your customised inspection checklist will be thrown away.");
+    await dialog.getByRole("button", { name: "Switch plugin" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // The new game has no list: inspection is off, and Customise starts an empty list saved only with items.
+    await expect(page.getByRole("radio", { name: "Off" })).toBeChecked({ timeout: 10_000 });
+    await expect(page.getByRole("radio", { name: "Use the game's checklist" })).toBeDisabled();
+    await page.getByRole("radio", { name: "Customise" }).click();
+    await expect(page.getByRole("radio", { name: "Customise" })).toBeChecked();
+    await expect(page.getByRole("textbox", { name: "Item 1" })).toHaveValue("");
+    expect((await settingsOf(request)).mode).toBe("off");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.getByRole("textbox", { name: "Item 1" }).fill("Bumpers on");
+    await page.getByRole("button", { name: "Save checklist" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    const saved = await settingsOf(request);
+    expect(saved.mode).toBe("custom");
+    expect(saved.game_items).toBeNull();
+    expect(saved.items.map((item) => item.text)).toEqual(["Bumpers on"]);
   });
 });

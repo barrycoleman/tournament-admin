@@ -1,5 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRealtimeChannel, type RealtimeEvent } from "@tournament-admin/shared";
+import { INSPECTION_SETTINGS_KEY } from "../inspection/useInspectionSettings";
 import { RANKING_SETTINGS_KEY } from "../rankings/useRankingSettings";
 import { SKILLS_SETTINGS_KEY } from "../skills/useSkillsSettings";
 
@@ -15,6 +16,8 @@ export function handleGamePluginEvent(queryClient: QueryClient, realtimeEvent: R
     ["rankings"],
     ["skillsRankings"],
     ["sessionSkills"],
+    INSPECTION_SETTINGS_KEY,
+    ["inspections"],
   ]) {
     queryClient.invalidateQueries({ queryKey });
   }
