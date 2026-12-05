@@ -1108,6 +1108,12 @@ with `skills_rules.scoresheet_violations`, writes the attempt with `field_id`
 (now on `SkillsAttemptRead`) and deletes the run; Discard uses no attempt.
 Displays may read `GET /api/field-sets/{id}/skills`.
 
+Creating a run also refuses (409 "This team hasn't passed inspection.") a team
+that isn't Passed while inspection is on (`inspections.blocks_skills`, checked in
+`_create_run` after the team check and before `skills.attempt_refusal`). Only
+creation is blocked: a run that exists can still be timed and submitted after a
+Field fail, and the admin's manual attempts are never blocked.
+
 Every Start counts in for `COUNT_IN_SECONDS` (3, from
 `match_control.COUNTDOWN_SECONDS`) before the run clock. Internally a count-in
 is the `running` phase plus `count_in_until` (and `count_in_seconds_at_pause`

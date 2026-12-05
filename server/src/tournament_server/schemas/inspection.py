@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class InspectionItem(BaseModel):
@@ -85,3 +85,14 @@ class InspectionSave(BaseModel):
     action: Literal["partial", "complete", "cancel"]
     checked_keys: list[str]
     notes: str = Field(max_length=2000)
+
+
+class FieldFailBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=200)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value

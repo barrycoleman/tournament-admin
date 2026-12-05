@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 
 from tournament_server.auth import require_admin, require_any_role, require_role
 from tournament_server.deps import get_db, get_event_or_404, get_optional_game_plugin
-from tournament_server.device_auth import require_inspection_actor
+from tournament_server.device_auth import require_field_actor, require_inspection_actor
 from tournament_server.models.event import Event
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.realtime import broadcast_all, broadcast_for_session
 from tournament_server.schemas.inspection import (
+    FieldFailBody,
     InspectionDetailRead,
     InspectionItem,
     InspectionListRead,
@@ -139,3 +140,49 @@ def save_inspection(
         request.app, db, session_id, "inspection_changed", {"session_id": session_id, "team_id": team_id}
     )
     return result
+
+
+def _field_action(request: Request, db: Session, session_id: int, team_id: int, run) -> InspectionDetailRead:
+    event = get_event_or_404(db)
+    try:
+        result = run(event, get_optional_game_plugin(request, event))
+    except inspections_service.InspectionRefused as refused:
+        raise _refused(db, refused) from refused
+    db.commit()
+    broadcast_for_session(
+        request.app, db, session_id, "inspection_changed", {"session_id": session_id, "team_id": team_id}
+    )
+    return result
+
+
+@router.post("/{team_id}/field-fail", response_model=InspectionDetailRead)
+def field_fail_team(
+    session_id: int,
+    team_id: int,
+    payload: FieldFailBody,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: str = Depends(require_field_actor),
+) -> InspectionDetailRead:
+    return _field_action(
+        request, db, session_id, team_id,
+        lambda event, plugin: inspections_service.field_fail(
+            db, event, plugin, session_id, team_id, payload.reason, actor
+        ),
+    )
+
+
+@router.post("/{team_id}/clear-field-fail", response_model=InspectionDetailRead)
+def clear_field_fail_team(
+    session_id: int,
+    team_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: str = Depends(require_field_actor),
+) -> InspectionDetailRead:
+    return _field_action(
+        request, db, session_id, team_id,
+        lambda event, plugin: inspections_service.clear_field_fail(
+            db, event, plugin, session_id, team_id, actor
+        ),
+    )

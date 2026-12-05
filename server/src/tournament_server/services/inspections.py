@@ -36,6 +36,8 @@ PASSED = "passed"
 FIELD_FAIL = "field_fail"
 STATUSES = (NOT_STARTED, PARTIAL, PASSED, FIELD_FAIL)
 
+NOT_INSPECTED = "This team hasn't passed inspection."
+
 
 class InspectionRefused(Exception):
     def __init__(self, status: int, detail: str) -> None:
@@ -252,6 +254,17 @@ def detail(
     return _detail_read(db, _record(db, session_id, team_id), team_id, current_keys)
 
 
+def _require_inspectable(
+    db: Session, event: Event, plugin: LoadedPlugin | None, session_id: int, team_id: int
+) -> None:
+    _session_or_404(db, event, session_id)
+    _team_or_404(db, event, team_id)
+    if not is_enabled(event, plugin):
+        raise InspectionRefused(409, "Inspection is off.")
+    if not _is_checked_in(db, session_id, team_id):
+        raise InspectionRefused(409, "This team isn't checked in for this session.")
+
+
 def save(
     db: Session,
     event: Event,
@@ -265,12 +278,7 @@ def save(
 ) -> InspectionDetailRead:
     """An inspector's Partial, Complete or Cancel. Last save wins; every save
     that changes anything is in the history. Leaves committing to the caller."""
-    _session_or_404(db, event, session_id)
-    _team_or_404(db, event, team_id)
-    if not is_enabled(event, plugin):
-        raise InspectionRefused(409, "Inspection is off.")
-    if not _is_checked_in(db, session_id, team_id):
-        raise InspectionRefused(409, "This team isn't checked in for this session.")
+    _require_inspectable(db, event, plugin, session_id, team_id)
     current_keys = [item["key"] for item in effective_items(event, plugin)]
     keys = _current_ticks(checked_keys, current_keys)
 
@@ -303,6 +311,72 @@ def save(
     db.add(InspectionChange(record_id=record.id, action=action, status_after=status, actor=actor, at=now))
     db.flush()
     return _detail_read(db, record, team_id, current_keys)
+
+
+def _set_status(
+    record: InspectionRecord,
+    db: Session,
+    status: str,
+    action: str,
+    actor: str,
+    reason: str | None = None,
+) -> None:
+    now = utc_now()
+    record.status = status
+    record.updated_at = now
+    record.updated_by = actor
+    db.flush()
+    db.add(InspectionChange(
+        record_id=record.id, action=action, status_after=status, actor=actor, reason=reason, at=now,
+    ))
+    db.flush()
+
+
+def field_fail(
+    db: Session,
+    event: Event,
+    plugin: LoadedPlugin | None,
+    session_id: int,
+    team_id: int,
+    reason: str,
+    actor: str,
+) -> InspectionDetailRead:
+    """Marks a passed team Field fail, keeping its ticks and adding the reason
+    to its notes. Leaves committing to the caller."""
+    _require_inspectable(db, event, plugin, session_id, team_id)
+    record = _record(db, session_id, team_id)
+    if record is None or record.status != PASSED:
+        raise InspectionRefused(409, "Only a passed team can be marked field fail.")
+    line = f"Field fail: {reason}"
+    record.notes = f"{record.notes}\n{line}" if record.notes else line
+    _set_status(record, db, FIELD_FAIL, "field_fail", actor, reason)
+    current_keys = [item["key"] for item in effective_items(event, plugin)]
+    return _detail_read(db, record, team_id, current_keys)
+
+
+def clear_field_fail(
+    db: Session,
+    event: Event,
+    plugin: LoadedPlugin | None,
+    session_id: int,
+    team_id: int,
+    actor: str,
+) -> InspectionDetailRead:
+    """Returns a Field fail team to Passed. Leaves committing to the caller."""
+    _require_inspectable(db, event, plugin, session_id, team_id)
+    record = _record(db, session_id, team_id)
+    if record is None or record.status != FIELD_FAIL:
+        raise InspectionRefused(409, "This team isn't marked field fail.")
+    _set_status(record, db, PASSED, "clear_field_fail", actor)
+    current_keys = [item["key"] for item in effective_items(event, plugin)]
+    return _detail_read(db, record, team_id, current_keys)
+
+
+def blocks_skills(
+    db: Session, event: Event, plugin: LoadedPlugin | None, session_id: int, team_id: int
+) -> bool:
+    """True when inspection is on and the team hasn't passed it."""
+    return is_enabled(event, plugin) and status_of(db, session_id, team_id) != PASSED
 
 
 def delete_session_inspections(db: Session, session_id: int) -> None:

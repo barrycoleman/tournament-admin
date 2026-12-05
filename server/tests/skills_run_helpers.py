@@ -23,11 +23,13 @@ def add_set(client, session_id: int, name: str, purpose: str = "skills", fields=
     return {"id": field_set_id, "field_ids": field_ids}
 
 
-def skills_event(client, attempts: dict[str, int] | None = None) -> dict:
+def skills_event(client, attempts: dict[str, int] | None = None, inspection: bool = False) -> dict:
     """An example-game event with skills on, teams "1".."3" (1 and 2 checked
     in), an active session, a skills set with two fields and a teamwork set
-    with one."""
+    with one. Inspection is off unless `inspection` is True."""
     teams = create_event(client)
+    if not inspection:
+        assert client.put("/api/event/inspection", json={"mode": "off"}).status_code == 200
     session_id = create_session(client, checked_in=teams[:2])
     assert client.post("/api/event/active-session", json={"session_id": session_id}).status_code == 200
     enable_skills(client, attempts)

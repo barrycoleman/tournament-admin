@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from tournament_server import realtime
 from tournament_server.db import utc_now
 from tournament_server.match_control import COUNTDOWN_SECONDS
+from tournament_server.models.event import Event
 from tournament_server.models.field import Field
 from tournament_server.models.field_set import SKILLS, FieldSet
 from tournament_server.models.scoring_draft import SkillsRun, SkillsSetTimer
@@ -30,7 +31,7 @@ from tournament_server.schemas.skills_run import (
     SkillsSetRead,
     SkillsSetTimerRead,
 )
-from tournament_server.services import skills
+from tournament_server.services import inspections, skills
 from tournament_server.services.drafts import DRAFT_WRITE_LOCK
 from tournament_server.services.scoresheets import sheet_with_defaults
 from tournament_server.services.skills_rules import scoresheet_violations
@@ -247,6 +248,9 @@ def _create_run(
     team = db.get(Team, payload.team_id)
     if team is None or team.event_id != session_obj.event_id:
         raise RunRefused(422, "Unknown team")
+    event = db.get(Event, session_obj.event_id)
+    if inspections.blocks_skills(db, event, plugin, session_obj.id, team.id):
+        raise RunRefused(409, inspections.NOT_INSPECTED)
     refusal = skills.attempt_refusal(db, session_obj, team, skills_type, types)
     if refusal is not None:
         raise RunRefused(409, refusal)

@@ -7,6 +7,7 @@ from skills_helpers import create_event, create_session, enable_skills, record_a
 def _setup(client) -> tuple[int, int]:
     t1, _, _ = create_event(client)
     enable_skills(client)
+    assert client.put("/api/event/inspection", json={"mode": "off"}).status_code == 200
     session_id = create_session(client, checked_in=(t1,))
     activated = client.post("/api/event/active-session", json={"session_id": session_id})
     assert activated.status_code < 300, activated.text
