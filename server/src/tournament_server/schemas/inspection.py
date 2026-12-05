@@ -6,6 +6,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+# The longest notes an inspector's save may send; field fail keeps within it too.
+NOTES_MAX_LENGTH = 2000
+
+
 class InspectionItem(BaseModel):
     key: str
     text: str
@@ -84,7 +88,7 @@ class InspectionSave(BaseModel):
 
     action: Literal["partial", "complete", "cancel"]
     checked_keys: list[str]
-    notes: str = Field(max_length=2000)
+    notes: str = Field(max_length=NOTES_MAX_LENGTH)
 
 
 class FieldFailBody(BaseModel):

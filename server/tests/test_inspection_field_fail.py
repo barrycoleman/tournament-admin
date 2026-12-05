@@ -43,6 +43,25 @@ def test_field_fail_notes_start_clean_when_empty(client):
     assert field_fail(client, session_id, teams[0], "  bent  ").json()["notes"] == "Field fail: bent"
 
 
+def test_field_fail_keeps_notes_within_the_save_limit(client):
+    session_id, teams = _setup(client)
+    old = "a" * 1000 + "b" * 990
+    saved = save(client, session_id, teams[0], "complete", GAME_KEYS, notes=old)
+    assert saved.status_code == 200, saved.text
+    reason = "r" * 200
+
+    notes = field_fail(client, session_id, teams[0], reason).json()["notes"]
+
+    line = f"Field fail: {reason}"
+    assert len(notes) == 2000
+    assert notes.endswith("\n" + line)
+    assert notes == (old + "\n" + line)[-2000:]
+    # The inspector can save the clamped notes back as they are.
+    assert clear_field_fail(client, session_id, teams[0]).status_code == 200
+    again = save(client, session_id, teams[0], "complete", GAME_KEYS, notes=notes)
+    assert again.status_code == 200, again.text
+
+
 def test_scorer_and_admin_can_field_fail(client):
     session_id, teams = _setup(client)
     scorer = paired_device(client, role="scorer", name="Scorer 1")

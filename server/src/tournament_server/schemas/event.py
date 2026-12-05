@@ -70,6 +70,8 @@ class WouldReset(BaseModel):
     skills_enabled: bool
     session_attempt_overrides: int
     ranking_settings: bool
+    # A customised checklist (in force or stored while inspection is off).
+    inspection_checklist: bool
 
 
 class AwardNeedingAttention(BaseModel):

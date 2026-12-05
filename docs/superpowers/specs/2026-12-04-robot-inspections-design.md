@@ -102,6 +102,7 @@ This slice records each team's inspection for each session, puts a checklist on 
 The schema still has one baseline migration that is edited in place before release (as the earlier slices did). The new parts go into it.
 
 - **`Event.inspection_mode`**: `"game" | "custom" | "off"`. When an event is created or its game plugin is changed, it is set to `"game"` if the plugin has a checklist, otherwise `"off"`.
+  - A game plugin change clears a customised list. The change's dry-run preview reports it as `would_reset.inspection_checklist` (true when the mode is `custom` or a customised list is stored), and the admin's confirm dialog says so.
 - **`Event.inspection_items`**: JSON, the customised list `[{"key": str, "text": str}]`, used when the mode is `custom`.
   - Copying the game's list keeps the game's keys.
   - Items the organiser adds or imports get fresh keys: short random strings, unique within the list.
@@ -153,7 +154,7 @@ All paths are under the existing routers' conventions.
 
 **Field actions:**
 - `POST /api/sessions/{id}/inspections/{team_id}/field-fail` takes `{reason}`. Scorer, referee and admin, from Passed only (409 otherwise).
-  - It appends `"Field fail: <reason>"` as a new line of the notes.
+  - It appends `"Field fail: <reason>"` as a new line of the notes. If that would take the notes past the 2000 characters a save may send, the oldest notes are trimmed so the newest text and the whole field-fail line stay.
 - `POST /api/sessions/{id}/inspections/{team_id}/clear-field-fail`. Scorer, referee and admin, from Field fail only. Sets Passed.
 
 **Skills:** run creation (`_create_run` in `services/skills_runs.py`) refuses a team that isn't Passed while inspection is on. The check does **not** go into `skills.attempt_refusal`, because that one also guards submitting a run and the admin's manual attempts, and neither of those is blocked. The skills team data the tablet and Skills Control read leaves those teams out.

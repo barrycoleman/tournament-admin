@@ -82,6 +82,7 @@ def preview(db: Session, event: Event, target: LoadedPlugin | None) -> GamePlugi
             skills_enabled=skills_service.is_enabled(db, event.id),
             session_attempt_overrides=sum(1 for s in sessions if s.skills_attempts is not None),
             ranking_settings=ranking is not None and rules_from_settings(ranking) != RankingRules(),
+            inspection_checklist=event.inspection_mode == "custom" or bool(event.inspection_items),
         ),
         awards_needing_attention=attention,
     )
@@ -89,7 +90,9 @@ def preview(db: Session, event: Event, target: LoadedPlugin | None) -> GamePlugi
 
 def empty_preview() -> GamePluginChangePreview:
     return GamePluginChangePreview(
-        would_reset=WouldReset(skills_enabled=False, session_attempt_overrides=0, ranking_settings=False),
+        would_reset=WouldReset(
+            skills_enabled=False, session_attempt_overrides=0, ranking_settings=False, inspection_checklist=False,
+        ),
         awards_needing_attention=[],
     )
 

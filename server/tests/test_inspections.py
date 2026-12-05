@@ -309,6 +309,31 @@ def test_two_saves_both_in_history_last_wins(client):
     assert [h["actor"] for h in detail["history"]] == ["Inspection 2", "Inspection 1"]
 
 
+def test_racing_first_saves_update_the_one_record(client, monkeypatch):
+    """Two first saves at once: the second insert hits the unique constraint,
+    so it applies itself to the record the first one made."""
+    from tournament_server.services import inspections as service
+
+    team_ids = _event(client)
+    session_id = _session(client, team_ids[:1])
+    assert _save(client, session_id, team_ids[0], "partial", ["size"]).status_code == 200
+    real_record = service._record
+    calls = {"n": 0}
+
+    def stale_record(db, sid, tid):
+        calls["n"] += 1
+        # The racing request read "no record" before the first insert landed.
+        return None if calls["n"] == 1 else real_record(db, sid, tid)
+
+    monkeypatch.setattr(service, "_record", stale_record)
+    response = _save(client, session_id, team_ids[0], "partial", ["size", "weight"], notes="second")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["status"], body["checked_keys"], body["notes"]) == ("partial", ["size", "weight"], "second")
+    assert [entry["action"] for entry in body["history"]] == ["partial", "partial"]
+    assert _count(client, InspectionRecord) == 1
+
+
 def test_records_are_per_session(client):
     team_ids = _event(client)
     saturday = _session(client, team_ids)

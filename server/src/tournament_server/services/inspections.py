@@ -6,6 +6,7 @@ import secrets
 from typing import Literal
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tournament_server.db import utc_now
@@ -16,6 +17,7 @@ from tournament_server.models.session import TournamentSession
 from tournament_server.models.team import Team
 from tournament_server.plugin_registry.loader import LoadedPlugin
 from tournament_server.schemas.inspection import (
+    NOTES_MAX_LENGTH,
     InspectionChangeRead,
     InspectionDetailRead,
     InspectionListRead,
@@ -300,8 +302,7 @@ def save(
 
     now = utc_now()
     if record is None:
-        record = InspectionRecord(session_id=session_id, team_id=team_id)
-        db.add(record)
+        record = _insert_record(db, session_id, team_id)
     record.status = status
     record.checked_keys = keys
     record.notes = notes
@@ -311,6 +312,28 @@ def save(
     db.add(InspectionChange(record_id=record.id, action=action, status_after=status, actor=actor, at=now))
     db.flush()
     return _detail_read(db, record, team_id, current_keys)
+
+
+def _insert_record(db: Session, session_id: int, team_id: int) -> InspectionRecord:
+    """A new record for the team, or the one a simultaneous first save just made."""
+    record = InspectionRecord(session_id=session_id, team_id=team_id)
+    try:
+        with db.begin_nested():
+            db.add(record)
+            db.flush()
+    except IntegrityError:
+        # Another request inserted the team's record between the read and this insert.
+        existing = _record(db, session_id, team_id)
+        if existing is None:
+            raise
+        return existing
+    return record
+
+
+def _with_field_fail_line(notes: str, line: str) -> str:
+    """Appends the line, trimming the oldest notes so a save can still send them back."""
+    combined = f"{notes}\n{line}" if notes else line
+    return combined[-NOTES_MAX_LENGTH:]
 
 
 def _set_status(
@@ -348,7 +371,7 @@ def field_fail(
     if record is None or record.status != PASSED:
         raise InspectionRefused(409, "Only a passed team can be marked field fail.")
     line = f"Field fail: {reason}"
-    record.notes = f"{record.notes}\n{line}" if record.notes else line
+    record.notes = _with_field_fail_line(record.notes, line)
     _set_status(record, db, FIELD_FAIL, "field_fail", actor, reason)
     current_keys = [item["key"] for item in effective_items(event, plugin)]
     return _detail_read(db, record, team_id, current_keys)

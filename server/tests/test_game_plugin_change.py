@@ -152,7 +152,10 @@ def test_dry_run_reports_what_would_reset_and_changes_nothing(client):
     switch = client.post("/api/event/game-plugin?dry_run=true", json={"name": "second-game"})
     assert switch.status_code == 200, switch.text
     assert switch.json() == {
-        "would_reset": {"skills_enabled": True, "session_attempt_overrides": 1, "ranking_settings": False},
+        "would_reset": {
+            "skills_enabled": True, "session_attempt_overrides": 1, "ranking_settings": False,
+            "inspection_checklist": False,
+        },
         "awards_needing_attention": [{
             "award_id": award["id"], "session_id": session_id, "session_label": "Saturday",
             "name": "Driver Champion", "reason": "unknown_skills_type",
@@ -172,9 +175,39 @@ def test_dry_run_of_the_current_plugin_reports_nothing(client):
     enable_skills(client)
     response = client.post("/api/event/game-plugin?dry_run=true", json={"name": "example-game"})
     assert response.json() == {
-        "would_reset": {"skills_enabled": False, "session_attempt_overrides": 0, "ranking_settings": False},
+        "would_reset": {
+            "skills_enabled": False, "session_attempt_overrides": 0, "ranking_settings": False,
+            "inspection_checklist": False,
+        },
         "awards_needing_attention": [],
     }
+
+
+def test_dry_run_reports_a_customised_inspection_checklist(client):
+    _event(client)
+    _select(client, "example-game")
+
+    def would_reset() -> bool:
+        response = client.post("/api/event/game-plugin?dry_run=true", json={"name": "second-game"})
+        assert response.status_code == 200, response.text
+        return response.json()["would_reset"]["inspection_checklist"]
+
+    assert would_reset() is False
+    custom = client.put("/api/event/inspection", json={"mode": "custom", "items": [{"text": "Fits the box"}]})
+    assert custom.status_code == 200, custom.text
+    assert would_reset() is True
+    assert client.delete("/api/event/game-plugin?dry_run=true").json()["would_reset"]["inspection_checklist"] is True
+    # Turned off, the customised list is still stored and would still be lost.
+    assert client.put("/api/event/inspection", json={"mode": "off"}).status_code == 200
+    assert would_reset() is True
+
+
+def test_dry_run_reports_no_inspection_reset_for_the_game_list(client):
+    _event(client)
+    _select(client, "example-game")
+    assert client.put("/api/event/inspection", json={"mode": "off"}).status_code == 200
+    response = client.post("/api/event/game-plugin?dry_run=true", json={"name": "second-game"})
+    assert response.json()["would_reset"]["inspection_checklist"] is False
 
 
 def test_a_change_broadcasts_on_every_channel(client):
