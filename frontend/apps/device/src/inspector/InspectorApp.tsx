@@ -142,8 +142,9 @@ function InspectorTeam({ sessionId, team, onDone }: { sessionId: number; team: I
   if (!detail.data || !settings.data) return <p className="device-connecting">{t("connecting")}</p>;
   return (
     <InspectionChecklist
-      // The checklist seeds its ticks and notes once: remount it for a newer save.
-      key={`${team.id}-${detail.data.updated_at ?? "new"}`}
+      // Keyed by team only: a background refetch (another device saving this
+      // team) must not remount it and drop the inspector's unsaved ticks.
+      key={team.id}
       team={team}
       items={settings.data.items}
       detail={detail.data}

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "i18next";
 import "../../src/i18nSetup";
@@ -7,6 +7,9 @@ import { InspectorApp } from "../../src/inspector/InspectorApp";
 
 beforeEach(() => localStorage.clear());
 afterEach(async () => {
+  // Unmount first: the language reset below would otherwise re-render the
+  // still-mounted screens outside act.
+  cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
   await i18n.changeLanguage("en");
@@ -42,6 +45,8 @@ function serve(opts: { session?: number | null; mode?: "game" | "off"; put?: "ok
   const session = opts.session === undefined ? 1 : opts.session;
   const mode = opts.mode ?? "game";
   const puts: Put[] = [];
+  // Another device's save: what a later detail read returns for a team.
+  const savedElsewhere: Record<number, Record<string, unknown>> = {};
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -59,7 +64,7 @@ function serve(opts: { session?: number | null; mode?: "game" | "off"; put?: "ok
       });
     }
     const one = /^\/api\/sessions\/1\/inspections\/(\d+)$/.exec(url);
-    if (one && method === "GET") return json(detail(Number(one[1])));
+    if (one && method === "GET") return json({ ...detail(Number(one[1])), ...savedElsewhere[Number(one[1])] });
     if (one && method === "PUT") {
       const body = JSON.parse(String(init!.body)) as { action: string; checked_keys: string[]; notes: string };
       puts.push({ url, body });
@@ -69,14 +74,15 @@ function serve(opts: { session?: number | null; mode?: "game" | "off"; put?: "ok
     }
     return json({ detail: "Not found" }, 404);
   });
-  return { puts };
+  return { puts, savedElsewhere };
 }
 
 function renderInspector() {
   const bus = createEventBus();
-  return render(
+  const view = render(
     <InspectorApp accessToken="tok" device={{ id: 9, name: "Inspect 1", role: "inspector", status: "active" }} bus={bus} unreachable={false} />
   );
+  return { bus, ...view };
 }
 
 const rows = () => screen.getAllByTestId(/^inspection-team-/);
@@ -154,5 +160,18 @@ describe("InspectorApp", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Offline, changes not saved yet");
     expect(screen.getByRole("checkbox", { name: "Fits the sizing box" })).toBeChecked();
+  });
+
+  it("keeps unsaved ticks when another device saves the same team", async () => {
+    const { savedElsewhere } = serve();
+    const { bus } = renderInspector();
+    fireEvent.click(await screen.findByTestId("inspection-team-2A"));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Fits the sizing box" }));
+
+    savedElsewhere[3] = { status: "partial", checked_keys: ["weight"], updated_at: "2026-12-04T10:00:00Z", updated_by: "Inspect 2" };
+    await act(async () => bus.emit({ event: "inspection_changed", data: { session_id: 1, team_id: 3 } }));
+    expect(await screen.findByText(/Last saved by Inspect 2/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Fits the sizing box" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Under the weight limit" })).not.toBeChecked();
   });
 });
