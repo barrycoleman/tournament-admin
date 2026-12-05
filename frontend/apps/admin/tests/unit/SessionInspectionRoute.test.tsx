@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -101,9 +101,8 @@ const search = () => screen.getByTestId("search").textContent;
 
 // A plain MemoryRouter: a data router's search-param navigations build a
 // Request whose AbortSignal jsdom's fetch polyfill refuses.
-function renderAt(path: string) {
+function renderAt(path: string, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const i18n = initI18n({ en: { translation: enAdmin } });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
@@ -167,6 +166,31 @@ describe("SessionInspectionRoute", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Partial" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This team isn't checked in for this session.");
     expect(screen.getByLabelText("Fits the sizing box")).toBeChecked();
+  });
+
+  it("keeps the admin's unsaved ticks when a background refetch fails", async () => {
+    // The admin app's queries don't retry, so one failed refetch is an error at once.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt("/sessions/1/inspection?team=2", queryClient);
+    const weight = await screen.findByLabelText("Under the weight limit");
+    fireEvent.click(weight);
+    expect(weight).toBeChecked();
+
+    const working = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+      if (!(options as { method?: string } | undefined)?.method) throw new TypeError("Failed to fetch");
+      return working(path, options);
+    });
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    await waitFor(() => expect(queryClient.getQueryState(["inspections", 1])?.status).toBe("error"));
+    expect(queryClient.getQueryState(["inspections", 1, 2])?.status).toBe("error");
+    expect(queryClient.getQueryState(["teams"])?.status).toBe("error");
+
+    expect(screen.getByLabelText("Under the weight limit")).toBeChecked();
+    expect(screen.getByLabelText("Fits the sizing box")).toBeChecked();
+    expect(screen.getByText("Couldn't refresh. Showing the last data that loaded.")).toHaveClass("alert-warning");
   });
 
   it("says inspection is off and links to Event setup", async () => {

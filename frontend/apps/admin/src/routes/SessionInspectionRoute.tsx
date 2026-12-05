@@ -6,6 +6,7 @@ import {
   apiRequest,
   InspectionBadge,
   InspectionChecklist,
+  orderInspectionTeams,
   type InspectionAction,
   type InspectionStatus,
 } from "@tournament-admin/shared";
@@ -23,8 +24,6 @@ interface TeamRow {
   status: InspectionStatus;
 }
 
-const STILL_TO_DO: ReadonlySet<InspectionStatus> = new Set(["not_started", "partial"]);
-
 /** The session's inspection screen: the same team list and checklist as the
  * inspector tablet. `?team=<id>` opens a team's checklist directly. */
 export function SessionInspectionRoute() {
@@ -35,7 +34,10 @@ export function SessionInspectionRoute() {
   const list = useInspections(session.id);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => apiRequest<TeamSummary[]>("/api/teams") });
 
-  if (settings.isError || list.isError || teams.isError) {
+  // Only a query with nothing cached is an error page. A failed refetch (the
+  // admin app doesn't retry) keeps the last data, so an open checklist and its
+  // unsaved ticks stay on screen.
+  if ((!settings.data && settings.isError) || (!list.data && list.isError) || (!teams.data && teams.isError)) {
     return (
       <p className="alert alert-danger" role="alert">
         {t("errors.generic")}
@@ -43,6 +45,7 @@ export function SessionInspectionRoute() {
     );
   }
   if (!settings.data || !list.data || !teams.data) return <p>{t("sessions.loading")}</p>;
+  const refreshFailed = settings.isError || list.isError || teams.isError;
   if (settings.data.mode === "off" || !list.data.enabled) {
     return (
       <p className="field__hint">
@@ -67,27 +70,34 @@ export function SessionInspectionRoute() {
         session={session}
         team={picked}
         items={settings.data.items}
+        refreshFailed={refreshFailed}
         onDone={closeTeam}
       />
     );
   }
-  return <TeamList teams={rows} onPick={(id) => setSearchParams({ team: String(id) })} />;
+  return (
+    <>
+      {refreshFailed && <StaleNotice />}
+      <TeamList teams={rows} onPick={(id) => setSearchParams({ team: String(id) })} />
+    </>
+  );
+}
+
+/** A refetch failed: what's on screen is the last data that loaded. */
+function StaleNotice() {
+  const { t } = useTranslation();
+  return (
+    <p className="alert alert-warning" role="status">
+      {t("inspection.refreshFailed")}
+    </p>
+  );
 }
 
 function TeamList({ teams, onPick }: { teams: TeamRow[]; onPick: (teamId: number) => void }) {
   const { t } = useTranslation();
   const sharedT = useScoresheetT();
   const [search, setSearch] = useState("");
-  const shown = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return teams
-      .filter((team) => team.number.toLowerCase().includes(needle))
-      .sort(
-        (a, b) =>
-          Number(STILL_TO_DO.has(b.status)) - Number(STILL_TO_DO.has(a.status)) ||
-          a.number.localeCompare(b.number, undefined, { numeric: true })
-      );
-  }, [teams, search]);
+  const shown = useMemo(() => orderInspectionTeams(teams, search), [teams, search]);
 
   return (
     <div className="inspection-teams">
@@ -121,11 +131,14 @@ function TeamChecklist({
   session,
   team,
   items,
+  refreshFailed,
   onDone,
 }: {
   session: SessionRead;
   team: TeamRow;
   items: { key: string; text: string }[];
+  /** A refetch of the list, checklist or teams failed; the last data stays. */
+  refreshFailed: boolean;
   onDone: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -150,7 +163,7 @@ function TeamChecklist({
     );
   }
 
-  if (detail.isError) {
+  if (!detail.data && detail.isError) {
     return (
       <p className="alert alert-danger" role="alert">
         {t("errors.generic")}
@@ -159,16 +172,19 @@ function TeamChecklist({
   }
   if (!detail.data) return <p>{t("sessions.loading")}</p>;
   return (
-    <InspectionChecklist
-      team={team}
-      items={items}
-      detail={detail.data}
-      saving={save.isPending}
-      error={error}
-      onSave={onSave}
-      onBack={onDone}
-      t={sharedT}
-      formatTime={formatTime}
-    />
+    <>
+      {(refreshFailed || detail.isError) && <StaleNotice />}
+      <InspectionChecklist
+        team={team}
+        items={items}
+        detail={detail.data}
+        saving={save.isPending}
+        error={error}
+        onSave={onSave}
+        onBack={onDone}
+        t={sharedT}
+        formatTime={formatTime}
+      />
+    </>
   );
 }

@@ -689,7 +689,8 @@
         "field_fail": "场上未通过",
         "clear_field_fail": "已清除场上未通过"
       }
-    }
+    },
+    "refreshFailed": "无法刷新，正在显示上次加载的数据。"
   },
   "settingsRoles": {
     "heading": "角色密码",

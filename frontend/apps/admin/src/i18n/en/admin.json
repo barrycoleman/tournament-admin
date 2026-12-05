@@ -691,7 +691,8 @@
         "field_fail": "Field fail",
         "clear_field_fail": "Field fail cleared"
       }
-    }
+    },
+    "refreshFailed": "Couldn't refresh. Showing the last data that loaded."
   },
   "settingsRoles": {
     "heading": "Role passwords",
