@@ -4,9 +4,14 @@ import { useTranslation } from "react-i18next";
 import {
   apiRequest,
   ApiError,
+  InspectionBadge,
+  statusByTeam,
   useRealtimeChannel,
   type RealtimeEvent,
 } from "@tournament-admin/shared";
+import { handleInspectionEvent } from "../inspection/inspectionLiveUpdates";
+import { inspectionsKey, useInspections } from "../inspection/useInspections";
+import { useScoresheetT } from "../skills/useScoresheetT";
 import type { EventRead } from "../types";
 
 interface TeamApiRow {
@@ -53,6 +58,9 @@ export function FrontDeskCheckinRoute() {
     onEvent: (realtimeEvent: RealtimeEvent) => {
       if (realtimeEvent.event === "active_session_changed") {
         queryClient.invalidateQueries({ queryKey: ["event"] });
+      } else {
+        // Inspection status is shown read only; keep it live too.
+        handleInspectionEvent(queryClient, realtimeEvent);
       }
     },
   });
@@ -66,6 +74,10 @@ export function FrontDeskCheckinRoute() {
     queryFn: () => apiRequest<ParticipationApiRow[]>(`/api/sessions/${sessionId}/participants`),
     enabled: sessionId !== null,
   });
+
+  const sharedT = useScoresheetT();
+  const inspections = useInspections(sessionId);
+  const inspectionStatus = useMemo(() => statusByTeam(inspections.data), [inspections.data]);
 
   const checkedInByTeamId = useMemo(() => {
     const map = new Map<number, boolean>();
@@ -97,6 +109,7 @@ export function FrontDeskCheckinRoute() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["participants", sessionId] });
+      queryClient.invalidateQueries({ queryKey: inspectionsKey(sessionId), exact: true });
     },
   });
 
@@ -139,11 +152,13 @@ export function FrontDeskCheckinRoute() {
       <ul className="front-desk-checkin__list">
         {visibleTeams.map((team) => {
           const checkedIn = checkedInByTeamId.get(team.id) ?? false;
+          const inspection = inspectionStatus?.get(team.id);
           return (
             <li className="front-desk-checkin__row" key={team.id}>
               <span className="front-desk-checkin__team">
                 {team.number} — {team.name}
               </span>
+              {inspection && <InspectionBadge status={inspection} t={sharedT} />}
               <button
                 type="button"
                 className={checkedIn ? "btn btn-success btn-large" : "btn btn-primary btn-large"}

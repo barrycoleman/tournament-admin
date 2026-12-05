@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider, Outlet } from "react-router-dom";
@@ -246,5 +246,112 @@ describe("SessionCheckinRoute — progress and next step", () => {
     stub([1, 2, 3, 4].map((id) => team(id, 1)), [1, 2, 3, 4], divisions);
     renderRoute();
     expect(await screen.findByRole("link", { name: "plan matches" })).toHaveAttribute("href", "/sessions/1/schedule");
+  });
+});
+
+describe("SessionCheckinRoute — inspection", () => {
+  const TEAMS = [
+    { id: 1, number: "1234A", name: "Robo Raiders", division_id: null },
+    { id: 2, number: "5678B", name: "Circuit Breakers", division_id: null },
+    { id: 3, number: "9012C", name: "Gear Heads", division_id: null },
+  ];
+  let posts: { path: string; body: unknown }[];
+
+  function stub(enabled: boolean) {
+    posts = [];
+    vi.mocked(apiRequest).mockImplementation(async (path: string, options?: unknown) => {
+      const method = (options as { method?: string } | undefined)?.method ?? "GET";
+      if (method === "POST") {
+        posts.push({ path, body: (options as { body?: unknown }).body });
+        return {} as never;
+      }
+      if (path === "/api/teams") return TEAMS as never;
+      if (path === "/api/divisions") return [] as never;
+      if (path === "/api/sessions/1/participants") {
+        return [1, 2].map((id) => ({ id, session_id: 1, team_id: id, checked_in: true })) as never;
+      }
+      if (path === "/api/sessions/1/inspections") {
+        return {
+          enabled,
+          item_count: enabled ? 6 : 0,
+          teams: enabled
+            ? [
+                { team_id: 1, status: "passed", checked_count: 6, updated_at: null, updated_by: null },
+                { team_id: 2, status: "field_fail", checked_count: 6, updated_at: null, updated_by: null },
+              ]
+            : [],
+          totals: { checked_in: 2, passed: 1, partial: 0, not_started: 0, field_fail: 1 },
+        } as never;
+      }
+      if (path === "/api/sessions/1/inspections/2") {
+        return {
+          team_id: 2, status: "field_fail", checked_keys: [], notes: "", updated_at: null, updated_by: null,
+          history: [{ action: "field_fail", status_after: "field_fail", actor: "Referee Tablet", reason: "Loose wheel", at: "2026-12-04T11:02:00Z" }],
+        } as never;
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+  }
+
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset();
+  });
+
+  it("has no Inspection column while inspection is off", async () => {
+    stub(false);
+    renderRoute();
+    await screen.findByText("1234A");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByRole("columnheader", { name: "Inspection" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Inspection actions/ })).not.toBeInTheDocument();
+  });
+
+  it("shows each checked-in team's status, and nothing for a team that isn't checked in", async () => {
+    stub(true);
+    renderRoute();
+    expect(await screen.findByRole("columnheader", { name: "Inspection" })).toBeInTheDocument();
+    const raiders = screen.getByRole("row", { name: /1234A/ });
+    expect(within(raiders).getByText("Passed")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /5678B/ })).getByText("Field fail")).toBeInTheDocument();
+    const gearHeads = screen.getByRole("row", { name: /9012C/ });
+    expect(within(gearHeads).queryByRole("button", { name: /Inspection actions/ })).not.toBeInTheDocument();
+  });
+
+  it("offers Inspect, Field fail and History for a passed team, and marks a field fail with a reason", async () => {
+    stub(true);
+    renderRoute();
+    fireEvent.click(await screen.findByRole("button", { name: "Inspection actions for Robo Raiders" }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Inspect", "Field fail", "History"]);
+    expect(within(menu).getByRole("menuitem", { name: "Inspect" })).toHaveAttribute("href", "/sessions/1/inspection?team=1");
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Field fail" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Field fail: 1234A" });
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Arm over the size limit" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark field fail" }));
+    await waitFor(() =>
+      expect(posts).toEqual([{ path: "/api/sessions/1/inspections/1/field-fail", body: { reason: "Arm over the size limit" } }])
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("clears a field fail and shows the history for a field-failed team", async () => {
+    stub(true);
+    renderRoute();
+    fireEvent.click(await screen.findByRole("button", { name: "Inspection actions for Circuit Breakers" }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Inspect",
+      "Clear field fail",
+      "History",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear field fail" }));
+    await waitFor(() => expect(posts).toEqual([{ path: "/api/sessions/1/inspections/2/clear-field-fail", body: undefined }]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspection actions for Circuit Breakers" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    const history = await screen.findByRole("alertdialog", { name: "Inspection history: 5678B Circuit Breakers" });
+    expect(await within(history).findByText("Loose wheel")).toBeInTheDocument();
   });
 });

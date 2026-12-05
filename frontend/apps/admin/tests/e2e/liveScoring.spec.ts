@@ -103,6 +103,8 @@ test.describe.serial("live scoring", () => {
     });
     expect(uploaded.status()).toBe(201);
     await call(request, "post", "/api/event/game-plugin", { name: "sample_cooperative" });
+    // This flow is tested without inspection; the game ships a checklist, so turn it off.
+    await call(request, "put", "/api/event/inspection", { mode: "off" });
     await call(request, "put", "/api/skills/settings", { enabled: true, attempts: {} });
     for (const [number, name] of [["11A", "Alpha"], ["22B", "Bravo"], ["33C", "Charlie"], ["44D", "Delta"], ["55E", "Echo"], ["66F", "Foxtrot"]]) {
       teams.push((await call(request, "post", "/api/teams", { number, name })).id);

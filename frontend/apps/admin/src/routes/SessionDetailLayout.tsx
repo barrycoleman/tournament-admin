@@ -2,6 +2,8 @@ import { NavLink, Outlet, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@tournament-admin/shared";
+import { useInspectionLiveUpdates } from "../inspection/inspectionLiveUpdates";
+import { useInspectionSettings } from "../inspection/useInspectionSettings";
 import { useMakeActive } from "../orientation/MakeActiveDialog";
 import { useSkillsLiveUpdates } from "../skills/liveUpdates";
 import { useSkillsSettings } from "../skills/useSkillsSettings";
@@ -28,6 +30,9 @@ export function SessionDetailLayout() {
   // The one /ws/active-session subscription for every session tab (Skills, Rankings), so
   // the Skills tab itself appears and disappears live.
   useSkillsLiveUpdates();
+  const inspection = useInspectionSettings();
+  // The one /ws/session/{id} subscription for the inspection views (Check-In, Today, Inspection).
+  useInspectionLiveUpdates(Number(sessionId));
   const session = sessions?.find((candidate) => candidate.id === Number(sessionId));
 
   if (isLoading) {
@@ -86,6 +91,11 @@ export function SessionDetailLayout() {
         <NavLink to={`/sessions/${session.id}/checkin`} className={tabLinkClassName}>
           {t("sessions.checkinTab")}
         </NavLink>
+        {inspection.data && inspection.data.mode !== "off" && (
+          <NavLink to={`/sessions/${session.id}/inspection`} className={tabLinkClassName}>
+            {t("sessions.inspectionTab")}
+          </NavLink>
+        )}
         <NavLink to={`/sessions/${session.id}/schedule`} className={tabLinkClassName}>
           {t("sessions.scheduleTab")}
         </NavLink>

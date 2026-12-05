@@ -1,9 +1,10 @@
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { apiRequest } from "@tournament-admin/shared";
+import { apiRequest, isPassed, statusByTeam } from "@tournament-admin/shared";
 import { apiErrorMessage } from "../apiErrorMessage";
 import { Modal } from "../components/Modal";
+import { useInspections } from "../inspection/useInspections";
 import { useSkillsAttempts } from "../skills/useSessionSkills";
 import type { ParticipationRead, SessionSkillsType, SkillsType, TeamSummary } from "../types";
 import { eligibleTeams } from "./startRun";
@@ -46,8 +47,11 @@ export function StartRunDialog({
     queryFn: () => apiRequest<ParticipationRead[]>(`/api/sessions/${sessionId}/participants`),
   });
   const attempts = useSkillsAttempts(sessionId);
+  // A team that hasn't passed inspection can't be put on a skills field.
+  const inspections = useInspections(sessionId);
   const allowed = sessionTypes.find((type) => type.key === skillsType)?.allowed ?? 0;
-  const loaded = participants.data !== undefined && attempts.data !== undefined;
+  const loaded = participants.data !== undefined && attempts.data !== undefined && inspections.data !== undefined;
+  const inspectionStatus = statusByTeam(inspections.data);
   const options = loaded
     ? eligibleTeams({
         teams,
@@ -56,6 +60,7 @@ export function StartRunDialog({
         skillsType,
         allowed,
         busyTeamIds,
+        passed: (teamId) => isPassed(inspectionStatus, teamId),
       })
     : [];
   const followsSet = setType === null || skillsType === setType;

@@ -32,6 +32,7 @@ interface World {
   fields?: unknown[];
   matches?: unknown[];
   displays?: number;
+  inspection?: { enabled: boolean; totals: { checked_in: number; passed: number; partial: number; not_started: number; field_fail: number } };
 }
 
 function teamsOf(n: number, divisionIds: (number | null)[] = [null]) {
@@ -62,6 +63,13 @@ function stub(w: World = {}) {
         groups: (w.displays ?? 0) > 0 ? [{ id: 1, displays: Array.from({ length: w.displays! }, (_, i) => ({ device_id: i, name: "d", online: true })) }] : [],
       },
       "/api/skills/settings": { enabled: false, attempts: {}, types: [] },
+      "/api/event/inspection": { mode: w.inspection?.enabled ? "game" : "off", game_items: null, items: [] },
+      "/api/sessions/1/inspections": {
+        enabled: w.inspection?.enabled ?? false,
+        item_count: 6,
+        teams: [],
+        totals: w.inspection?.totals ?? { checked_in: 0, passed: 0, partial: 0, not_started: 0, field_fail: 0 },
+      },
     };
     if (path in routes) return routes[path] as never;
     throw new Error(`unexpected request: ${path}`);
@@ -116,7 +124,7 @@ describe("SessionTodayRoute", () => {
     stub({ teamCount: 24, checkedIn: 18 });
     renderAt("/sessions/1/today");
     expect(await screen.findByText("18 / 24 checked in")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute("value", "18");
+    expect(screen.getByRole("progressbar", { name: "Check-in" })).toHaveAttribute("value", "18");
   });
 
   it("makes the check-in button primary while too few teams are in", async () => {
@@ -192,10 +200,25 @@ describe("SessionTodayRoute", () => {
     expect(link).toHaveAttribute("href", "/events/setup");
   });
 
-  it("shows the reserved inspection card", async () => {
+  it("counts the inspections on the Inspection card and links to inspecting", async () => {
+    stub({ inspection: { enabled: true, totals: { checked_in: 18, passed: 12, partial: 3, not_started: 2, field_fail: 1 } } });
+    renderAt("/sessions/1/today");
+    const card = (await screen.findByRole("heading", { name: "Inspection", level: 2 })).closest("section")!;
+    expect(await within(card).findByText("12 of 18 passed")).toBeInTheDocument();
+    const bar = within(card).getByRole("progressbar", { name: "Inspection" });
+    expect(bar).toHaveAttribute("value", "12");
+    expect(bar).toHaveAttribute("max", "18");
+    expect(within(card).getByText("Partial 3 · Not started 2 · Field fail 1")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Inspect teams" })).toHaveAttribute("href", "/sessions/1/inspection");
+  });
+
+  it("says inspection is off on the Inspection card and links to Event setup", async () => {
     stub();
     renderAt("/sessions/1/today");
-    expect(await screen.findByText(/Inspection status will appear here/)).toBeInTheDocument();
+    const card = (await screen.findByRole("heading", { name: "Inspection", level: 2 })).closest("section")!;
+    expect(await within(card).findByText("Inspection is turned off for this event.")).toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Event setup" })).toHaveAttribute("href", "/events/setup");
   });
 });
 
@@ -208,5 +231,14 @@ describe("SessionDetailLayout tabs", () => {
     const names = within(nav).getAllByRole("link").map((l) => l.textContent);
     expect(names).toEqual(["Today", "Setup", "Check-In", "Schedule", "Matches", "Rankings", "Finals", "Awards"]);
     expect(within(nav).getByRole("link", { name: "Today" })).toHaveClass("active");
+  });
+
+  it("shows the Inspection tab after Check-In while inspection is on", async () => {
+    stub({ inspection: { enabled: true, totals: { checked_in: 0, passed: 0, partial: 0, not_started: 0, field_fail: 0 } } });
+    renderAt("/sessions/1/today");
+    const nav = await screen.findByRole("navigation");
+    expect(await within(nav).findByRole("link", { name: "Inspection" })).toHaveAttribute("href", "/sessions/1/inspection");
+    const names = within(nav).getAllByRole("link").map((l) => l.textContent);
+    expect(names.slice(0, 5)).toEqual(["Today", "Setup", "Check-In", "Inspection", "Schedule"]);
   });
 });

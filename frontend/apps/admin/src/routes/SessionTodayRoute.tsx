@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@tournament-admin/shared";
 import { useDisplays } from "../displays/useDisplays";
+import { InspectionCard } from "../inspection/InspectionCard";
 import { useMakeActive } from "../orientation/MakeActiveDialog";
 import {
   checkEventSetup,
@@ -194,14 +195,7 @@ export function SessionTodayRoute() {
             </Link>
           </p>
         </section>
-        <section className="panel" aria-labelledby="today-inspection">
-          <h2 id="today-inspection">
-            {t("sessions.today.inspection.heading")}
-          </h2>
-          <p className="field__hint">
-            {t("sessions.today.inspection.placeholder")}
-          </p>
-        </section>
+        <InspectionCard sessionId={session.id} />
         <section className="panel" aria-labelledby="today-matches">
           <h2 id="today-matches">{t("sessions.today.matches.heading")}</h2>
           <ul className="today-checklist">

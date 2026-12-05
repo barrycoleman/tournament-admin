@@ -1,8 +1,9 @@
 import { attemptStatus, compareTeamNumbers } from "../skills/recordForm";
 import type { ParticipationRead, SkillsAttemptRead, TeamSummary } from "../types";
 
-/** Teams that may start a run of `skillsType`: checked in, not already on a
- * skills field, and with an attempt of that type left (the server checks again). */
+/** Teams that may start a run of `skillsType`: checked in, passed inspection,
+ * not already on a skills field, and with an attempt of that type left (the
+ * server checks again). */
 export function eligibleTeams({
   teams,
   participants,
@@ -10,6 +11,7 @@ export function eligibleTeams({
   skillsType,
   allowed,
   busyTeamIds,
+  passed,
 }: {
   teams: TeamSummary[];
   participants: ParticipationRead[];
@@ -17,12 +19,15 @@ export function eligibleTeams({
   skillsType: string;
   allowed: number;
   busyTeamIds: Set<number>;
+  /** Whether the team has passed inspection (always true while inspection is off). */
+  passed: (teamId: number) => boolean;
 }): TeamSummary[] {
   const checkedIn = new Set(participants.filter((row) => row.checked_in).map((row) => row.team_id));
   return teams
     .filter(
       (team) =>
         checkedIn.has(team.id) &&
+        passed(team.id) &&
         !busyTeamIds.has(team.id) &&
         !attemptStatus(attempts, team.id, skillsType, allowed).usedUp
     )

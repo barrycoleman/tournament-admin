@@ -13,6 +13,13 @@ test.describe.serial("session check-in", () => {
       data: { role: "admin", password: E2E_EVENT_PASSWORD },
     });
     const { access_token: token } = await loginResponse.json();
+    // The grid's keyboard test expects Checked In to be the last column; the
+    // Inspection column (tested in adminInspection.spec.ts) would come after it.
+    const inspectionOff = await request.put("/api/event/inspection", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { mode: "off" },
+    });
+    expect(inspectionOff.ok()).toBeTruthy();
 
     for (const number of ["9001A", "9002A"]) {
       const response = await request.post("/api/teams", {

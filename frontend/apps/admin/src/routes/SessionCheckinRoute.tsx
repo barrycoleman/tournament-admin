@@ -4,10 +4,16 @@ import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router-dom";
 import { DataGrid, type Column } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
-import { apiRequest, ApiError } from "@tournament-admin/shared";
+import { apiRequest, ApiError, InspectionBadge, statusByTeam, type InspectionStatus } from "@tournament-admin/shared";
+import { apiErrorMessage } from "../apiErrorMessage";
+import { FieldFailDialog } from "../inspection/FieldFailDialog";
+import { InspectionHistoryDialog } from "../inspection/InspectionHistoryDialog";
+import { InspectionRowMenu } from "../inspection/InspectionRowMenu";
+import { inspectionsKey, useInspectionMutation, useInspections } from "../inspection/useInspections";
 import { NextStep } from "../orientation/NextStep";
 import { useEvent } from "../orientation/useOrientationData";
 import { countCheckedInTeams } from "../schedule/readiness";
+import { useScoresheetT } from "../skills/useScoresheetT";
 import type { Division, MatchFormat, SessionRead } from "../types";
 
 interface TeamApiRow {
@@ -30,13 +36,23 @@ interface CheckinGridRow {
   name: string;
   division: string;
   checkedIn: boolean;
+  /** Null while inspection is off, or for a team that isn't checked in. */
+  inspection: InspectionStatus | null;
 }
+
+type InspectionDialog = { kind: "fieldFail" | "history"; row: CheckinGridRow } | null;
 
 export function SessionCheckinRoute() {
   const { t } = useTranslation();
   const { session } = useOutletContext<{ session: SessionRead }>();
   const queryClient = useQueryClient();
   const [filterText, setFilterText] = useState("");
+  const sharedT = useScoresheetT();
+  const inspections = useInspections(session.id);
+  const inspectionStatus = useMemo(() => statusByTeam(inspections.data), [inspections.data]);
+  const inspectionChange = useInspectionMutation(session.id);
+  const [menu, setMenu] = useState<{ teamId: number; anchor: HTMLElement } | null>(null);
+  const [dialog, setDialog] = useState<InspectionDialog>(null);
 
   const { data: teams } = useQuery({
     queryKey: ["teams"],
@@ -81,9 +97,13 @@ export function SessionCheckinRoute() {
         name: team.name,
         division: team.division_id !== null ? (divisionNameById.get(team.division_id) ?? "") : "",
         checkedIn: checkedInByTeamId.get(team.id) ?? false,
+        inspection: inspectionStatus?.get(team.id) ?? null,
       })),
-    [teams, divisionNameById, checkedInByTeamId]
+    [teams, divisionNameById, checkedInByTeamId, inspectionStatus]
   );
+
+  // The menu follows the row's current status, which a live update can change while it's open.
+  const menuRow = menu ? allRows.find((row) => row.id === menu.teamId) : undefined;
 
   const filteredRows = useMemo(() => {
     const query = filterText.trim().toLowerCase();
@@ -111,6 +131,7 @@ export function SessionCheckinRoute() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["participants", session.id] });
+      queryClient.invalidateQueries({ queryKey: inspectionsKey(session.id), exact: true });
     },
   });
 
@@ -139,6 +160,7 @@ export function SessionCheckinRoute() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["participants", session.id] });
+      queryClient.invalidateQueries({ queryKey: inspectionsKey(session.id), exact: true });
     },
   });
 
@@ -190,8 +212,33 @@ export function SessionCheckinRoute() {
         />
       ),
     });
+    if (inspectionStatus !== null) {
+      base.push({
+        key: "inspection",
+        name: t("inspection.column"),
+        renderCell: ({ row, tabIndex }) =>
+          row.inspection === null ? null : (
+            <span className="checkin-inspection">
+              <InspectionBadge status={row.inspection} t={sharedT} />
+              <button
+                type="button"
+                className="btn btn-small btn-grid"
+                tabIndex={tabIndex}
+                aria-haspopup="menu"
+                aria-label={t("inspection.menu.label", { name: row.name })}
+                onClick={(event) => {
+                  const anchor = event.currentTarget;
+                  setMenu((open) => (open?.teamId === row.id ? null : { teamId: row.id, anchor }));
+                }}
+              >
+                ⋯
+              </button>
+            </span>
+          ),
+      });
+    }
     return base;
-  }, [t, showDivisionColumn, toggleMutation]);
+  }, [t, showDivisionColumn, toggleMutation, inspectionStatus, sharedT]);
 
   return (
     <div>
@@ -228,7 +275,52 @@ export function SessionCheckinRoute() {
       {enoughCheckedIn && (
         <NextStep to={`/sessions/${session.id}/schedule`}>{t("sessions.checkin.nextPlanMatches")}</NextStep>
       )}
+      {inspectionChange.isError && dialog === null && (
+        <p className="alert alert-danger" role="alert">
+          {apiErrorMessage(inspectionChange.error, t("errors.generic"))}
+        </p>
+      )}
       <DataGrid columns={columns} rows={sortedRows} rowKeyGetter={(row) => row.id} />
+      {menu && menuRow && menuRow.inspection !== null && (
+        <InspectionRowMenu
+          anchor={menu.anchor}
+          status={menuRow.inspection}
+          inspectTo={`/sessions/${session.id}/inspection?team=${menuRow.id}`}
+          onFieldFail={() => {
+            inspectionChange.reset();
+            setDialog({ kind: "fieldFail", row: menuRow });
+          }}
+          onClearFieldFail={() => inspectionChange.mutate({ kind: "clearFieldFail", teamId: menuRow.id })}
+          onHistory={() => setDialog({ kind: "history", row: menuRow })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {dialog?.kind === "fieldFail" && (
+        <FieldFailDialog
+          teamNumber={dialog.row.number}
+          busy={inspectionChange.isPending}
+          error={inspectionChange.isError ? apiErrorMessage(inspectionChange.error, t("errors.generic")) : null}
+          onConfirm={(reason) =>
+            inspectionChange.mutate(
+              { kind: "fieldFail", teamId: dialog.row.id, reason },
+              { onSuccess: () => setDialog(null) }
+            )
+          }
+          onClose={() => {
+            inspectionChange.reset();
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog?.kind === "history" && (
+        <InspectionHistoryDialog
+          sessionId={session.id}
+          teamId={dialog.row.id}
+          teamLabel={`${dialog.row.number} ${dialog.row.name}`}
+          timeZone={session.timezone}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

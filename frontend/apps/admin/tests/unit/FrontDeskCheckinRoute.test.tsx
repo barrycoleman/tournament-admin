@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { initI18n } from "@tournament-admin/shared";
@@ -156,5 +156,47 @@ describe("FrontDeskCheckinRoute", () => {
     capturedOnEvent?.({ event: "active_session_changed", data: { active_session_id: 9 } });
 
     await waitFor(() => expect(eventCallCount).toBe(2));
+  });
+
+  it("shows each checked-in team's inspection status, read only", async () => {
+    let capturedOnEvent: ((event: { event: string; data: unknown }) => void) | undefined;
+    vi.mocked(useRealtimeChannel).mockImplementation((options) => {
+      capturedOnEvent = options.onEvent as typeof capturedOnEvent;
+      return { connected: true };
+    });
+    let status = "partial";
+    vi.mocked(apiRequest).mockImplementation(async (path: string) => {
+      if (path === "/api/event") {
+        return { id: 1, name: "Regional Qualifier", active_session_id: 5, game_plugin_name: null, created_at: "2026-01-01T00:00:00Z" } as never;
+      }
+      if (path === "/api/teams") {
+        return [
+          { id: 1, number: "1234A", name: "Robo Raiders" },
+          { id: 2, number: "5678B", name: "Circuit Breakers" },
+        ] as never;
+      }
+      if (path === "/api/sessions/5/participants") return [{ team_id: 1, checked_in: true }] as never;
+      if (path === "/api/sessions/5/inspections") {
+        return {
+          enabled: true,
+          item_count: 6,
+          teams: [{ team_id: 1, status, checked_count: 2, updated_at: null, updated_by: null }],
+          totals: { checked_in: 1, passed: 0, partial: 1, not_started: 0, field_fail: 0 },
+        } as never;
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+    renderRoute();
+
+    const raiders = (await screen.findByText(/1234A/)).closest("li")!;
+    expect(await within(raiders).findByText("Partial")).toBeInTheDocument();
+    const breakers = screen.getByText(/5678B/).closest("li")!;
+    expect(within(breakers).queryByText(/Not started|Partial|Passed|Field fail/)).not.toBeInTheDocument();
+    // Read only: the only buttons are the check-in ones.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Checked In", "Check In"]);
+
+    status = "passed";
+    capturedOnEvent?.({ event: "inspection_changed", data: { session_id: 5, team_id: 1 } });
+    expect(await within(raiders).findByText("Passed")).toBeInTheDocument();
   });
 });

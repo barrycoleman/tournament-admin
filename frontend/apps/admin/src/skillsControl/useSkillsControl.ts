@@ -8,6 +8,7 @@ import {
   type SkillsClockAction,
   type SkillsSet,
 } from "@tournament-admin/shared";
+import { handleInspectionEvent } from "../inspection/inspectionLiveUpdates";
 import { handleSkillsEvent } from "../skills/liveUpdates";
 import { useSessionSkills, useSkillsAttempts } from "../skills/useSessionSkills";
 import { useSkillsSettings } from "../skills/useSkillsSettings";
@@ -43,6 +44,7 @@ export function useSkillsControlData(sessionId: number) {
         void queryClient.invalidateQueries({ queryKey: ["event"] });
       } else {
         handleSkillsEvent(queryClient, event);
+        handleInspectionEvent(queryClient, event);
       }
     },
   });

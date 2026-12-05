@@ -170,6 +170,7 @@
     "addSessionAction": "添加场次...",
     "addSubmit": "添加场次",
     "checkinTab": "签到",
+    "inspectionTab": "检查",
     "matchesTab": "比赛",
     "rankingsTab": "排名",
     "scheduleTab": "赛程",
@@ -422,8 +423,12 @@
         "action": "为队伍签到"
       },
       "inspection": {
-        "heading": "检录",
-        "placeholder": "检录功能上线后，检录状态将显示在这里。"
+        "heading": "检查",
+        "passed": "已通过 {{passed}} / {{checkedIn}}",
+        "breakdown": "部分完成 {{partial}} · 未开始 {{notStarted}} · 场上未通过 {{fieldFail}}",
+        "action": "检查队伍",
+        "off": "本次赛事已关闭检查。",
+        "offAction": "赛事设置"
       },
       "matches": {
         "heading": "比赛",
@@ -648,7 +653,43 @@
     "keep": "保留",
     "lastSaved": "最后由 {{by}} 于 {{time}} 保存",
     "back": "返回",
-    "noItems": "此检查清单没有项目。"
+    "noItems": "此检查清单没有项目。",
+    "column": "检查",
+    "teams": "待检查的队伍",
+    "search": "按队伍编号搜索",
+    "noTeams": "还没有已签到的队伍。",
+    "off": "本次赛事已关闭检查。",
+    "eventSetupLink": "赛事设置",
+    "saveFailed": "保存未成功，请重试。",
+    "menu": {
+      "label": "{{name}} 的检查操作",
+      "inspect": "检查",
+      "fieldFail": "场上未通过",
+      "clearFieldFail": "清除场上未通过",
+      "history": "历史记录"
+    },
+    "fieldFail": {
+      "heading": "场上未通过：{{team}}",
+      "reason": "原因",
+      "confirm": "标记为场上未通过",
+      "cancel": "取消"
+    },
+    "history": {
+      "heading": "检查历史：{{team}}",
+      "time": "时间",
+      "action": "操作",
+      "actor": "操作者",
+      "reason": "原因",
+      "empty": "还没有任何更改。",
+      "close": "关闭",
+      "actions": {
+        "partial": "保存为部分完成",
+        "complete": "已通过",
+        "cancel": "已清除",
+        "field_fail": "场上未通过",
+        "clear_field_fail": "已清除场上未通过"
+      }
+    }
   },
   "settingsRoles": {
     "heading": "角色密码",

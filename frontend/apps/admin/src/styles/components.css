@@ -1602,3 +1602,166 @@
 .inspection-editor__row .input {
   flex: 1 1 16rem;
 }
+
+/* ---------- Robot inspection ---------- */
+
+/* The status badge carries a mark as well as colour, so the status never rests on colour alone. */
+.inspection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+.inspection-badge::before { content: "○"; content: "○" / ""; }
+.inspection-badge--partial { color: var(--color-warning); background: var(--color-warning-bg); }
+.inspection-badge--partial::before { content: "◐"; content: "◐" / ""; }
+.inspection-badge--passed { color: var(--color-success); background: var(--color-success-bg); }
+.inspection-badge--passed::before { content: "✓"; content: "✓" / ""; }
+.inspection-badge--field_fail { color: var(--color-danger); background: var(--color-danger-bg); }
+.inspection-badge--field_fail::before { content: "✕"; content: "✕" / ""; }
+
+/* The Check-In grid's Inspection cell: the badge, then the row menu's button. */
+.checkin-inspection {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A row menu, in a portal at its button's position (grid cells clip overflow). */
+.row-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: var(--space-1);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+}
+.row-menu__item {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: none;
+  color: var(--color-text);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.row-menu__item:hover,
+.row-menu__item:focus-visible {
+  background: var(--color-bg-sunken);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+/* The session Inspection tab: the team list, then one team's checklist. */
+.inspection-teams__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-width: 48rem;
+}
+.inspection-team {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 6rem 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.inspection-team:hover { border-color: var(--color-border-strong); background: var(--color-bg-sunken); }
+.inspection-team__number { font-weight: 700; font-variant-numeric: tabular-nums; }
+.inspection-team__name { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+
+.inspection-checklist { display: flex; flex-direction: column; gap: var(--space-3); max-width: 48rem; }
+.inspection-checklist button {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--color-text);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+.inspection-checklist button:disabled { opacity: 0.5; cursor: not-allowed; }
+.inspection-checklist__back,
+.inspection-checklist__check-all { align-self: flex-start; }
+.inspection-checklist__team { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.inspection-checklist__number { font-variant-numeric: tabular-nums; }
+.inspection-checklist__saved { margin: 0; color: var(--color-text-secondary); }
+.inspection-checklist__error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  font-weight: 700;
+}
+.inspection-checklist__items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.inspection-checklist__items label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg-elevated);
+  cursor: pointer;
+}
+.inspection-checklist__items input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--color-success); }
+@supports selector(:has(*)) {
+  .inspection-checklist__items label:has(input:checked) { border-color: var(--color-success); background: var(--color-success-bg); }
+}
+.inspection-checklist__notes { display: flex; flex-direction: column; gap: var(--space-1); font-weight: 600; }
+.inspection-checklist__notes textarea {
+  font: inherit;
+  font-weight: 400;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+}
+.inspection-checklist__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.inspection-checklist__actions button:last-child:not(:disabled) {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-accent-contrast);
+}
+.inspection-checklist__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius);
+  background: var(--color-danger-bg);
+}
+.inspection-checklist__confirm p { margin: 0; flex-basis: 100%; }
+
+.front-desk-checkin__row .inspection-badge { margin-left: auto; }

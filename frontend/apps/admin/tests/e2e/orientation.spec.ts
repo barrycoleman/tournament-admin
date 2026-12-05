@@ -188,7 +188,7 @@ test.describe.serial("admin orientation", () => {
 
     // The check-in bar is the amber accent, not the browser's default blue:
     // with every team checked in it is full, so its middle pixel is the fill.
-    const progress = page.locator(".session-today progress");
+    const progress = page.getByRole("progressbar", { name: "Check-in" });
     const shot = (await progress.screenshot()).toString("base64");
     const { pixel, accent } = await page.evaluate(async (png) => {
       const image = new Image();

@@ -170,6 +170,7 @@
     "addSessionAction": "Add session...",
     "addSubmit": "Add session",
     "checkinTab": "Check-In",
+    "inspectionTab": "Inspection",
     "matchesTab": "Matches",
     "rankingsTab": "Rankings",
     "scheduleTab": "Schedule",
@@ -425,7 +426,11 @@
       },
       "inspection": {
         "heading": "Inspection",
-        "placeholder": "Inspection status will appear here once inspections are available."
+        "passed": "{{passed}} of {{checkedIn}} passed",
+        "breakdown": "Partial {{partial}} · Not started {{notStarted}} · Field fail {{fieldFail}}",
+        "action": "Inspect teams",
+        "off": "Inspection is turned off for this event.",
+        "offAction": "Event setup"
       },
       "matches": {
         "heading": "Matches",
@@ -650,7 +655,43 @@
     "keep": "Keep",
     "lastSaved": "Last saved by {{by}} at {{time}}",
     "back": "Back",
-    "noItems": "This checklist has no items."
+    "noItems": "This checklist has no items.",
+    "column": "Inspection",
+    "teams": "Teams to inspect",
+    "search": "Search by team number",
+    "noTeams": "No checked-in teams yet.",
+    "off": "Inspection is turned off for this event.",
+    "eventSetupLink": "Event setup",
+    "saveFailed": "The save didn't go through. Try again.",
+    "menu": {
+      "label": "Inspection actions for {{name}}",
+      "inspect": "Inspect",
+      "fieldFail": "Field fail",
+      "clearFieldFail": "Clear field fail",
+      "history": "History"
+    },
+    "fieldFail": {
+      "heading": "Field fail: {{team}}",
+      "reason": "Reason",
+      "confirm": "Mark field fail",
+      "cancel": "Cancel"
+    },
+    "history": {
+      "heading": "Inspection history: {{team}}",
+      "time": "Time",
+      "action": "Action",
+      "actor": "By",
+      "reason": "Reason",
+      "empty": "No changes yet.",
+      "close": "Close",
+      "actions": {
+        "partial": "Saved as partial",
+        "complete": "Passed",
+        "cancel": "Cleared",
+        "field_fail": "Field fail",
+        "clear_field_fail": "Field fail cleared"
+      }
+    }
   },
   "settingsRoles": {
     "heading": "Role passwords",

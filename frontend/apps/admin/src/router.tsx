@@ -24,6 +24,7 @@ import { SessionsRoute } from "./routes/SessionsRoute";
 import { SeasonRankingsRoute } from "./routes/SeasonRankingsRoute";
 import { SessionDetailLayout } from "./routes/SessionDetailLayout";
 import { SessionCheckinRoute } from "./routes/SessionCheckinRoute";
+import { SessionInspectionRoute } from "./routes/SessionInspectionRoute";
 import { SessionScheduleRoute } from "./routes/SessionScheduleRoute";
 import { SessionMatchesRoute } from "./routes/SessionMatchesRoute";
 import { MatchScoringRoute } from "./routes/MatchScoringRoute";
@@ -168,6 +169,7 @@ export const routes: RouteObject[] = [
           { path: "today", element: <SessionTodayRoute /> },
           { path: "setup", element: <SessionSetupRoute /> },
           { path: "checkin", element: <SessionCheckinRoute /> },
+          { path: "inspection", element: <SessionInspectionRoute /> },
           { path: "fields", loader: ({ params }) => redirect(`/sessions/${params.sessionId}/setup`) },
           { path: "schedule", element: <SessionScheduleRoute /> },
           { path: "matches", element: <RequiresGamePlugin><SessionMatchesRoute /></RequiresGamePlugin> },

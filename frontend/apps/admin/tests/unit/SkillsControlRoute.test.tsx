@@ -53,6 +53,7 @@ let event: { active_session_id: number | null };
 let fieldSets: Record<string, unknown>[];
 let skillsSet: { timer: Record<string, unknown>; fields: Record<string, unknown>[] };
 let attempts: Record<string, unknown>[];
+let inspections: Record<string, unknown>;
 
 function stub(extra: Record<string, unknown> = {}) {
   vi.mocked(apiRequest).mockImplementation(async (path: string, options?: { method?: string }) => {
@@ -79,6 +80,7 @@ function stub(extra: Record<string, unknown> = {}) {
       "GET /api/sessions/1/skills/attempts": attempts,
       "GET /api/teams": TEAMS,
       "GET /api/sessions/1/participants": PARTICIPANTS,
+      "GET /api/sessions/1/inspections": inspections,
       ...extra,
     };
     if (key in routes) {
@@ -130,6 +132,7 @@ beforeEach(() => {
   };
   // Charlie has used its only autonomous attempt.
   attempts = [attempt({})];
+  inspections = { enabled: false, item_count: 0, teams: [], totals: { checked_in: 0, passed: 0, partial: 0, not_started: 0, field_fail: 0 } };
   stub();
 });
 
@@ -202,6 +205,27 @@ describe("Skills Control", () => {
         method: "POST",
         body: { team_id: 2, skills_type: "autonomous", follows_set: true },
       })
+    );
+  });
+
+  it("leaves out a team that hasn't passed inspection", async () => {
+    inspections = {
+      enabled: true,
+      item_count: 6,
+      teams: [
+        { team_id: 2, status: "passed", checked_count: 6, updated_at: null, updated_by: null },
+        { team_id: 3, status: "partial", checked_count: 2, updated_at: null, updated_by: null },
+      ],
+      totals: { checked_in: 4, passed: 1, partial: 1, not_started: 2, field_fail: 0 },
+    };
+    stub();
+    renderRoute();
+    fireEvent.click(within(within(await card()).getByRole("row", { name: "Skills 2" })).getByRole("button", { name: "Start run" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Start a run on Skills 2" });
+    fireEvent.change(within(dialog).getByLabelText("Skills type"), { target: { value: "driver" } });
+    const team = within(dialog).getByLabelText("Team");
+    await waitFor(() =>
+      expect(within(team).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a team…", "22B Bravo"])
     );
   });
 
