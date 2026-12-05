@@ -22,6 +22,15 @@ describe("TeamBand", () => {
     render(<TeamBand side="blue" teamIds={[1]} teams={teams} orientation="fill" />);
     expect(screen.getByTestId("band-blue")).toHaveClass("team-band--fill");
   });
+  it("marks a team missing from the inspection list as not inspected, never as passed", () => {
+    render(<TeamBand side="red" teamIds={[1, 2]} teams={teams} orientation="row" inspection={new Map([[1, "passed" as const]])} />);
+    expect(screen.queryByTestId("band-inspection-1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("band-inspection-2")).toHaveTextContent("Not inspected");
+  });
+  it("marks nothing with inspection off", () => {
+    render(<TeamBand side="red" teamIds={[1, 2]} teams={teams} orientation="row" inspection={null} />);
+    expect(screen.queryByTestId(/^band-inspection-/)).not.toBeInTheDocument();
+  });
 });
 
 describe("MatchFrame", () => {

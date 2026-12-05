@@ -89,7 +89,8 @@ export function CheckTeams({
             <ul className="check-teams__teams">
               {alliance.teams.map((team) => {
                 const on = noShow(team.id);
-                const status = inspection?.get(team.id) ?? null;
+                // A team missing from the list (not checked in yet) hasn't been inspected.
+                const status = inspection ? (inspection.get(team.id) ?? "not_started") : null;
                 return (
                   <li key={team.id} role="group" aria-label={`${team.number} ${team.name}`} className="check-teams__team">
                     <span className="check-teams__number">{team.number}</span>

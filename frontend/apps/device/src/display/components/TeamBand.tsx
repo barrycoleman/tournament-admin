@@ -6,7 +6,8 @@ import { FitText } from "./FitText";
 
 /** A side-coloured block holding a side's team numbers, each fitted to its own
  * cell. With inspection statuses given, a team that hasn't passed gets its
- * status under its number, so a problem stands out (robot inspections spec). */
+ * status under its number, so a problem stands out (robot inspections spec);
+ * a team missing from the statuses counts as not started. */
 export function TeamBand({
   side,
   teamIds,
@@ -25,7 +26,8 @@ export function TeamBand({
   return (
     <div className={`team-band team-band--${side} team-band--${orientation}`} data-testid={`band-${side}`}>
       {teamIds.map((id) => {
-        const status = inspection?.get(id);
+        // A team missing from the list (not checked in yet) hasn't been inspected.
+        const status = inspection ? (inspection.get(id) ?? "not_started") : undefined;
         const flagged = status !== undefined && status !== "passed";
         return (
           <div key={id} className={flagged ? "team-band__cell team-band__cell--flagged" : "team-band__cell"}>

@@ -281,6 +281,16 @@ describe("field display inspection marks", () => {
     expect(await screen.findByTestId("band-inspection-1")).toHaveTextContent("Field fail");
   });
 
+  it("refetches the marks when participation_changed arrives", async () => {
+    // Team 4 isn't checked in yet, so it's missing from the list: not inspected, not passed.
+    let served = inspections([[1, "passed"], [2, "passed"], [3, "passed"]]);
+    const { emit } = showField([match({ scheduled_time: iso(83_000) })], { extra: { "/api/sessions/1/inspections": () => served } });
+    expect(await screen.findByTestId("band-inspection-4")).toHaveTextContent("Not inspected");
+    served = inspections([[1, "passed"], [2, "passed"], [3, "passed"], [4, "passed"]]);
+    emit("participation_changed", { session_id: 1 });
+    await waitFor(() => expect(screen.queryByTestId("band-inspection-4")).not.toBeInTheDocument());
+  });
+
   it("shows no marks once the match is running", async () => {
     showField([match({ phase: "driver", phase_deadline: iso(95_000) })], {
       extra: { "/api/sessions/1/inspections": inspections([[1, "partial"], [2, "partial"], [3, "partial"], [4, "partial"]]) },

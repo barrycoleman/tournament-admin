@@ -73,6 +73,13 @@ describe("CheckTeams inspection", () => {
     expect(screen.getAllByRole("button", { name: "Field fail" })).toHaveLength(1);
   });
 
+  it("treats a team missing from the inspection list as not started, with no Field fail", () => {
+    renderCheck({ inspection: new Map<number, InspectionStatus>([[11, "passed"]]) });
+    expect(within(team("102B Beacon")).getByText("Not started")).toBeInTheDocument();
+    expect(within(team("102B Beacon")).queryByRole("button", { name: "Field fail" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Field fail" })).toHaveLength(1);
+  });
+
   it("a field-fail team shows its badge and Clear field fail, which calls back", async () => {
     const { onClearFieldFail } = renderCheck({ inspection: statuses() });
     expect(within(team("103C Comet")).getByText("Field fail")).toBeInTheDocument();
