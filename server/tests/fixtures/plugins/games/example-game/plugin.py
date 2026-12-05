@@ -173,3 +173,11 @@ def calculate_skills_score(skills_type: str, scoresheet: dict[str, Any]) -> int:
     if skills_type == "autonomous" and scoresheet.get("parked"):
         score += 4
     return score
+
+
+def inspection_checklist() -> list[dict[str, str]]:
+    return [
+        {"key": "size", "text": "Robot fits inside the sizing box"},
+        {"key": "weight", "text": "Robot is under the weight limit"},
+        {"key": "number", "text": "Team number is shown on the robot"},
+    ]

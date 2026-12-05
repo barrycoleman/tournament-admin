@@ -134,6 +134,7 @@ field.
   seed_overrides[], unavailable_teams[(team_id, reason)]`.
 - **InspectionRecord** — `session_id, team_id, status (not_started /
   partial / passed), notes`.
+  *As built (robot inspections spec, 2026-12-04): the game plugin can optionally supply `inspection_checklist()` returning `[{"key", "text"}]`, the items a robot is checked against; it is not a required plugin function. See `docs/superpowers/specs/2026-12-04-robot-inspections-design.md`.*
 - **AuditLog** — append-only, comprehensive (see §8): every mutation,
   not a curated subset, with before/after values and the acting
   user/device.

@@ -54,6 +54,15 @@ def test_passes_conformance():
     assert report.passed, [c for c in report.checks if not c.passed]
 
 
+def test_sample_cooperative_checklist_has_six_items():
+    module = load_plugin(SAMPLE_PLUGIN, GAME_PLUGIN_KIND).module
+    assert [i["key"] for i in module.inspection_checklist()] == [
+        "size", "weight", "edges", "parts", "number", "start",
+    ]
+    report = run_conformance_checks(SAMPLE_PLUGIN)
+    assert next(c for c in report.checks if c.name == "inspection_checklist() shape").passed
+
+
 def test_cli_test_plugin_passes(capsys):
     assert main(["test-plugin", str(SAMPLE_PLUGIN)]) == 0
 

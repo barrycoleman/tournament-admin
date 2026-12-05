@@ -108,3 +108,15 @@ def skills_scoresheet_schema(skills_type: str) -> list[dict[str, Any]]:
 
 def calculate_skills_score(skills_type: str, scoresheet: dict[str, Any]) -> int:
     return int(scoresheet.get("score", 0))
+
+
+# Optional: the items a robot is checked against at inspection.
+def inspection_checklist() -> list[dict[str, str]]:
+    return [
+        {"key": "size", "text": "Robot fits inside the sizing box"},
+        {"key": "weight", "text": "Robot is under the weight limit"},
+        {"key": "edges", "text": "No sharp edges or loose parts"},
+        {"key": "parts", "text": "Only parts from the allowed kit"},
+        {"key": "number", "text": "Team number is shown on the robot"},
+        {"key": "start", "text": "Robot starts inside the starting area"},
+    ]

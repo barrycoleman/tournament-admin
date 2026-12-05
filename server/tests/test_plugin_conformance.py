@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from plugin_helpers import make_plugin
 from tournament_server.plugin_registry.conformance import run_conformance_checks
 
 FIXTURE_EXAMPLE_PLUGIN = (
@@ -903,3 +904,49 @@ def test_station_aware_score_ignores_solo_without_score_chase(tmp_path):
     )
     _write_game(tmp_path, calculate_score=body)
     assert _failures(tmp_path) == []
+
+
+# ---------- inspection_checklist() ----------
+
+_CHECKLIST_CHECK = "inspection_checklist() shape"
+
+
+def test_conformance_passes_valid_checklist():
+    report = run_conformance_checks(FIXTURE_EXAMPLE_PLUGIN)
+    assert _named(report, _CHECKLIST_CHECK).passed
+
+
+def test_conformance_skips_absent_checklist(tmp_path):
+    report = run_conformance_checks(make_plugin(tmp_path, "del inspection_checklist").folder)
+    assert _CHECKLIST_CHECK not in [c.name for c in report.checks]
+    assert report.passed, [c for c in report.checks if not c.passed]
+
+
+def test_conformance_passes_empty_checklist(tmp_path):
+    _write_variant_plugin(tmp_path)
+    with (tmp_path / "plugin.py").open("a") as handle:
+        handle.write("\ndef inspection_checklist():\n    return []\n")
+    report = run_conformance_checks(tmp_path)
+    assert _named(report, _CHECKLIST_CHECK).passed
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "[{'key': 'a', 'text': 'x'}, {'key': 'a', 'text': 'y'}]",
+        "[{'key': 'a', 'text': '  '}]",
+        "[{'key': 'a b', 'text': 'x'}]",
+        "[{'key': 'a', 'text': 'x' * 201}]",
+        "[{'key': 'a', 'text': 'x', 'extra': 1}]",
+        "[{'key': 'a'}]",
+        "['a']",
+        "{'key': 'a', 'text': 'x'}",
+    ],
+)
+def test_conformance_rejects_bad_checklist(tmp_path, literal):
+    _write_variant_plugin(tmp_path)
+    with (tmp_path / "plugin.py").open("a") as handle:
+        handle.write(f"\ndef inspection_checklist():\n    return {literal}\n")
+    report = run_conformance_checks(tmp_path)
+    assert not _named(report, _CHECKLIST_CHECK).passed
+    assert not report.passed

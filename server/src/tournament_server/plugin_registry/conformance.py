@@ -12,6 +12,7 @@ from tournament_server.plugin_registry.loader import (
     load_plugin,
 )
 from tournament_server.plugin_registry.manifest import load_manifest
+from tournament_server.services.inspection_checklist import checklist_problem
 from tournament_server.services.plugin_scoring import takes_station
 
 _KNOWN_KINDS = {
@@ -172,6 +173,11 @@ def _run_game_checks(plugin) -> ConformanceReport:
                 checks.append(
                     CheckResult(score_name, False, f"skipped: skills_scoresheet_schema({key!r}) is invalid")
                 )
+
+    if callable(getattr(plugin.module, "inspection_checklist", None)):
+        checks.append(
+            _safe_check("inspection_checklist() shape", lambda: _check_inspection_checklist(plugin.module))
+        )
 
     checks.append(
         _safe_check(
@@ -463,6 +469,12 @@ def _check_calculate_skills_score(module: Any, key: str) -> CheckResult:
         f"calculate_skills_score({key!r}) determinism",
         lambda: module.calculate_skills_score(key, sample),
     )
+
+
+def _check_inspection_checklist(module: Any) -> CheckResult:
+    name = "inspection_checklist() shape"
+    problem = checklist_problem(module.inspection_checklist())
+    return CheckResult(name, False, problem) if problem else CheckResult(name, True)
 
 
 def _check_skills_types(module: Any) -> CheckResult:
