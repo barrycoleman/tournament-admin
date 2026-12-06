@@ -73,6 +73,8 @@ test.describe.serial("TV screens for a cooperative game", () => {
     });
     expect(uploaded.status()).toBe(201);
     await call(request, "post", "/api/event/game-plugin", { name: "sample_cooperative" });
+    // These screens are tested without inspection; the game ships a checklist, so turn it off.
+    await call(request, "put", "/api/event/inspection", { mode: "off" });
     first = (await call(request, "post", "/api/teams", { number: "70001A", name: "Together One" })).id;
     second = (await call(request, "post", "/api/teams", { number: "70002B", name: "Together Two" })).id;
     saturday = (await call(request, "post", "/api/sessions", { label: "Saturday" })).id;

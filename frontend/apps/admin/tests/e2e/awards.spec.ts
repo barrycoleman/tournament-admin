@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page, type WebSocket } from "@playwright/test";
 import { buildSampleCooperativePluginZip } from "./fixtures/buildPluginZip";
 import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
 
@@ -93,8 +93,18 @@ test.describe.serial("awards", () => {
 
   test("a new skills score moves the live winner", async ({ page, request }) => {
     await login(page);
+    // The page listens on /ws/session/{id} twice (the session layout's inspection
+    // listener and the awards view): post only once the awards view's socket is open
+    // too, or the score can arrive before anything is listening.
+    const sessionSockets: WebSocket[] = [];
+    page.on("websocket", (ws) => {
+      if (ws.url().includes(`/ws/session/${saturday}`)) sessionSockets.push(ws);
+    });
     await page.goto(`${server.baseUrl}/sessions/${saturday}/awards`);
     await expect(card(page, "Driver Skills Champion").getByText("T2 Team Two")).toBeVisible();
+    await expect.poll(() => sessionSockets.length).toBeGreaterThanOrEqual(2);
+    // Playwright reports a socket when it is created, not when its handshake ends.
+    await page.waitForTimeout(250);
     await post(request, `/api/sessions/${saturday}/skills/attempts`, {
       team_id: teams.T4, skills_type: "driver", data: { score: 50 },
     });
