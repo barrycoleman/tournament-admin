@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { InspectionSettings } from "@tournament-admin/shared";
+import { ApiError, type InspectionSettings } from "@tournament-admin/shared";
 import { apiErrorMessage } from "../apiErrorMessage";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { downloadChecklist, fromFile } from "./checklistFile";
@@ -49,8 +49,9 @@ function InspectionSettingsForm({
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const noGameList = settings.game_items === null;
-  // With no game list there is nothing to copy, so Customise opens an empty
-  // editor here and nothing is saved until the organiser saves some items.
+  // With no game list, Customise first asks the server to bring back a list saved
+  // earlier. Only when there is none (a 422) does it open an empty editor here,
+  // and nothing is saved until the organiser saves some items.
   const [customising, setCustomising] = useState(false);
   const custom = settings.mode === "custom" || customising;
   const shownMode: Mode = customising ? "custom" : settings.mode;
@@ -60,8 +61,17 @@ function InspectionSettingsForm({
     setFileError(null);
     save.reset();
     if (mode === "custom" && noGameList) {
-      setDraft([{ id: nextId.current++, text: "" }]);
-      setCustomising(true);
+      save.mutate(
+        { mode: "custom" },
+        {
+          onError: (error) => {
+            if (!(error instanceof ApiError) || error.status !== 422) return;
+            save.reset();
+            setDraft([{ id: nextId.current++, text: "" }]);
+            setCustomising(true);
+          },
+        }
+      );
       return;
     }
     setCustomising(false);

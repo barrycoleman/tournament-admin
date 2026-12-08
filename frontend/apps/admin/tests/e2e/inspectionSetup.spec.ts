@@ -134,5 +134,16 @@ test.describe.serial("inspection setup", () => {
     expect(saved.mode).toBe("custom");
     expect(saved.game_items).toBeNull();
     expect(saved.items.map((item) => item.text)).toEqual(["Bumpers on"]);
+
+    // Off and then Customise again brings the saved list back rather than a blank editor.
+    await page.getByRole("radio", { name: "Off" }).click();
+    await expect.poll(async () => (await settingsOf(request)).mode).toBe("off");
+    await expect(page.getByRole("textbox", { name: "Item 1" })).toHaveCount(0);
+    await page.getByRole("radio", { name: "Customise" }).click();
+    await expect(page.getByRole("textbox", { name: "Item 1" })).toHaveValue("Bumpers on");
+    await expect(page.getByRole("textbox", { name: "Item 2" })).toHaveCount(0);
+    const restored = await settingsOf(request);
+    expect(restored.mode).toBe("custom");
+    expect(restored.items.map((item) => item.text)).toEqual(["Bumpers on"]);
   });
 });

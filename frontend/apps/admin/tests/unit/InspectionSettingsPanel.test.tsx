@@ -101,32 +101,52 @@ describe("InspectionSettingsPanel", () => {
     expect(screen.getByRole("button", { name: "Delete item 2" })).toHaveTextContent("Delete");
   });
 
-  it("with no game list, Customise opens an empty editor and saves only with items", async () => {
-    stub({ mode: "off", game_items: null, items: [] }, (body) => ({
-      mode: "custom",
-      game_items: null,
-      items: [{ key: "k1", text: "Bumpers on" }],
-      ...(body as object),
-    }));
+  it("with no game list and nothing saved, Customise opens an empty editor and saves only with items", async () => {
+    stub({ mode: "off", game_items: null, items: [] }, (body) =>
+      (body as { items?: unknown }).items
+        ? { mode: "custom", game_items: null, items: [{ key: "k1", text: "Bumpers on" }] }
+        : new ApiError(422, "Add at least one item.")
+    );
     renderPanel();
     fireEvent.click(await screen.findByRole("radio", { name: "Customise" }));
-    expect(puts()).toHaveLength(0);
+    // It first asks the server to restore a saved list; with none saved it opens empty.
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(lastPutBody()).toEqual({ mode: "custom" });
+    expect(await screen.findByRole("textbox", { name: "Item 1" })).toHaveValue("");
     expect(screen.getByRole("radio", { name: "Customise" })).toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "Item 1" }), { target: { value: "Bumpers on" } });
     fireEvent.click(screen.getByRole("button", { name: "Save checklist" }));
-    await waitFor(() => expect(puts()).toHaveLength(1));
+    await waitFor(() => expect(puts()).toHaveLength(2));
     expect(lastPutBody()).toEqual({ mode: "custom", items: [{ text: "Bumpers on" }] });
   });
 
-  it("with no game list, going back to Off closes the unsaved editor without saving", async () => {
-    stub({ mode: "off", game_items: null, items: [] });
+  it("with no game list, Customise after Off brings back the saved custom list", async () => {
+    const saved = [
+      { key: "k1", text: "Bumpers on" },
+      { key: "k2", text: "Flag mounted" },
+    ];
+    stub({ mode: "off", game_items: null, items: [] }, () => ({ mode: "custom", game_items: null, items: saved }));
     renderPanel();
     fireEvent.click(await screen.findByRole("radio", { name: "Customise" }));
-    expect(screen.getByRole("textbox", { name: "Item 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Item 1" })).toHaveValue("Bumpers on");
+    expect(screen.getByRole("textbox", { name: "Item 2" })).toHaveValue("Flag mounted");
+    expect(puts()).toHaveLength(1);
+    expect(lastPutBody()).toEqual({ mode: "custom" });
+  });
+
+  it("with no game list, going back to Off closes the unsaved editor", async () => {
+    stub({ mode: "off", game_items: null, items: [] }, (body) =>
+      (body as { mode: string }).mode === "custom" ? new ApiError(422, "Add at least one item.") : { mode: "off", game_items: null, items: [] }
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole("radio", { name: "Customise" }));
+    expect(await screen.findByRole("textbox", { name: "Item 1" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Off" }));
     expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
     expect(screen.queryByRole("textbox", { name: "Item 1" })).not.toBeInTheDocument();
-    expect(puts()).toHaveLength(0);
+    // Only the restore attempt was sent: the mode was already off on the server.
+    expect(puts()).toHaveLength(1);
   });
 
   it("asks before resetting to the game's list", async () => {
