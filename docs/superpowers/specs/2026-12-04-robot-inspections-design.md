@@ -189,7 +189,7 @@ All paths are under the existing routers' conventions.
   - In each `TeamBand`, a team that isn't Passed gets its status beside its number: an amber "Partial", a grey "Not inspected", or a red "Field fail".
   - Passed teams show nothing extra, so a problem stands out. *(my call)*
 - **`checkin_status` screen:**
-  - It adds the totals **Inspected N / checked in**, **Partial N**, **Not started N** and the marks from §9: an amber half circle for Partial and a green check for Passed.
+  - It adds the totals **Inspected N / checked in**, **Partial N**, **Not started N** and the marks from §9: an amber half circle for Partial and a green shield with a tick for Passed (a different shape from the round "Checked in" tick).
   - **Field fail** gets a red circle with a cross and a red tint, and a **Field fail N** total that only appears when N > 0. *(my call; §9 left it open)*
   - With inspection off, the screen stays check-in only.
 

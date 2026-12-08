@@ -616,6 +616,16 @@ describe("Check-in Status", () => {
     expect(screen.getByTestId("checkin-1").querySelector("svg path")).toBeInTheDocument();
     expect(screen.getByTestId("checkin-2").querySelector("svg")).toHaveClass("checkin-icon--partial");
     expect(screen.getByTestId("checkin-5").querySelector("svg")).toHaveClass("checkin-icon--field_fail");
+    // Colour is never the only difference: checked in and inspected have different shapes,
+    // and every mark on the screen has a shape of its own.
+    const shapeOf = (testId: string) => screen.getByTestId(testId).querySelector("svg")!.getAttribute("data-shape");
+    expect(shapeOf("total-in")).toBe("circle-tick");
+    expect(shapeOf("total-inspected")).toBe("shield-tick");
+    expect(shapeOf("checkin-1")).toBe("shield-tick");
+    const totals = ["total-in", "total-inspected", "total-partial", "total-not-started", "total-field-fail"].map(shapeOf);
+    expect(new Set(totals).size).toBe(totals.length);
+    const tiles = ["checkin-1", "checkin-2", "checkin-3", "checkin-5", "checkin-6"].map(shapeOf);
+    expect(new Set(tiles).size).toBe(tiles.length);
   });
 
   it("hides the field-fail total at 0 and updates on inspection_changed", async () => {

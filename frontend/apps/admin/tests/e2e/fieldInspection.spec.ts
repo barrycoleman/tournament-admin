@@ -173,6 +173,11 @@ test.describe.serial("inspection at the field", () => {
     await expect(page.getByTestId("total-field-fail")).toHaveCount(0);
     await expect(page.getByTestId(`checkin-${teams["91A"]}`)).toHaveAttribute("data-state", "passed");
     await expect(page.getByTestId(`checkin-${teams["92B"]}`)).toHaveAttribute("data-state", "partial");
+    // Checked in and inspected differ by shape, not only colour.
+    await expect(page.getByTestId("total-in").locator("svg")).toHaveAttribute("data-shape", "circle-tick");
+    await expect(page.getByTestId("total-inspected").locator("svg")).toHaveAttribute("data-shape", "shield-tick");
+    await expect(page.getByTestId(`checkin-${teams["91A"]}`).locator("svg")).toHaveAttribute("data-shape", "shield-tick");
+    await expect(page.locator("[data-testid=total-inspected] svg path").first()).toBeVisible();
 
     // A field fail shows at once, with its own total.
     await call(request, "post", `/api/sessions/${session}/inspections/${teams["93C"]}/field-fail`, { reason: "Loose wheel" });

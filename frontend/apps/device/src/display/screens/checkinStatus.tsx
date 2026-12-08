@@ -12,21 +12,37 @@ const FOUR_COLUMNS_ABOVE = 30;
 type TileState = "out" | "in" | "passed" | "partial" | "field_fail";
 type IconName = TileState | "total";
 
+/** The shape each mark draws: no two share one, so none relies on colour alone. */
+const SHAPES: Record<IconName, string> = {
+  out: "ring-dashed",
+  in: "dot",
+  total: "circle-tick",
+  passed: "shield-tick",
+  partial: "half",
+  field_fail: "circle-cross",
+};
+
 /**
  * Each state has its own shape, not only a colour (TV readability §9):
  * dashed ring: not checked in; solid white dot: checked in (not inspected yet);
- * filled circle with a tick: the checked-in total; green circle with a tick:
- * passed; amber half-filled circle: partial; red circle with a cross: field fail.
+ * circle with a tick: the checked-in total; green shield with a tick: passed
+ * inspection; amber half-filled circle: partial; red circle with a cross: field fail.
  */
 function Icon({ name }: { name: IconName }) {
   return (
-    <svg className={`checkin-icon checkin-icon--${name}`} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={`checkin-icon checkin-icon--${name}`} viewBox="0 0 24 24" aria-hidden="true" data-shape={SHAPES[name]}>
       {name === "out" && <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="3 3" />}
       {name === "in" && <circle cx="12" cy="12" r="10" fill="currentColor" />}
-      {(name === "total" || name === "passed") && (
+      {name === "total" && (
         <>
           <circle cx="12" cy="12" r="10" fill="currentColor" />
           <path d="M7 12.5l3.2 3.2L17 9" fill="none" className="checkin-icon__tick" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+      {name === "passed" && (
+        <>
+          <path d="M12 1.5l9 3.4v6.4c0 5.6-3.8 10.2-9 11.7-5.2-1.5-9-6.1-9-11.7V4.9z" fill="currentColor" />
+          <path d="M7.6 12.2l3 3L16.6 9" fill="none" className="checkin-icon__tick" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
       {name === "partial" && (
