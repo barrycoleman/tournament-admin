@@ -91,9 +91,17 @@ describe("SessionNewRoute", () => {
   });
 
   it("keeps a date the admin chose when the timezone changes", () => {
-    renderRoute();
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-05" } });
-    fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "America/Los_Angeles" } });
-    expect(screen.getByLabelText("Date")).toHaveValue("2026-12-05");
+    // Pin the clock: a chosen date that equals today's default still follows
+    // the zone, so on the real 2026-12-05 this test would fail.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-09T20:00:00Z"));
+    try {
+      renderRoute();
+      fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-05" } });
+      fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "America/Los_Angeles" } });
+      expect(screen.getByLabelText("Date")).toHaveValue("2026-12-05");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
