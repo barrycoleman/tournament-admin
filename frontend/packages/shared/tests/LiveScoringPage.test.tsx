@@ -882,14 +882,15 @@ describe("submitting while the clock runs", () => {
     liveMatch({ phase: "driver", phase_deadline: new Date(Date.now() + 55_000).toISOString(), ...overrides });
   const submitCalls = () => request.mock.calls.filter(([path]) => path === "/api/matches/1/submit");
 
-  it("asks first while the driver period runs, and Submit now sends it", async () => {
+  it("blocks Submit while the driver period runs: no way to submit, focus on Keep scoring", async () => {
     renderPage({ match: running() });
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
     const ask = screen.getByRole("alertdialog", { name: "Clock still running" });
-    expect(ask).toHaveTextContent("The clock is still running (0:55). Submit now?");
+    expect(ask).toHaveTextContent("The clock is still running (0:55). You can submit when the match ends.");
+    expect(within(ask).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Submit now" })).not.toBeInTheDocument();
+    expect(within(ask).getByRole("button", { name: "Keep scoring" })).toHaveFocus();
     expect(submitCalls()).toHaveLength(0);
-    fireEvent.click(within(ask).getByRole("button", { name: "Submit now" }));
-    await waitFor(() => expect(submitCalls()).toHaveLength(1));
   });
 
   it("closes without submitting on Keep scoring", async () => {
@@ -900,7 +901,7 @@ describe("submitting while the clock runs", () => {
     expect(submitCalls()).toHaveLength(0);
   });
 
-  it("still asks while the clock is paused", async () => {
+  it("still blocks while the clock is paused", async () => {
     renderPage({ match: running({ paused: true, remaining_seconds_at_pause: 41 }) });
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
     expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toHaveTextContent("(0:41)");
@@ -914,7 +915,7 @@ describe("submitting while the clock runs", () => {
     expect(screen.queryByRole("alertdialog", { name: "Clock still running" })).not.toBeInTheDocument();
   });
 
-  it("still submits, once, when the clock ends while the question is open", async () => {
+  it("submits once the clock has ended, after the notice was dismissed", async () => {
     const props = (match: LiveMatch) => (
       <LiveScoringPage
         matchId={1}
@@ -931,13 +932,14 @@ describe("submitting while the clock runs", () => {
     );
     const view = render(props(running()));
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
-    expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Clock still running" })).getByRole("button", { name: "Keep scoring" }));
+    expect(submitCalls()).toHaveLength(0);
     view.rerender(props(liveMatch({ phase: "ended", phase_deadline: null })));
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Clock still running" })).getByRole("button", { name: "Submit now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(submitCalls()).toHaveLength(1));
   });
 
-  it("asks on the review step's final submit too", async () => {
+  it("blocks on the review step's final submit too", async () => {
     renderPage({ match: running(), extra: { reviewStep: true } });
     fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
     fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
@@ -945,13 +947,14 @@ describe("submitting while the clock runs", () => {
     expect(submitCalls()).toHaveLength(0);
   });
 
-  it("asks about not-done alliances first, then the clock", async () => {
+  it("asks about not-done alliances first, then blocks on the clock", async () => {
     drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
     renderPage({ match: running(), extra: { doneMarks: true } });
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "Not marked done" })).getByRole("button", { name: "Submit anyway" }));
     expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit now" })).not.toBeInTheDocument();
     expect(submitCalls()).toHaveLength(0);
   });
 });

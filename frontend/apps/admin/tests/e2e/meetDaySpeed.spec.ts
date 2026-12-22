@@ -93,15 +93,25 @@ test.describe.serial("meet-day speed: Match Control keyboard", () => {
     await page.getByRole("button", { name: "Submit", exact: true }).click();
     const guard = page.getByRole("alertdialog", { name: "Clock still running" });
     await expect(guard).toBeVisible();
-    await guard.getByRole("button", { name: "Submit now" }).click();
+    await expect(guard).toContainText("You can submit when the match ends.");
+    await expect(page.getByRole("button", { name: "Submit now" })).toHaveCount(0);
+    await guard.getByRole("button", { name: "Keep scoring" }).click();
+    await expect(guard).toHaveCount(0);
 
     await page.getByRole("link", { name: "Back to Match Control" }).click();
     await expect(page).toHaveURL(/\/match-control$/);
-    await expect(nextRegion()).toContainText("Q2 · Field 1", { timeout: 10_000 });
-    // Submitting does not stop the clock, so Q2 waits until the operator ends Q1's (here with the keyboard, then a confirm).
+    // The blocked Submit did not stop the clock, so Q2 waits until the operator ends Q1's (here with the keyboard, then a confirm).
     await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
     await page.keyboard.press("e");
     await page.getByRole("alertdialog", { name: "End the match early?" }).getByRole("button", { name: "End early" }).click();
+    // With the match ended, Submit works.
+    await page.keyboard.press("s");
+    await expect(page).toHaveURL(/\/sessions\/\d+\/matches\/\d+\/score$/);
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await expect(page.getByRole("alertdialog", { name: "Clock still running" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Match Control" }).click();
+    await expect(page).toHaveURL(/\/match-control$/);
+    await expect(nextRegion()).toContainText("Q2 · Field 1", { timeout: 10_000 });
     await expect(page.getByRole("button", { name: "Start", exact: true })).toBeEnabled({ timeout: 10_000 });
     await page.keyboard.press("Space");
     await expect(timerRegion()).toContainText("Q2 · Field 1", { timeout: 10_000 });

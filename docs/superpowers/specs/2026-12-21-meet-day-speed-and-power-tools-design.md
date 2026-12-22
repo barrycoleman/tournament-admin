@@ -118,12 +118,17 @@ to end."
 - After a successful submit from a Match Control origin, stay on the saved view as now; the
   back link already points to Match Control.
 
-### 4.5 Mid-clock submit warning (admin and tablets)
+### 4.5 Submit is blocked while the clock runs (admin and tablets)
 
 - When the operator submits a teamwork match whose clock is still running (phase is a
   countdown or a running period — anything except `not_started` and `ended` — paused counts
-  as running), show a soft confirm: "The clock is still running (0:55). Submit now?" with
-  Submit / Keep scoring. The remaining time is the live remaining clock.
+  as running), Submit is blocked (owner decision 2026-12-22, replacing the earlier soft
+  confirm). A notice appears: "The clock is still running (0:55). You can submit when the
+  match ends." Its only button is Keep scoring, which closes it; focus goes there. There is
+  no way to submit from the notice. Pressing Submit never stops the clock (the operator may
+  have pressed it by accident), and the match phase, draft scores and server are untouched.
+  The remaining time is the live remaining clock. Once the match ends (the clock runs out,
+  or the operator ends it early), Submit works as before.
 - Admin: on the scoring page's Submit. Tablets: on the scorer app's Submit (the review step
   in `frontend/apps/device/src/scorer/`), styled to the field-tool look (big touch targets).
 - Saving a draft is never guarded; only the final submit.
@@ -303,13 +308,13 @@ resume their groups; tablets that have gone idle wait for Enable.
   dirs, symlink, damaged, newer schema); copied device token authenticates against the new
   file; source file unchanged byte-for-byte; role passwords work; `?team=` is frontend-only.
 - **Playwright E2E:**
-  - Match Control: full keyboard loop (Space start → S score → submit with mid-clock
-    confirm → back lands on Match Control → Space starts next); shortcuts ignored while
+  - Match Control: full keyboard loop (Space start → S score → submit blocked mid-clock, End early, then submit
+    → back lands on Match Control → Space starts next); shortcuts ignored while
     typing and while a dialog is open; End early still confirms; 1–4 switch the audience
     screen; Up-next click queues.
-  - Scoring page: Back from Match Control vs from Matches; mid-clock confirm, cancel keeps
+  - Scoring page: Back from Match Control vs from Matches; mid-clock block, Keep scoring keeps
     scoring, submit after clock ends has no confirm.
-  - Tablet: mid-clock confirm on submit.
+  - Tablet: mid-clock block on submit, no score saved, clock keeps running.
   - Palette: open with Ctrl-K and the header button, jump to match / team (filtered
     Matches tab) / page / action, Esc restores focus, absent for judge/front-desk.
   - New event from a previous one: with defaults (devices on, teams off), with teams,

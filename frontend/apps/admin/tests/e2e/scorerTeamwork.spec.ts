@@ -442,7 +442,7 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(winPoints(numberOf[fresh[2]])).toHaveText("3");
     await expect(winPoints(numberOf[fresh[3]])).toHaveText("3");
   });
-  test("tablet asks before submitting while the clock runs", async ({ request }) => {
+  test("tablet blocks submitting while the clock runs", async ({ request }) => {
     test.setTimeout(120_000);
     const teams: number[] = [];
     for (let i = 1; i <= 4; i++) {
@@ -477,10 +477,13 @@ test.describe.serial("scorer tablet: teamwork", () => {
 
     const ask = tabletA.getByRole("alertdialog", { name: "Clock still running" });
     await expect(ask).toContainText("The clock is still running (");
+    await expect(ask).toContainText("You can submit when the match ends.");
+    await expect(tabletA.getByRole("button", { name: "Submit now" })).toHaveCount(0);
     await ask.getByRole("button", { name: "Keep scoring" }).click();
     await expect(ask).toHaveCount(0);
-    expect(((await call(request, "get", `/api/matches/${q10.id}`)) as MatchInfo).status).not.toBe("completed");
-
+    const live = (await call(request, "get", `/api/matches/${q10.id}`)) as MatchInfo & { phase?: string };
+    expect(live.status).not.toBe("completed");
+    expect(live.phase).not.toBe("ended");
     await call(request, "post", `/api/matches/${q10.id}/end`, {});
     // The review screen has no clock to watch: give the ended state a moment to reach the tablet.
     await tabletA.waitForTimeout(1_500);

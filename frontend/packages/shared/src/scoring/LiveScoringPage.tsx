@@ -147,7 +147,7 @@ export function LiveScoringView({
   const [clockError, setClockError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [askingNotDone, setAskingNotDone] = useState(false);
-  /** The clock reading shown while asking about a submit made with the clock still running. */
+  /** The clock reading shown in the notice that a submit was blocked because the clock is still running. */
   const [askingClock, setAskingClock] = useState<string | null>(null);
   const showDone = doneMarks && !cooperative;
   const showDoneHeader = (doneMarks || doneHeader) && !cooperative;
@@ -292,7 +292,7 @@ export function LiveScoringView({
   // Once every alliance is done the question is answered; a later unmark doesn't reopen it.
   if (askingNotDone && notDone.length === 0) setAskingNotDone(false);
 
-  /** Submit, asking first when the clock is still running (paused counts); "Submit now" goes ahead whatever the phase is by then. */
+  /** Submit once the clock is not running; while it runs (paused counts) show a notice instead. Submitting never stops the clock. */
   const guardSubmit = () => {
     if (match.phase === "not_started" || match.phase === "ended") {
       live.submit();
@@ -410,17 +410,7 @@ export function LiveScoringView({
         <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.clockRunningHeading")}>
           <p>{t("scoring.clockRunningWarning", { time: askingClock })}</p>
           <div className="form-actions">
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => {
-                setAskingClock(null);
-                live.submit();
-              }}
-            >
-              {t("scoring.clockRunningSubmit")}
-            </button>
-            <button className="btn" type="button" onClick={() => setAskingClock(null)}>
+            <button className="btn btn-primary" type="button" autoFocus onClick={() => setAskingClock(null)}>
               {t("scoring.clockRunningKeep")}
             </button>
           </div>
