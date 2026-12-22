@@ -117,7 +117,9 @@ def _snapshot(source: Path, target: Path) -> None:
     beside a WAL-mode file, so a file with no `-wal` is read as immutable
     (it is complete on its own). A file that has a `-wal` (left by an
     unclean shutdown) has both copied into `target`'s folder first, and the
-    backup reads that staged pair so the log's writes are included."""
+    backup reads that staged pair so the log's writes are included. The
+    caller has already refused a `-wal` that is a symlink or lies outside
+    the allowed folders; `-shm` is never read."""
     wal = source.with_name(source.name + "-wal")
     if wal.exists():
         staged = target.with_name("staged.db")
@@ -158,6 +160,13 @@ def open_copy_source(
         raise CopySourceError(404, "That file doesn't exist.")
     if not candidate.is_file():
         raise CopySourceError(422, "That file can't be used: it isn't an event file.")
+
+    wal = candidate.with_name(candidate.name + "-wal")
+    if wal.is_symlink() or (wal.exists() and not is_path_allowed(wal, allowed_directories)):
+        raise CopySourceError(403, "That file's log file isn't in a folder the server is allowed to use.")
+    current_wal = Path(current_db_path).with_name(Path(current_db_path).name + "-wal")
+    if wal.exists() and wal.resolve() == current_wal.resolve():
+        raise CopySourceError(422, "That is the event file the server has open now.")
 
     folder = Path(tempfile.mkdtemp(prefix="event-copy-"))
     copy_path = folder / "source.db"

@@ -329,3 +329,16 @@ def test_writes_still_in_the_log_are_copied(source, tmp_path):
         assert after == before
     finally:
         writer.close()
+
+
+def test_open_copy_source_refuses_symlinked_wal(source, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    secret = outside / "secret.db-wal"
+    secret.write_bytes(b"not for copying" * 64)
+    before = hashlib.sha256(secret.read_bytes()).hexdigest()
+    source.with_name(source.name + "-wal").symlink_to(secret)
+    with dest_client(tmp_path) as client:
+        error = _refusal(source, [source.parent], Path(dest_db_path(client)))
+    assert error.status_code == 403
+    assert hashlib.sha256(secret.read_bytes()).hexdigest() == before
