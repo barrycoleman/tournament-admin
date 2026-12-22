@@ -48,6 +48,7 @@ from tournament_server.models.scoring_draft import ScorerBinding
 from tournament_server.models.session import TournamentSession
 from tournament_server.models.skills import SkillsSettings
 from tournament_server.models.team import Team
+from tournament_server.models.violation import ViolationType
 from tournament_server.services.event_copy import (
     COPIED_TABLES,
     NEVER_COPIED_TABLES,
@@ -198,6 +199,20 @@ def test_award_division_ids_remapped(source, tmp_path):
         names = _division_names(client)
         [award] = rows(client, Award)
         assert [names[i] for i in award.division_ids] == ["Division 2"]
+
+
+def test_violation_types_copied_with_archived_at(source, tmp_path):
+    with sqlite3.connect(source) as conn:
+        conn.execute(
+            "INSERT INTO violation_types (label, threshold, source, game_key, archived_at,"
+            " created_by, created_at) VALUES ('Crossing', 2, 'custom', NULL,"
+            " '2026-11-01 10:00:00', 'Admin', '2026-10-01 10:00:00')"
+        )
+    with dest_client(tmp_path) as client:
+        copy_into(client, source, DEFAULT)
+        [vt] = rows(client, ViolationType)
+        assert (vt.label, vt.threshold, vt.source) == ("Crossing", 2, "custom")
+        assert vt.archived_at is not None
 
 
 def test_no_start_date_keeps_dates(source, tmp_path):

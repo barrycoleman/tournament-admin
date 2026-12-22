@@ -57,6 +57,7 @@ COPIED_TABLES: frozenset[str] = frozenset(
         "fields",
         "display_groups",
         "awards",
+        "violation_types",
     }
 )
 
@@ -93,6 +94,8 @@ NEVER_COPIED_TABLES: frozenset[str] = frozenset(
         "skills_attempts",
         "skills_runs",
         "skills_set_timers",
+        "team_notes",
+        "violations",
     }
 )
 
@@ -386,6 +389,8 @@ def copy_setup(source: Session, dest: Session, dest_event: Event, options: CopyO
         source, dest, "awards", id_maps,
         refs={"session_id": "sessions"}, change=remap_award_divisions,
     )
+
+    _copy_table(source, dest, "violation_types", id_maps)
 
     if options.copy_teams:
         _copy_table(

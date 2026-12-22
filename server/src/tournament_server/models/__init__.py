@@ -30,6 +30,7 @@ from tournament_server.models.session import TournamentSession
 from tournament_server.models.signing_key import SigningKey
 from tournament_server.models.skills import SkillsAttempt, SkillsSettings
 from tournament_server.models.team import Team
+from tournament_server.models.violation import TeamNote, Violation, ViolationType
 
 __all__ = [
     "Alliance",
@@ -73,4 +74,7 @@ __all__ = [
     "SkillsSettings",
     "TournamentSession",
     "Team",
+    "TeamNote",
+    "Violation",
+    "ViolationType",
 ]

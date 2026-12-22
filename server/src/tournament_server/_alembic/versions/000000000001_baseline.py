@@ -128,6 +128,17 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('event_id', name='uq_ranking_settings_event')
     )
+    op.create_table('violation_types',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('label', sa.String(length=60), nullable=False),
+    sa.Column('threshold', sa.Integer(), nullable=False),
+    sa.Column('source', sa.String(length=10), nullable=False),
+    sa.Column('game_key', sa.String(length=60), nullable=True),
+    sa.Column('archived_at', tournament_server.db.UTCDateTime(), nullable=True),
+    sa.Column('created_by', sa.String(length=200), nullable=False),
+    sa.Column('created_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.PrimaryKeyConstraint('id')
+    )
     op.create_table('sessions',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('event_id', sa.Integer(), nullable=False),
@@ -496,6 +507,37 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['match_id'], ['matches.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_table('team_notes',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('team_id', sa.Integer(), nullable=False),
+    sa.Column('match_id', sa.Integer(), nullable=True),
+    sa.Column('text', sa.Text(), nullable=False),
+    sa.Column('recorded_by', sa.String(length=200), nullable=False),
+    sa.Column('recorded_by_device_id', sa.Integer(), nullable=True),
+    sa.Column('recorded_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.Column('updated_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.ForeignKeyConstraint(['match_id'], ['matches.id'], ),
+    sa.ForeignKeyConstraint(['team_id'], ['teams.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_table('violations',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('team_id', sa.Integer(), nullable=False),
+    sa.Column('level', sa.String(length=12), nullable=False),
+    sa.Column('type_id', sa.Integer(), nullable=True),
+    sa.Column('match_id', sa.Integer(), nullable=True),
+    sa.Column('session_id', sa.Integer(), nullable=True),
+    sa.Column('note', sa.Text(), nullable=True),
+    sa.Column('recorded_by', sa.String(length=200), nullable=False),
+    sa.Column('recorded_by_device_id', sa.Integer(), nullable=True),
+    sa.Column('recorded_at', tournament_server.db.UTCDateTime(), nullable=False),
+    sa.Column('escalated_from_count', sa.Integer(), nullable=True),
+    sa.ForeignKeyConstraint(['match_id'], ['matches.id'], ),
+    sa.ForeignKeyConstraint(['session_id'], ['sessions.id'], ),
+    sa.ForeignKeyConstraint(['team_id'], ['teams.id'], ),
+    sa.ForeignKeyConstraint(['type_id'], ['violation_types.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
     op.create_table('alliance_teams',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('alliance_id', sa.Integer(), nullable=False),
@@ -574,6 +616,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table('violations')
+    op.drop_table('team_notes')
     op.drop_table('inspection_changes')
     op.drop_table('inspection_records')
     op.drop_table('score_drafts')
@@ -610,6 +654,7 @@ def downgrade() -> None:
     op.drop_table('ranking_settings')
     op.drop_table('divisions')
     op.drop_table('event_sounds')
+    op.drop_table('violation_types')
     op.drop_table('signing_keys')
     op.drop_table('devices')
     op.drop_table('role_credentials')
