@@ -841,4 +841,13 @@ describe("TeamsRoute", () => {
     expect(screen.getByText("Bravo")).toBeInTheDocument();
     expect(screen.getByText("unsaved")).toBeInTheDocument();
   });
+
+  it("shows a hint that rows can be pasted from a spreadsheet, above the grid", async () => {
+    stubReads(DIVISIONS, [serverTeam(1, "101", "Alpha", 1)]);
+    renderRoute();
+    await screen.findByText("Alpha");
+    const hint = screen.getByText("Tip: copy rows from a spreadsheet and paste them into the grid.");
+    expect(hint).toHaveClass("field__hint");
+    expect(hint.compareDocumentPosition(screen.getByRole("grid"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { initI18n, type RealtimeEvent } from "@tournament-admin/shared";
 import enAdmin from "../../src/i18n/en/admin.json";
 import { SessionMatchesRoute } from "../../src/routes/SessionMatchesRoute";
@@ -86,16 +86,27 @@ function SessionOutlet() {
   return <Outlet context={{ session: SESSION }} />;
 }
 
-function renderMatches() {
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.search}</output>;
+}
+
+// A plain MemoryRouter, as in SessionInspectionRoute.test: a data router's
+// search-param navigations build a Request whose AbortSignal jsdom refuses.
+function renderMatches(url = "/") {
   const i18n = initI18n({ en: { translation: enAdmin } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createMemoryRouter([
-    { path: "/", element: <SessionOutlet />, children: [{ index: true, element: <SessionMatchesRoute /> }] },
-  ]);
   return render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <RouterProvider router={router} />
+        <MemoryRouter initialEntries={[url]}>
+          <Routes>
+            <Route path="/" element={<SessionOutlet />}>
+              <Route index element={<SessionMatchesRoute />} />
+            </Route>
+          </Routes>
+          <LocationProbe />
+        </MemoryRouter>
       </I18nextProvider>
     </QueryClientProvider>
   );
@@ -196,5 +207,26 @@ describe("SessionMatchesRoute", () => {
     const early = screen.getByRole("row", { name: /Q1/ });
     expect(early).toHaveTextContent("0:07 left");
     expect(screen.getByRole("row", { name: /P1/ })).not.toHaveTextContent("left");
+  });
+
+  it("starts the team filter from ?team= and keeps the other query params", async () => {
+    stub(MATCHES);
+    renderMatches("/?team=303&round=qualification");
+
+    expect(await screen.findByRole("gridcell", { name: "P1" })).toBeInTheDocument();
+    expect(screen.queryByRole("gridcell", { name: "Q1" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Search by team number or name")).toHaveValue("303");
+  });
+
+  it("writes the typed team filter to ?team= and removes it when cleared", async () => {
+    stub(MATCHES);
+    renderMatches("/?round=qualification");
+    await screen.findByRole("gridcell", { name: "Q1" });
+
+    fireEvent.change(screen.getByLabelText("Search by team number or name"), { target: { value: "charlie" } });
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\?round=qualification&team=charlie$/);
+
+    fireEvent.change(screen.getByLabelText("Search by team number or name"), { target: { value: "" } });
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\?round=qualification$/);
   });
 });

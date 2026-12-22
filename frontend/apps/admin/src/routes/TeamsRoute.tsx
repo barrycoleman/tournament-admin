@@ -804,6 +804,7 @@ export function TeamsRoute() {
       {saveSummary && saveSummary.failed === 0 && saveSummary.saved > 0 && <TeamsNextStep />}
 
       {teams && allRows.length === 0 && <p className="field__hint">{t("teams.emptyHint")}</p>}
+      <p className="field__hint">{t("teams.pasteHint")}</p>
       <DataGrid
         ref={gridRef}
         aria-label={t("teams.gridLabel")}

@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { DataGrid, type Column } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
 import { apiRequest, formatTimeLeft } from "@tournament-admin/shared";
@@ -28,7 +28,28 @@ export function SessionMatchesRoute() {
   const { session } = useOutletContext<{ session: SessionRead }>();
   const [divisionFilter, setDivisionFilter] = useState("");
   const [roundFilter, setRoundFilter] = useState("");
-  const [teamQuery, setTeamQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The team filter is mirrored in `?team=` so other screens (the command
+  // palette) can link straight to one team's matches.
+  const urlTeam = searchParams.get("team") ?? "";
+  const [teamQuery, setTeamQuery] = useState(urlTeam);
+
+  useEffect(() => {
+    setTeamQuery(urlTeam);
+  }, [urlTeam]);
+
+  const changeTeamQuery = (value: string) => {
+    setTeamQuery(value);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value === "") next.delete("team");
+        else next.set("team", value);
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const { data: matches, isLoading } = useSessionMatches(session.id);
   const { data: teams } = useQuery({
@@ -189,7 +210,7 @@ export function SessionMatchesRoute() {
           aria-label={t("sessions.matches.teamSearchLabel")}
           placeholder={t("sessions.matches.teamSearchLabel")}
           value={teamQuery}
-          onChange={(e) => setTeamQuery(e.target.value)}
+          onChange={(e) => changeTeamQuery(e.target.value)}
         />
       </div>
       <DataGrid columns={columns} rows={rows} rowKeyGetter={(row) => row.id} />
