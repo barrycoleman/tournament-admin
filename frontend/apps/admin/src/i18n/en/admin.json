@@ -1123,6 +1123,8 @@
     "clearQueue": "Back to schedule order",
     "queueLabel": "Queue match",
     "queuePlaceholder": "Choose a match…",
+    "upNextHeading": "Up next",
+    "startWaiting": "Waiting for {{match}}'s clock to end.",
     "timerHeading": "Timer",
     "noRunning": "No match has started on this field group yet.",
     "paused": "Paused",

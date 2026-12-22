@@ -23,6 +23,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Modal } from "../components/Modal";
 import { ScreenSettingsEditor } from "../displays/ScreenSettingsEditor";
 import type { DisplayGroupRead, FieldRead, FieldSetLiveRead } from "../displays/types";
+import { UpNextList } from "../matchControl/UpNextList";
+import { upNextMatches } from "../matchControl/upNext";
 import { useMatchControlActions, useMatchControlData, type LiveScoresSwitch } from "../matchControl/useMatchControl";
 import type { DeviceRead } from "../devices/useDevices";
 import type { EventRead, SessionRead, TeamSummary } from "../types";
@@ -205,6 +207,9 @@ function FieldSetPanel({
           >
             {t("matchControl.start")}
           </button>
+          {running !== null && (
+            <span className="field__hint">{t("matchControl.startWaiting", { match: running.label })}</span>
+          )}
           <button className="btn" type="button" onClick={() => setChanging((v) => !v)} disabled={unstarted.length === 0}>
             {t("matchControl.change")}
           </button>
@@ -214,6 +219,12 @@ function FieldSetPanel({
             </button>
           )}
         </div>
+        <UpNextList
+          matches={upNextMatches(matches, fieldIds, next)}
+          teams={teams}
+          fieldName={fieldName}
+          onQueue={(matchId) => actions.queue.mutate({ fieldSetId: fieldSet.id, matchId })}
+        />
         {changing && (
           <div className="field">
             <label className="field__label" htmlFor="queue-match">

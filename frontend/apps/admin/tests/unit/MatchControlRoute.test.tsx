@@ -116,7 +116,7 @@ describe("Match Control", () => {
     renderRoute();
     const next = await screen.findByRole("region", { name: "Next match" });
     expect(within(next).getByText("Q1 · Field 1")).toBeInTheDocument();
-    expect(within(next).getByText(/101A/)).toBeInTheDocument();
+    expect(within(next).getAllByText(/101A/)[0]).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/matches/1/start", { method: "POST" }));
   });
@@ -145,6 +145,33 @@ describe("Match Control", () => {
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith("/api/field-sets/10/queued-match", { method: "PUT", body: { match_id: null } })
     );
+  });
+
+  it("clicking an up-next row queues it", async () => {
+    matches = [match({ id: 1 }), match({ id: 2, field_id: 2 }), match({ id: 3 })];
+    stub();
+    renderRoute();
+    const row = await screen.findByRole("button", { name: /^Q3 · Field 1/ });
+    expect(screen.getByRole("heading", { name: "Up next" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Q1 · / })).not.toBeInTheDocument();
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith("/api/field-sets/10/queued-match", { method: "PUT", body: { match_id: 3 } })
+    );
+  });
+
+  it("disabled Start shows why", async () => {
+    matches = [match({ id: 1, phase: "driver", phase_deadline: soon(1) }), match({ id: 2, field_id: 2 })];
+    stub();
+    renderRoute();
+    expect(await screen.findByText("Waiting for Q1's clock to end.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+  });
+
+  it("shows no waiting reason when Start is enabled", async () => {
+    renderRoute();
+    await screen.findByRole("button", { name: "Start" });
+    expect(screen.queryByText(/clock to end/)).not.toBeInTheDocument();
   });
 
   it("offers Pause and End early while running and blocks Start", async () => {

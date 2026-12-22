@@ -1120,6 +1120,8 @@
     "clearQueue": "恢复日程顺序",
     "queueLabel": "排队比赛",
     "queuePlaceholder": "选择一场比赛…",
+    "upNextHeading": "接下来",
+    "startWaiting": "正在等待{{match}}的计时结束。",
     "timerHeading": "计时",
     "noRunning": "本场地组还没有比赛开始。",
     "paused": "已暂停",
