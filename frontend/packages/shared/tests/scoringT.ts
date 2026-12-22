@@ -20,6 +20,7 @@ const EN: Record<string, string> = {
   "scoring.submitAnyway": "Submit anyway",
   "scoring.clockRunningHeading": "Clock still running",
   "scoring.clockRunningWarning": "The clock is still running ({{time}}). You can submit when the match ends.",
+  "scoring.clockRunningWarningNoTime": "The match is still running. You can submit when it ends.",
   "scoring.clockRunningKeep": "Keep scoring",
   "scoring.violationsHeading": "The game's rules found problems:",
   "scoring.savedHeading": "Saved",

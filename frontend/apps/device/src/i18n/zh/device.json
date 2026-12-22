@@ -138,6 +138,7 @@
     "notDoneWarningMany": "{{alliances}} 尚未标记完成。仍要提交吗？",
     "clockRunningHeading": "计时仍在进行",
     "clockRunningWarning": "计时仍在进行（{{time}}）。比赛结束后即可提交。",
+    "clockRunningWarningNoTime": "比赛仍在进行。比赛结束后即可提交。",
     "clockRunningKeep": "继续计分",
     "yes": "是",
     "no": "否",

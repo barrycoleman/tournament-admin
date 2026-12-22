@@ -102,4 +102,26 @@ describe("CommandPalette", () => {
     expect(input).toHaveValue("s");
     expect(screen.getByTestId("where")).toHaveTextContent("/match-control");
   });
+
+  it("shows the field name on match rows even when fields resolve after matches and teams", async () => {
+    let releaseFields: (value: unknown) => void = () => {};
+    const fieldsPending = new Promise((resolve) => {
+      releaseFields = resolve;
+    });
+    const base = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((async (path: string) => {
+      if (path.startsWith("/api/matches")) return [{ id: 5, label: "Q1", field_id: 2, session_id: 1 }];
+      if (path.startsWith("/api/fields")) return fieldsPending;
+      return base(path);
+    }) as never);
+    renderPalette();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const input = await screen.findByRole("combobox");
+    fireEvent.change(input, { target: { value: "Q1" } });
+    expect(await screen.findByRole("option", { name: /Q1/ })).toBeInTheDocument();
+    releaseFields([{ id: 2, field_set_id: 1, name: "Field 2" }]);
+    expect(await screen.findByRole("option", { name: /Q1.*Field 2/ })).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "Field 2" } });
+    expect(await screen.findByRole("option", { name: /Q1.*Field 2/ })).toBeInTheDocument();
+  });
 });

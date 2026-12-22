@@ -138,6 +138,7 @@
     "notDoneWarningMany": "{{alliances}} aren't marked done. Submit anyway?",
     "clockRunningHeading": "Clock still running",
     "clockRunningWarning": "The clock is still running ({{time}}). You can submit when the match ends.",
+    "clockRunningWarningNoTime": "The match is still running. You can submit when it ends.",
     "clockRunningKeep": "Keep scoring",
     "yes": "Yes",
     "no": "No",

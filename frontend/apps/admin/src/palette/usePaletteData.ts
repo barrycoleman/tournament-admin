@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, type LiveMatch } from "@tournament-admin/shared";
 import { useInspectionSettings } from "../inspection/useInspectionSettings";
@@ -37,13 +38,17 @@ export function usePaletteData(open: boolean): PaletteData {
     queryFn: () => apiRequest<FieldRead[]>(`/api/fields?session_id=${activeSessionId}`),
     enabled: open && activeSessionId !== null,
   });
-  const fieldList = fields.data ?? [];
+  const fieldList = fields.data;
+  const fieldName = useMemo(
+    () => (id: number | null) => (fieldList ?? []).find((f) => f.id === id)?.name ?? "",
+    [fieldList]
+  );
   return {
     sessions: sessions.data ?? [],
     activeSessionId,
     matches: matches.data ?? [],
     teams: teams.data ?? [],
-    fieldName: (id) => fieldList.find((f) => f.id === id)?.name ?? "",
+    fieldName,
     skillsEnabled: skills.data?.enabled === true,
     inspectionEnabled: inspection.data !== undefined && inspection.data.mode !== "off",
   };

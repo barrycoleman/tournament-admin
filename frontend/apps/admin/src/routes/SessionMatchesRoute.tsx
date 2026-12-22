@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
@@ -31,15 +31,10 @@ export function SessionMatchesRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   // The team filter is mirrored in `?team=` so other screens (the command
   // palette) can link straight to one team's matches.
-  const urlTeam = searchParams.get("team") ?? "";
-  const [teamQuery, setTeamQuery] = useState(urlTeam);
-
-  useEffect(() => {
-    setTeamQuery(urlTeam);
-  }, [urlTeam]);
+  // The URL is the only source of truth for the filter.
+  const teamQuery = searchParams.get("team") ?? "";
 
   const changeTeamQuery = (value: string) => {
-    setTeamQuery(value);
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);

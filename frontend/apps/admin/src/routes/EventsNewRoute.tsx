@@ -52,7 +52,7 @@ export function EventsNewRoute() {
               copy_from: {
                 source_id: source.id,
                 admin_password: sourcePassword,
-                start_date: startDate || null,
+                start_date: needsDate ? startDate || null : null,
                 copy_teams: copyTeams,
                 copy_devices: copyDevices,
               },
@@ -160,9 +160,9 @@ export function EventsNewRoute() {
                   />
                   {startDate && (
                     <p className="field__hint">
-                      {t("eventsNew.dayShift", {
+                      {t(daysBetween(source.start_date!, startDate) < 0 ? "eventsNew.dayShiftBack" : "eventsNew.dayShift", {
                         from: source.start_date,
-                        days: daysBetween(source.start_date!, startDate),
+                        count: Math.abs(daysBetween(source.start_date!, startDate)),
                       })}
                     </p>
                   )}

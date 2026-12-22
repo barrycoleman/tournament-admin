@@ -136,6 +136,35 @@ describe("EventsNewRoute", () => {
       expect(screen.getByText("Was 2026-11-07; every session date moves 119 days")).toBeInTheDocument();
     });
 
+    it("says one day, not one days", async () => {
+      serve();
+      renderNew();
+      await choose("Fall Open — fall.db");
+      fireEvent.change(screen.getByLabelText("New event starts on"), { target: { value: "2026-11-08" } });
+      expect(screen.getByText("Was 2026-11-07; every session date moves 1 day")).toBeInTheDocument();
+    });
+
+    it("says move back when the new date is earlier", async () => {
+      serve();
+      renderNew();
+      await choose("Fall Open — fall.db");
+      fireEvent.change(screen.getByLabelText("New event starts on"), { target: { value: "2026-11-04" } });
+      expect(screen.getByText("Was 2026-11-07; every session date moves back 3 days")).toBeInTheDocument();
+      expect(screen.queryByText(/-3/)).not.toBeInTheDocument();
+    });
+
+    it("never sends a stale typed date when the chosen source has no start date", async () => {
+      serve();
+      renderNew();
+      await choose("Fall Open — fall.db");
+      fireEvent.change(screen.getByLabelText("New event starts on"), { target: { value: "2027-03-06" } });
+      await choose("Undated — old.db");
+      fireEvent.change(screen.getByLabelText("Admin password of that event"), { target: { value: "oldpw" } });
+      submit();
+      expect(await screen.findByText("at /")).toBeInTheDocument();
+      expect((postBody() as { copy_from: { start_date: unknown } }).copy_from.start_date).toBeNull();
+    });
+
     it("posts copy_from with the chosen options and sends the previous event's admin password", async () => {
       serve();
       renderNew();

@@ -893,6 +893,15 @@ describe("submitting while the clock runs", () => {
     expect(submitCalls()).toHaveLength(0);
   });
 
+  it("with no clock deadline (waiting for the driver) the notice names no time", async () => {
+    renderPage({ match: liveMatch({ phase: "awaiting_driver", phase_deadline: null }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    const ask = screen.getByRole("alertdialog", { name: "Clock still running" });
+    expect(ask).toHaveTextContent("The match is still running. You can submit when it ends.");
+    expect(ask).not.toHaveTextContent("0:00");
+    expect(submitCalls()).toHaveLength(0);
+  });
+
   it("closes without submitting on Keep scoring", async () => {
     renderPage({ match: running() });
     fireEvent.click(await screen.findByRole("button", { name: "Submit" }));

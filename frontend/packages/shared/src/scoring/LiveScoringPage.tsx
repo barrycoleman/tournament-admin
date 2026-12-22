@@ -298,7 +298,9 @@ export function LiveScoringView({
       live.submit();
       return;
     }
-    setAskingClock(formatClock(remainingSeconds(match, Date.now()) ?? 0));
+    const left = remainingSeconds(match, Date.now());
+    // No deadline (e.g. waiting for the driver) or an overrun clock: say so without a time.
+    setAskingClock(left !== null && left > 0 ? formatClock(left) : "");
   };
 
   /** Submit, first asking about any scored alliance not marked done, then about a running clock. */
@@ -408,7 +410,11 @@ export function LiveScoringView({
       )}
       {askingClock !== null && (
         <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.clockRunningHeading")}>
-          <p>{t("scoring.clockRunningWarning", { time: askingClock })}</p>
+          <p>
+            {askingClock === ""
+              ? t("scoring.clockRunningWarningNoTime")
+              : t("scoring.clockRunningWarning", { time: askingClock })}
+          </p>
           <div className="form-actions">
             <button className="btn btn-primary" type="button" autoFocus onClick={() => setAskingClock(null)}>
               {t("scoring.clockRunningKeep")}

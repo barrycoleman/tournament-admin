@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { initI18n, type RealtimeEvent } from "@tournament-admin/shared";
 import enAdmin from "../../src/i18n/en/admin.json";
 import { SessionMatchesRoute } from "../../src/routes/SessionMatchesRoute";
@@ -91,6 +91,15 @@ function LocationProbe() {
   return <output data-testid="location">{location.search}</output>;
 }
 
+function JumpToTeam() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate("/?team=303")}>
+      jump to 303
+    </button>
+  );
+}
+
 // A plain MemoryRouter, as in SessionInspectionRoute.test: a data router's
 // search-param navigations build a Request whose AbortSignal jsdom refuses.
 function renderMatches(url = "/") {
@@ -106,6 +115,7 @@ function renderMatches(url = "/") {
             </Route>
           </Routes>
           <LocationProbe />
+          <JumpToTeam />
         </MemoryRouter>
       </I18nextProvider>
     </QueryClientProvider>
@@ -228,5 +238,26 @@ describe("SessionMatchesRoute", () => {
 
     fireEvent.change(screen.getByLabelText("Search by team number or name"), { target: { value: "" } });
     expect(screen.getByTestId("location")).toHaveTextContent(/^\?round=qualification$/);
+  });
+
+  it("follows ?team= changing while the route stays mounted", async () => {
+    stub(MATCHES);
+    renderMatches("/");
+    await screen.findByRole("gridcell", { name: "Q1" });
+    fireEvent.click(screen.getByRole("button", { name: "jump to 303" }));
+    expect(screen.getByLabelText("Search by team number or name")).toHaveValue("303");
+    await waitFor(() => expect(screen.queryByRole("gridcell", { name: "Q1" })).not.toBeInTheDocument());
+    expect(screen.getByRole("gridcell", { name: "P1" })).toBeInTheDocument();
+  });
+
+  it("typing quickly ends with the same text in the input and the URL", async () => {
+    stub(MATCHES);
+    renderMatches("/");
+    await screen.findByRole("gridcell", { name: "Q1" });
+    const input = screen.getByLabelText("Search by team number or name");
+    fireEvent.change(input, { target: { value: "1" } });
+    fireEvent.change(input, { target: { value: "12" } });
+    expect(input).toHaveValue("12");
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\?team=12$/);
   });
 });

@@ -38,7 +38,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const items = useMemo(
     () =>
       buildPaletteItems({ t, sessions, activeSessionId, matches, teams, fieldName, skillsEnabled, inspectionEnabled, from }),
-    [t, sessions, activeSessionId, matches, teams, skillsEnabled, inspectionEnabled, from.pathname, from.search, from.kind]
+    [t, sessions, activeSessionId, matches, teams, fieldName, skillsEnabled, inspectionEnabled, from.pathname, from.search, from.kind]
   );
   // Grouped by kind, but best match first within each group, so the first row is the best of the first group.
   const results = useMemo(() => {

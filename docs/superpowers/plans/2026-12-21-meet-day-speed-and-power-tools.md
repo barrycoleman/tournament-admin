@@ -18,6 +18,7 @@
 - No real-world competition brand or product name anywhere: code, comments, copy, test data, commits.
 - Every new user-facing string goes into en **and** zh: `frontend/apps/admin/src/i18n/{en,zh}/admin.json`, and `frontend/apps/device/src/i18n/{en,zh}/device.json` for anything the tablet shows (shared scoring strings live under `scoring.*` in **both** apps' files).
 - Mid-clock copy (en): `The clock is still running ({{time}}). Submit now?`, buttons `Submit now` / `Keep scoring`. `{{time}}` is `formatClock(secondsLeft)` ("0:55").
+  > Superseded 2026-12-22 (owner): Submit is blocked while the clock runs — see spec §4.5.
 - Back link copy (en): `Back to Match Control` when the origin is Match Control; otherwise the existing `matchScoring.back`.
 - Shortcut keys exactly: Space, `e`, `s`, `n`, `1` `2` `3` `4` → `match_intro`, `in_match`, `last_scored_match`, `teamwork_rankings`; `?`. Case-insensitive letters; ignored with Ctrl/Alt/Meta held.
 - Palette opens with Ctrl-K, and Cmd-K on macOS (`event.metaKey`). Admin role only.
@@ -70,6 +71,8 @@ def test_device_sign_in_unknown_token_after_event_is_401(client):
 
 ### Task 2: Copy service (allow-list, id remap, date shift)
 
+> Note 2026-12-22 (owner): copying needs the source event's admin password and uses opaque source ids — see spec §6.2.
+
 **Files:**
 - Create: `server/src/tournament_server/services/event_copy.py`
 - Test: `server/tests/test_event_copy.py`, helper `server/tests/event_copy_helpers.py`
@@ -115,6 +118,8 @@ Copy rules (spec §6.3, with corrections above):
 
 ### Task 3: API — copy sources and `POST /api/event` with `copy_from`
 
+> Note 2026-12-22 (owner): copying needs the source event's admin password and uses opaque source ids — see spec §6.2.
+
 **Files:**
 - Modify: `server/src/tournament_server/routers/event.py`, `server/src/tournament_server/schemas/` (the module holding `EventCreate`)
 - Modify: `server/CLAUDE.md` (one paragraph on the copy allow-list and the classification test), `docs/superpowers/specs/2026-08-28-core-server-plugin-architecture-design.md` (short "As built" note under event creation)
@@ -149,8 +154,10 @@ Copy rules (spec §6.3, with corrections above):
 
 **Interfaces:**
 - Produces: new i18n keys `scoring.clockRunningWarning` (`{{time}}`), `scoring.clockRunningSubmit` ("Submit now"), `scoring.clockRunningKeep` ("Keep scoring"). Alertdialog `aria-label` = `scoring.clockRunningHeading` ("Clock still running").
+  > Superseded 2026-12-22 (owner): Submit is blocked while the clock runs — see spec §4.5.
 
 Rule: the clock is running when `match.phase` is not `not_started` and not `ended` (paused counts). Every path that would finally call `live.submit()` from a user action goes through one `guardSubmit(proceed)`: if running, show the alertdialog (same pattern as the not-done prompt) showing `formatClock(secondsLeft)`; "Submit now" calls `proceed()` regardless of the current phase; "Keep scoring" closes it. Order: not-done prompt first, then the clock prompt. `confirmZeroAndSubmit` and violations "Submit anyway" are follow-ups to a submit already confirmed and are not guarded again. Drafts are never guarded.
+  > Superseded 2026-12-22 (owner): Submit is blocked while the clock runs — see spec §4.5.
 
 - [ ] **Step 1: Write failing tests** in `LiveScoringPage.test.tsx`: `submit while driver period runs asks first` (phase `driver`, deadline 55 s ahead → dialog text contains "0:55", no submit request yet; "Submit now" → submit request sent); `keep scoring closes without submitting`; `paused clock still asks`; `ended clock submits without asking`; `confirm accepted after the clock ends still submits` (rerender with phase `ended` while open → "Submit now" submits once); `review step final submit asks too` (`reviewStep` on).
 - [ ] **Step 2:** `cd frontend && npm test -w packages/shared -- LiveScoringPage` → FAIL.
@@ -226,6 +233,7 @@ Rule: the clock is running when `match.phase` is not `not_started` and not `ende
 - [ ] **Step 3:** Implement and wire into `MatchControlBody`.
 - [ ] **Step 4:** Run → PASS.
 - [ ] **Step 5: E2E `meetDaySpeed.spec.ts`** (isolated server; set up event/teams/session/fields/schedule through the API as other specs do; make the session active; create an audience display group): `keyboard loop runs a match without the mouse` — Space starts Q1 → `s` opens scoring → enter a score → Submit → "Clock still running" dialog → Submit now → Back to Match Control → Space starts the next match; `up next click queues a match`; `shortcuts ignored while typing`; `e asks before ending`; `1–4 change the audience screen` (assert via `GET /api/displays`); `back from the matches tab goes to matches`. Run `npx playwright test meetDaySpeed` → PASS.
+  > Superseded 2026-12-22 (owner): Submit is blocked while the clock runs — see spec §4.5.
 - [ ] **Step 6:** Commit: "Match Control keyboard shortcuts with key hints and a legend, and an end-to-end keyboard match loop".
 
 ---
