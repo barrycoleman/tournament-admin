@@ -25,11 +25,11 @@
     "dayShift_other": "原为 {{from}}；所有场次日期推后 {{count}} 天",
     "dayShiftBack_one": "原为 {{from}}；所有场次日期提前 {{count}} 天",
     "dayShiftBack_other": "原为 {{from}}；所有场次日期提前 {{count}} 天",
-    "alwaysCopied": "始终复制：比赛项目、分组、场次、场地和场地组、显示组、音效、检查清单、排名和技能设置、奖项定义,以及其他角色的密码。",
+    "alwaysCopied": "始终复制：比赛项目、分组、场次、场地和场地组、显示组、音效、检查清单、排名和技能设置、奖项定义，以及其他角色的密码。",
     "copyTeams": "复制队伍",
     "copyTeamsHint": "仅复制队伍名单；不含签到或成绩。",
     "copyDevices": "复制已配对设备",
-    "copyDevicesHint": "平板和电视继续可用,无需重新配对。"
+    "copyDevicesHint": "平板和电视继续可用，无需重新配对。"
   },
   "shell": {
     "skillsControlLink": "技能赛控制",
@@ -84,7 +84,7 @@
   },
   "teams": {
     "emptyHint": "还没有队伍。请添加一行，然后输入或从电子表格粘贴多行，或上传 CSV 文件。",
-    "pasteHint": "提示：从电子表格复制多行,然后粘贴到表格中即可。",
+    "pasteHint": "提示：从电子表格复制多行，然后粘贴到表格中即可。",
     "heading": "队伍",
     "gridLabel": "队伍名单",
     "columnNumber": "编号",

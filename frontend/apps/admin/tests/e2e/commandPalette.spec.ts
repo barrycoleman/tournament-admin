@@ -118,6 +118,11 @@ test.describe.serial("command palette", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/matches\?team=44D$/);
     await expect(filter).toHaveValue("44D");
+    // Typing key by key keeps every key, though each one re-runs the root loader.
+    await filter.fill("");
+    await filter.pressSequentially("Team 22", { delay: 0 });
+    await expect(filter).toHaveValue("Team 22");
+    await expect(page).toHaveURL(/\/matches\?team=Team\+22$/);
   });
 
   test("a page result: rank opens the session Rankings tab", async () => {

@@ -9,6 +9,7 @@ import { formatMatchTime, spansMultipleDays } from "../matchTime";
 import { useSessionMatches } from "../useSessionMatches";
 import type { Division, FieldRead, SessionRead, TeamSummary } from "../types";
 import { roundTypeLabel } from "../roundTypeLabel";
+import { useMirroredValue } from "../useMirroredValue";
 import { QualificationBar } from "../qualification/QualificationBar";
 
 interface MatchGridRow {
@@ -31,10 +32,7 @@ export function SessionMatchesRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   // The team filter is mirrored in `?team=` so other screens (the command
   // palette) can link straight to one team's matches.
-  // The URL is the only source of truth for the filter.
-  const teamQuery = searchParams.get("team") ?? "";
-
-  const changeTeamQuery = (value: string) => {
+  const [teamQuery, changeTeamQuery] = useMirroredValue(searchParams.get("team") ?? "", (value) =>
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
@@ -43,8 +41,8 @@ export function SessionMatchesRoute() {
         return next;
       },
       { replace: true }
-    );
-  };
+    )
+  );
 
   const { data: matches, isLoading } = useSessionMatches(session.id);
   const { data: teams } = useQuery({
