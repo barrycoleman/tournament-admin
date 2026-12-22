@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storeTokens } from "../src/tokenStorage";
-import { ApiError, apiRequest } from "../src/api-client";
+import { ApiError, apiRequest, retryAfterSeconds } from "../src/api-client";
 
 beforeEach(() => {
   localStorage.clear();
@@ -145,5 +145,18 @@ describe("apiRequest", () => {
 
     expect(error.detail).toBe("Server Error");
     expect(error.body).toBeNull();
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  it("reads the wait from a 429", () => {
+    expect(retryAfterSeconds(new ApiError(429, "x", { detail: "x", retry_after: 30 }))).toBe(30);
+  });
+
+  it("is null for anything else", () => {
+    expect(retryAfterSeconds(new ApiError(401, "x", { detail: "x", retry_after: 30 }))).toBeNull();
+    expect(retryAfterSeconds(new ApiError(429, "x"))).toBeNull();
+    expect(retryAfterSeconds(new ApiError(429, "x", { retry_after: "soon" }))).toBeNull();
+    expect(retryAfterSeconds(new Error("x"))).toBeNull();
   });
 });

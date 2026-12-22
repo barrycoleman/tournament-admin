@@ -129,6 +129,25 @@ test.describe.serial("new event from a previous event file", () => {
     expect(device.ok()).toBeTruthy();
   });
 
+  test("the sixth wrong previous password says to wait", async ({ page, request }) => {
+    await startTarget();
+    await fillBasics(page);
+    await page.getByLabel("New event starts on").fill("2027-03-06");
+    await page.getByLabel("Admin password of that event").fill("not-the-password");
+    const createOnce = async () => {
+      const answer = page.waitForResponse((response) => response.url().endsWith("/api/event") && response.request().method() === "POST");
+      await page.getByRole("button", { name: "Create event" }).click();
+      return (await answer).status();
+    };
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      expect(await createOnce()).toBe(403);
+    }
+    expect(await createOnce()).toBe(429);
+    await expect(page.getByRole("alert")).toHaveText("Too many tries. Try again in 30 seconds.");
+    // Still no event: the copy list only answers before one exists.
+    expect((await request.get(`${target.apiUrl}/api/event/copy-sources`)).status()).toBe(200);
+  });
+
   test("copying teams brings the team list across", async ({ page, request }) => {
     await startTarget();
     await fillBasics(page);

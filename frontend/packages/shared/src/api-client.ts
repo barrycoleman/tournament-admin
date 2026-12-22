@@ -16,6 +16,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The seconds to wait from a 429 "too many tries" answer, else null. */
+export function retryAfterSeconds(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  const seconds = (error.body as { retry_after?: unknown } | null)?.retry_after;
+  return typeof seconds === "number" ? seconds : null;
+}
+
 export interface ApiRequestOptions {
   method?: string;
   body?: unknown;

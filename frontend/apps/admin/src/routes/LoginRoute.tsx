@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ApiError, useAuth } from "@tournament-admin/shared";
+import { ApiError, retryAfterSeconds, useAuth } from "@tournament-admin/shared";
 import { clearExplicitLogout, returnPathAfterLogin } from "../routeGuards";
 
 export function LoginRoute() {
@@ -21,7 +21,10 @@ export function LoginRoute() {
       clearExplicitLogout();
       navigate(returnPathAfterLogin(role, (location.state as { from?: unknown } | null)?.from), { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
+      const seconds = retryAfterSeconds(err);
+      if (seconds !== null) {
+        setError(t("errors.tooManyTries", { seconds }));
+      } else if (err instanceof ApiError) {
         setError(t("login.invalidCredentials"));
       } else {
         throw err;

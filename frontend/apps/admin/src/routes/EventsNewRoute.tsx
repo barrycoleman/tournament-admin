@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { apiRequest, ApiError, useAuth } from "@tournament-admin/shared";
+import { apiRequest, ApiError, retryAfterSeconds, useAuth } from "@tournament-admin/shared";
 import { clearExplicitLogout } from "../routeGuards";
 import type { EventRead } from "../types";
 
@@ -20,6 +20,12 @@ function daysBetween(from: string, to: string): number {
 
 export function EventsNewRoute() {
   const { t } = useTranslation();
+
+  function errorMessage(error: unknown): string {
+    const seconds = retryAfterSeconds(error);
+    if (seconds !== null) return t("errors.tooManyTries", { seconds });
+    return error instanceof ApiError ? error.detail : t("errors.generic");
+  }
   const navigate = useNavigate();
   const { login } = useAuth();
   const [name, setName] = useState("");
@@ -195,7 +201,7 @@ export function EventsNewRoute() {
           )}
           {mutation.isError && (
             <p className="alert alert-danger" id="event-create-error" role="alert">
-              {mutation.error instanceof ApiError ? mutation.error.detail : t("errors.generic")}
+              {errorMessage(mutation.error)}
             </p>
           )}
           <div className="form-actions">

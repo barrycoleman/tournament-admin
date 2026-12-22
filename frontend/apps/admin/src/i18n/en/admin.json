@@ -894,6 +894,7 @@
   "errors": {
     "network": "Network error.",
     "generic": "Something went wrong.",
+    "tooManyTries": "Too many tries. Try again in {{seconds}} seconds.",
     "pluginInstallFailed": "Install failed."
   },
   "scoresheet": {

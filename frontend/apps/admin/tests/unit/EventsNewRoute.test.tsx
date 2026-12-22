@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ApiError, initI18n } from "@tournament-admin/shared";
 import enAdmin from "../../src/i18n/en/admin.json";
+import zhAdmin from "../../src/i18n/zh/admin.json";
 import { EventsNewRoute } from "../../src/routes/EventsNewRoute";
 
 const login = vi.fn();
@@ -21,8 +22,9 @@ function Where() {
   return <p>at {pathname}</p>;
 }
 
-function renderNew() {
-  const i18n = initI18n({ en: { translation: enAdmin } });
+function renderNew(lng: "en" | "zh" = "en") {
+  const i18n = initI18n({ en: { translation: enAdmin }, zh: { translation: zhAdmin } });
+  void i18n.changeLanguage(lng);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // A plain MemoryRouter: a data router's navigation builds a Request whose
   // AbortSignal jsdom's fetch polyfill rejects.
@@ -199,6 +201,30 @@ describe("EventsNewRoute", () => {
       expect(screen.getByLabelText("Admin password of that event")).toHaveValue("nope");
       expect(screen.getByLabelText("New event starts on")).toHaveValue("2027-03-06");
       expect(login).not.toHaveBeenCalled();
+    });
+
+    it("shows the wait after too many wrong passwords, in the app's words", async () => {
+      serve(() => Promise.reject(new ApiError(429, "server words", { detail: "server words", retry_after: 30 })));
+      renderNew();
+      await choose("Fall Open — fall.db");
+      fireEvent.change(screen.getByLabelText("Admin password of that event"), { target: { value: "nope" } });
+      fireEvent.change(screen.getByLabelText("New event starts on"), { target: { value: "2027-03-06" } });
+      submit();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries. Try again in 30 seconds.");
+    });
+
+    it("shows the localized slow-down message", async () => {
+      serve(() => Promise.reject(new ApiError(429, "server words", { detail: "server words", retry_after: 30 })));
+      renderNew("zh");
+      await screen.findByRole("option", { name: "Fall Open — fall.db" });
+      const byId = (id: string) => document.getElementById(id)!;
+      fireEvent.change(byId("event-copy-from"), { target: { value: sources[0].id } });
+      fireEvent.change(byId("event-name"), { target: { value: "Spring Open" } });
+      fireEvent.change(byId("event-password"), { target: { value: "s3cret" } });
+      fireEvent.change(byId("event-copy-password"), { target: { value: "nope" } });
+      fireEvent.change(byId("event-start-date"), { target: { value: "2027-03-06" } });
+      fireEvent.submit(byId("event-name").closest("form")!);
+      expect(await screen.findByRole("alert")).toHaveTextContent("尝试次数过多。请在 30 秒后再试。");
     });
 
     it("server error is shown", async () => {

@@ -891,6 +891,7 @@
   "errors": {
     "network": "网络错误。",
     "generic": "出错了。",
+    "tooManyTries": "尝试次数过多。请在 {{seconds}} 秒后再试。",
     "pluginInstallFailed": "安装失败。"
   },
   "scoresheet": {
