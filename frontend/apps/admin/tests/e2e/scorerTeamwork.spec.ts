@@ -442,4 +442,50 @@ test.describe.serial("scorer tablet: teamwork", () => {
     await expect(winPoints(numberOf[fresh[2]])).toHaveText("3");
     await expect(winPoints(numberOf[fresh[3]])).toHaveText("3");
   });
+  test("tablet asks before submitting while the clock runs", async ({ request }) => {
+    test.setTimeout(120_000);
+    const teams: number[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const number = `99${i}0C`;
+      const id = (await call(request, "post", "/api/teams", { number, name: `Clock Team ${i}` })).id;
+      teams.push(id);
+      numberOf[id] = number;
+      await call(request, "post", `/api/sessions/${session}/participants`, { team_id: id, checked_in: true });
+    }
+    const q10 = (await call(request, "post", "/api/matches", {
+      session_id: session,
+      round_type: "qualification",
+      match_number: 10,
+      field_id: fields["Field 1"],
+      alliances: [
+        { station: "red", team_ids: [teams[0], teams[1]] },
+        { station: "blue", team_ids: [teams[2], teams[3]] },
+      ],
+    })) as MatchInfo;
+    matches[q10.label] = q10;
+
+    await tabletA.reload();
+    await row(tabletA, "Q10").click({ timeout: 20_000 });
+    await tabletA.getByRole("button", { name: "Both", exact: true }).click();
+    await tabletA.getByRole("button", { name: "Teams are correct → Score" }).click();
+    await call(request, "post", `/api/matches/${q10.id}/start`, {});
+    await increase(tabletA, "Red").click();
+    await increase(tabletA, "Blue").click();
+    await expect.poll(async () => Object.keys(await draftOf(request, "Q10", "blue")).length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await tabletA.getByRole("button", { name: "Review with teams →" }).click();
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+
+    const ask = tabletA.getByRole("alertdialog", { name: "Clock still running" });
+    await expect(ask).toContainText("The clock is still running (");
+    await ask.getByRole("button", { name: "Keep scoring" }).click();
+    await expect(ask).toHaveCount(0);
+    expect(((await call(request, "get", `/api/matches/${q10.id}`)) as MatchInfo).status).not.toBe("completed");
+
+    await call(request, "post", `/api/matches/${q10.id}/end`, {});
+    // The review screen has no clock to watch: give the ended state a moment to reach the tablet.
+    await tabletA.waitForTimeout(1_500);
+    await tabletA.getByRole("button", { name: "Teams agree: Submit" }).click();
+    await expect(tabletA.getByText("Submitted ✓ Q10")).toBeVisible({ timeout: 10_000 });
+    await expect(tabletA.getByRole("alertdialog", { name: "Clock still running" })).toHaveCount(0);
+  });
 });

@@ -31,8 +31,8 @@ const ALLIANCES: ScoringAlliance[] = [
 function liveMatch(overrides: Partial<LiveMatch> = {}): LiveMatch {
   return {
     id: 1, session_id: 5, division_id: null, round_type: "qualification", match_number: 1, label: "Q1",
-    field_id: 3, scheduled_time: null, status: "scheduled", phase: "driver",
-    phase_deadline: new Date(Date.now() + 60_000).toISOString(), paused: false, remaining_seconds_at_pause: null, ended_early: false,
+    field_id: 3, scheduled_time: null, status: "scheduled", phase: "ended",
+    phase_deadline: null, paused: false, remaining_seconds_at_pause: null, ended_early: false,
     is_finals: false,
     alliances: [
       { id: 11, station: "red", team_ids: [1] },
@@ -874,5 +874,84 @@ describe("submitWaitReason", () => {
     expect(submitWaitReason({ pending: 2, offline: true }, t)).toBe("Offline: changes will send when the connection is back");
     expect(submitWaitReason({ pending: 2, offline: false }, t)).toBe("Waiting for changes to send…");
     expect(submitWaitReason({ pending: 0, offline: false }, t)).toBeNull();
+  });
+});
+
+describe("submitting while the clock runs", () => {
+  const running = (overrides: Partial<LiveMatch> = {}) =>
+    liveMatch({ phase: "driver", phase_deadline: new Date(Date.now() + 55_000).toISOString(), ...overrides });
+  const submitCalls = () => request.mock.calls.filter(([path]) => path === "/api/matches/1/submit");
+
+  it("asks first while the driver period runs, and Submit now sends it", async () => {
+    renderPage({ match: running() });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    const ask = screen.getByRole("alertdialog", { name: "Clock still running" });
+    expect(ask).toHaveTextContent("The clock is still running (0:55). Submit now?");
+    expect(submitCalls()).toHaveLength(0);
+    fireEvent.click(within(ask).getByRole("button", { name: "Submit now" }));
+    await waitFor(() => expect(submitCalls()).toHaveLength(1));
+  });
+
+  it("closes without submitting on Keep scoring", async () => {
+    renderPage({ match: running() });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Clock still running" })).getByRole("button", { name: "Keep scoring" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(submitCalls()).toHaveLength(0);
+  });
+
+  it("still asks while the clock is paused", async () => {
+    renderPage({ match: running({ paused: true, remaining_seconds_at_pause: 41 }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toHaveTextContent("(0:41)");
+    expect(submitCalls()).toHaveLength(0);
+  });
+
+  it("submits without asking once the clock has ended", async () => {
+    renderPage({ match: liveMatch({ phase: "ended", phase_deadline: null }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(submitCalls()).toHaveLength(1));
+    expect(screen.queryByRole("alertdialog", { name: "Clock still running" })).not.toBeInTheDocument();
+  });
+
+  it("still submits, once, when the clock ends while the question is open", async () => {
+    const props = (match: LiveMatch) => (
+      <LiveScoringPage
+        matchId={1}
+        sessionId={5}
+        t={t}
+        myDeviceName="Admin"
+        match={match}
+        alliances={ALLIANCES}
+        schema={[BALLS]}
+        matchFormat={HEAD_TO_HEAD}
+        socketEvents={{ connected: true, subscribe: hub.subscribe }}
+        request={request as unknown as ScoringRequest}
+      />
+    );
+    const view = render(props(running()));
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toBeInTheDocument();
+    view.rerender(props(liveMatch({ phase: "ended", phase_deadline: null })));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Clock still running" })).getByRole("button", { name: "Submit now" }));
+    await waitFor(() => expect(submitCalls()).toHaveLength(1));
+  });
+
+  it("asks on the review step's final submit too", async () => {
+    renderPage({ match: running(), extra: { reviewStep: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review with teams →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Teams agree: Submit" }));
+    expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toBeInTheDocument();
+    expect(submitCalls()).toHaveLength(0);
+  });
+
+  it("asks about not-done alliances first, then the clock", async () => {
+    drafts = [draft({ data: { balls: 2 }, version: 2 }), draft({ alliance_id: 12, data: { balls: 1 }, version: 1 })];
+    renderPage({ match: running(), extra: { doneMarks: true } });
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Not marked done" })).getByRole("button", { name: "Submit anyway" }));
+    expect(screen.queryByRole("alertdialog", { name: "Not marked done" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Clock still running" })).toBeInTheDocument();
+    expect(submitCalls()).toHaveLength(0);
   });
 });

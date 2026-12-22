@@ -14,6 +14,7 @@ import {
 import { errorText, scoringPaths } from "./api";
 import { ClockBar } from "./ClockBar";
 import { ClockControls, humanize } from "./ClockControls";
+import { formatClock, remainingSeconds } from "../display/clock";
 import { teamFlagKey } from "./mergeDraft";
 import { winnerOptionLabel } from "./optionLabels";
 import { SaveStatusChip, submitWaitReason } from "./SaveStatus";
@@ -146,6 +147,8 @@ export function LiveScoringView({
   const [clockError, setClockError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [askingNotDone, setAskingNotDone] = useState(false);
+  /** The clock reading shown while asking about a submit made with the clock still running. */
+  const [askingClock, setAskingClock] = useState<string | null>(null);
   const showDone = doneMarks && !cooperative;
   const showDoneHeader = (doneMarks || doneHeader) && !cooperative;
 
@@ -155,6 +158,7 @@ export function LiveScoringView({
     setPageMatchId(matchId);
     setReviewing(false);
     setAskingNotDone(false);
+    setAskingClock(null);
     setTab(0);
   }
 
@@ -288,13 +292,22 @@ export function LiveScoringView({
   // Once every alliance is done the question is answered; a later unmark doesn't reopen it.
   if (askingNotDone && notDone.length === 0) setAskingNotDone(false);
 
-  /** Submit, first asking about any scored alliance not marked done. */
+  /** Submit, asking first when the clock is still running (paused counts); "Submit now" goes ahead whatever the phase is by then. */
+  const guardSubmit = () => {
+    if (match.phase === "not_started" || match.phase === "ended") {
+      live.submit();
+      return;
+    }
+    setAskingClock(formatClock(remainingSeconds(match, Date.now()) ?? 0));
+  };
+
+  /** Submit, first asking about any scored alliance not marked done, then about a running clock. */
   const requestSubmit = () => {
     if (notDone.length > 0) {
       setAskingNotDone(true);
       return;
     }
-    live.submit();
+    guardSubmit();
   };
 
   const backToEdit = () => {
@@ -382,13 +395,33 @@ export function LiveScoringView({
               type="button"
               onClick={() => {
                 setAskingNotDone(false);
-                live.submit();
+                guardSubmit();
               }}
             >
               {t("scoring.submitAnyway")}
             </button>
             <button className="btn" type="button" onClick={() => setAskingNotDone(false)}>
               {t("scoring.clock.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+      {askingClock !== null && (
+        <div className="alert alert-warning" role="alertdialog" aria-label={t("scoring.clockRunningHeading")}>
+          <p>{t("scoring.clockRunningWarning", { time: askingClock })}</p>
+          <div className="form-actions">
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                setAskingClock(null);
+                live.submit();
+              }}
+            >
+              {t("scoring.clockRunningSubmit")}
+            </button>
+            <button className="btn" type="button" onClick={() => setAskingClock(null)}>
+              {t("scoring.clockRunningKeep")}
             </button>
           </div>
         </div>
