@@ -47,7 +47,10 @@ password is lost.
 
 ### Slow-down
 
-- Key: (client address from `request.client.host`, target). Target is
+- Key: (client address from `request.client.host`, target). In the
+  packaged server every browser connects directly, so each device has
+  its own address. Under the Vite dev proxy every client shows as
+  127.0.0.1 and shares one count; that is accepted for development. Target is
   `login:<role>` or `copy:<source_id>`.
 - After 5 wrong tries, the client must wait 30 s. Each further miss
   after a wait doubles the wait (30 s, 60 s, 120 s, 240 s), capped at
@@ -87,7 +90,13 @@ password is lost.
 - Refuses the file the server config says is open now
   (`last_opened_path`), with a message to stop the server or switch it to
   another event first. Opening a live event file while the server runs
-  has corrupted writes before.
+  has corrupted writes before. The config keeps naming that file after
+  the server stops, so the message says to run again with
+  `--server-stopped` once the server is stopped; that flag skips this
+  check. (Builder's call: detecting a running server by its port is
+  unreliable because the server falls back to another free port.)
+- Refuses a path that doesn't exist, rather than creating an empty
+  database there.
 - A file made by an older build gets the same "can't be used" message the
   server gives; a file with no event set up yet is refused with a plain
   message.
