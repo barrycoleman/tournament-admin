@@ -1573,6 +1573,23 @@ no explicit override can serve the real built UI even in contexts (like
 a quick local test or REPL session) where that isn't expected — there is
 no dedicated CI pipeline yet that pins a clean, no-`dist` checkout state.
 
+## Starting an event from a previous one
+
+`POST /api/event` takes an optional `copy_from` (`path`, `start_date`,
+`copy_teams` default false, `copy_devices` default true), and
+`GET /api/event/copy-sources` lists the other `*.db` files in the allowed
+folders (event name and earliest session date read through
+`services/event_copy.py`'s `open_copy_source`; files it refuses are left out).
+Both are unauthenticated and 409 once the event exists. Create and copy run in
+one transaction: `CopySourceError` answers with its own status and message,
+any other failure rolls back and answers 422 "That file can't be used: ...",
+so after a failed copy `GET /api/event` is still 404 and a later create works.
+The copy is an allow-list: every table is named in `COPIED_TABLES`,
+`OPTIONAL_TABLES` or `NEVER_COPIED_TABLES`, and
+`test_event_copy.py::test_every_table_is_classified` fails when a new table is
+in none of them, so a table added later is never copied by accident. Put new
+tables in one of the three sets deliberately.
+
 ## Tournament picker
 
 Before any database is chosen, the process doesn't know which `.db` file

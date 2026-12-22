@@ -93,6 +93,13 @@ field.
 - **Event** — one per SQLite file. `active_session_id`, name, selected
   game plugin `(name, version)` — fixed for the life of the event, since
   scoring rules can't sensibly change mid-tournament.
+  *As built (meet-day tools, 2026-12-21): `POST /api/event` may carry
+  `copy_from` to start the new event from a previous event file's setup
+  (settings, sessions, fields, display groups, awards, divisions, sounds,
+  optionally teams and paired devices; never matches, scores or rankings),
+  with dates shifted to a chosen start date. `GET /api/event/copy-sources`
+  lists the candidate files. Create and copy are one transaction. See
+  `server/CLAUDE.md`.*
 - **Session** — `event_id`, label/date. Each schedule-generation action
   (e.g. "Create Practice Matches" or "Create Qualification Matches" for
   this session) records which scheduler plugin `(name, version)` it used,

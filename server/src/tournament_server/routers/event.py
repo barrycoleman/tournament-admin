@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tournament_server.auth import (
@@ -24,6 +25,8 @@ from tournament_server.realtime import broadcast_active_session, broadcast_all
 from tournament_server.schemas.event import (
     ActiveSessionUpdate,
     AutonomousRead,
+    CopyFrom,
+    CopySourceRead,
     EventCreate,
     EventRead,
     EventRename,
@@ -33,7 +36,15 @@ from tournament_server.schemas.event import (
     MomentRead,
 )
 from tournament_server.services import autonomous
+from tournament_server.picker_config import list_tournament_files, load_config
 from tournament_server.services import game_plugin as game_plugin_service
+from tournament_server.services.event_copy import (
+    CopyOptions,
+    CopySourceError,
+    copy_setup,
+    open_copy_source,
+    source_start_date,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/event", tags=["event"])
@@ -50,8 +61,52 @@ def _event_read(db: Session, event: Event) -> EventRead:
     )
 
 
+def _current_db_path(request: Request) -> str:
+    return str(request.app.state.backups.db_path)
+
+
+@router.get("/copy-sources", response_model=list[CopySourceRead])
+def list_copy_sources(request: Request, db: Session = Depends(get_db)) -> list[CopySourceRead]:
+    """Event files in the allowed folders that a new event can be copied from.
+    Unauthenticated like `POST /api/event`: both exist only until the event does."""
+    if get_the_event(db) is not None:
+        raise HTTPException(status_code=409, detail="Event already initialized")
+    allowed = load_config(request.app.state.picker_config_path).allowed_directories
+    current = _current_db_path(request)
+    sources: list[CopySourceRead] = []
+    for directory in allowed:
+        try:
+            files = list_tournament_files(directory)
+        except OSError:
+            continue  # a folder that is gone or unreadable
+        for entry in files:
+            path = str(entry["path"])
+            try:
+                with open_copy_source(path, allowed, current) as source:
+                    event = source.execute(select(Event)).scalars().first()
+                    start_date = source_start_date(source)
+                    event_name = event.name if event is not None else None
+            except CopySourceError:
+                continue
+            except Exception:
+                logger.warning("Skipping %s as a copy source", path, exc_info=True)
+                continue
+            sources.append(
+                CopySourceRead(
+                    path=path,
+                    filename=str(entry["filename"]),
+                    event_name=event_name,
+                    start_date=start_date,
+                    modified_at=str(entry["modified_at"]),
+                )
+            )
+    return sources
+
+
 @router.post("", response_model=EventRead, status_code=201)
-def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> EventRead:
+def create_event(
+    payload: EventCreate, request: Request, db: Session = Depends(get_db)
+) -> EventRead:
     if get_the_event(db) is not None:
         raise HTTPException(status_code=409, detail="Event already initialized")
     # get_password_encryption_key() commits on its own the first time it
@@ -70,9 +125,40 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> EventRe
                 role=role, password_hash=password_hash, password_encrypted=password_encrypted
             )
         )
+    if payload.copy_from is not None:
+        db.flush()  # the copy reads the staged division and credential rows back
+        _copy_into_new_event(request, db, event, payload.copy_from)
     db.commit()
     db.refresh(event)
     return _event_read(db, event)
+
+
+def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from: CopyFrom) -> None:
+    """Copies the chosen file's setup into the staged (uncommitted) new event.
+    Any failure rolls everything back so the event stays uninitialised."""
+    allowed = load_config(request.app.state.picker_config_path).allowed_directories
+    options = CopyOptions(
+        start_date=copy_from.start_date,
+        copy_teams=copy_from.copy_teams,
+        copy_devices=copy_from.copy_devices,
+    )
+    try:
+        with open_copy_source(copy_from.path, allowed, _current_db_path(request)) as source:
+            copy_setup(source, db, event, options)
+    except CopySourceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Copying setup from %s failed", copy_from.path, exc_info=True)
+        raise HTTPException(
+            status_code=422, detail=f"That file can't be used: {_short_reason(exc)}"
+        ) from exc
+
+
+def _short_reason(exc: Exception) -> str:
+    text = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
+    return f"{type(exc).__name__}: {text}"[:200] if text else type(exc).__name__
 
 
 @router.get("", response_model=EventRead)

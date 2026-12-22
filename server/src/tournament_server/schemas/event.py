@@ -6,9 +6,27 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class CopyFrom(BaseModel):
+    """A previous event file to start the new event from."""
+
+    path: str
+    start_date: dt.date | None = None
+    copy_teams: bool = False
+    copy_devices: bool = True
+
+
 class EventCreate(BaseModel):
     name: str
     password: str = Field(min_length=1)
+    copy_from: CopyFrom | None = None
+
+
+class CopySourceRead(BaseModel):
+    path: str
+    filename: str
+    event_name: str | None
+    start_date: dt.date | None
+    modified_at: str
 
 
 class EventRename(BaseModel):
