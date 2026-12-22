@@ -1519,5 +1519,27 @@
     "rights": "Only upload sounds you have the rights to use.",
     "tvSwitch": "Sound",
     "tvSwitchFor": "Sound for {{name}}"
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Jump to a team, match, page or action",
+    "open": "Search… Ctrl K",
+    "results": "Results",
+    "empty": "Nothing matches that.",
+    "previousPage": "previous page",
+    "tabLabel": "{{tab}} ({{session}})",
+    "groups": {
+      "match": "Matches",
+      "team": "Teams",
+      "action": "Actions",
+      "page": "Pages"
+    },
+    "actions": {
+      "pair": "Pair a device",
+      "schedule": "Generate schedule",
+      "addTeams": "Add teams",
+      "makeActive": "Make a session active",
+      "switchEvent": "Switch event"
+    }
   }
 }

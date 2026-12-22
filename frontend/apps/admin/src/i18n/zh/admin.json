@@ -1516,5 +1516,27 @@
     "rights": "请只上传您有权使用的声音。",
     "tvSwitch": "声音",
     "tvSwitchFor": "{{name}} 的声音"
+  },
+  "palette": {
+    "title": "命令面板",
+    "placeholder": "跳转到队伍、比赛、页面或操作",
+    "open": "搜索… Ctrl K",
+    "results": "结果",
+    "empty": "没有匹配的内容。",
+    "previousPage": "上一页",
+    "tabLabel": "{{tab}}（{{session}}）",
+    "groups": {
+      "match": "比赛",
+      "team": "队伍",
+      "action": "操作",
+      "page": "页面"
+    },
+    "actions": {
+      "pair": "配对设备",
+      "schedule": "生成赛程",
+      "addTeams": "添加队伍",
+      "makeActive": "设为当前场次",
+      "switchEvent": "切换赛事"
+    }
   }
 }

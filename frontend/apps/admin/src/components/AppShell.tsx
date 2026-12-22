@@ -16,6 +16,7 @@ import { browserZone, useEvent, useSessions } from "../orientation/useOrientatio
 import { formatMatchTime } from "../matchTime";
 import { useNow } from "../orientation/useNow";
 import { SessionNavList } from "./SessionNavList";
+import { CommandPalette } from "../palette/CommandPalette";
 
 function navLinkClassName({ isActive }: { isActive: boolean }): string | undefined {
   return isActive ? "active" : undefined;
@@ -98,6 +99,7 @@ export function AppShell() {
         {role === "admin" ? <AdminEventName /> : <h1 className="app-header__title">{t("app.title")}</h1>}
         <div className="app-header__actions">
           {role === "admin" && <AdminHeaderStatus />}
+          {role === "admin" && <CommandPalette />}
           <ThemeToggle />
           <button className="btn btn-small" onClick={() => {
               noteExplicitLogout();
@@ -147,6 +149,7 @@ export function AppShell() {
             </NavLink>
             <button
               type="button"
+              id="switch-event"
               className="app-nav__action"
               onClick={() => switchMutation.mutate()}
               disabled={switchMutation.isPending}

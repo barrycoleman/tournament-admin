@@ -1771,3 +1771,67 @@
 .inspection-checklist__confirm p { margin: 0; flex-basis: 100%; }
 
 .front-desk-checkin__row .inspection-badge { margin-left: auto; }
+
+/* ---------- Command palette (palette/CommandPalette.tsx) ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.palette-button {
+  white-space: nowrap;
+}
+
+.palette__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+
+.palette__list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.palette__group {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.palette__option {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.palette__option--active {
+  background: var(--color-bg-sunken);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.palette__detail,
+.palette__empty {
+  color: var(--color-text-secondary);
+}
