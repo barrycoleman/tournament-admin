@@ -58,21 +58,38 @@ class AttemptLimiter:
             remaining = entry.last_failure_at + wait_after(entry.failures) - self._clock()
         return math.ceil(remaining) if remaining > 0 else 0
 
-    def check(self, key: str) -> None:
-        wait = self.wait_seconds(key)
-        if wait > 0:
-            raise TooManyAttempts(wait)
+    def admit(self, key: str) -> None:
+        """Lets one try through, or raises TooManyAttempts during a wait.
 
-    def record_failure(self, key: str) -> None:
+        The try is counted as a miss right here, under the same lock as the
+        wait check, so tries sent all at once can't slip past the limit
+        before any of them is recorded. The caller then calls
+        record_success (the password was right) or release (the request
+        failed before any password was checked); otherwise the miss stands.
+        """
         now = self._clock()
         with self._lock:
             self._prune(now)
             entry = self._entries.get(key)
+            if entry is not None:
+                remaining = entry.last_failure_at + wait_after(entry.failures) - now
+                if remaining > 0:
+                    raise TooManyAttempts(math.ceil(remaining))
             if entry is None:
                 self._entries[key] = _Entry(failures=1, last_failure_at=now)
             else:
                 entry.failures += 1
                 entry.last_failure_at = now
+
+    def release(self, key: str) -> None:
+        """Gives back one try that never reached a password check."""
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return
+            entry.failures -= 1
+            if entry.failures <= 0:
+                del self._entries[key]
 
     def record_success(self, key: str) -> None:
         with self._lock:

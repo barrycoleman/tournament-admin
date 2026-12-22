@@ -1596,6 +1596,38 @@ The copy is an allow-list: every table is named in `COPIED_TABLES`,
 in none of them, so a table added later is never copied by accident. Put new
 tables in one of the three sets deliberately.
 
+## Password attempts
+
+See `docs/superpowers/specs/2026-12-22-password-attempts-design.md`.
+`services/attempt_limiter.py`'s `AttemptLimiter` (on `app.state.attempt_limiter`,
+memory only, so a restart clears it) slows down wrong passwords on
+`POST /api/auth/login` and on the old-event admin password check in
+`POST /api/event` with `copy_from`. Keys are `attempt_key(request, target)`,
+the client address plus `login:<role>` or `copy:<source_id>`, so one device's
+misses never slow another device or another role. Five misses are free; after
+that each miss means a wait of 30, 60, 120, 240, then 300 s at most. A correct
+password clears the key; nothing ever locks out. `admit(key)` runs before the
+password is checked: during a wait it raises `TooManyAttempts`, answered as
+429 `{"detail": "Too many tries. Try again in N seconds.", "retry_after": N}`
+with a `Retry-After` header (so even the right password waits); otherwise it
+counts the try as a miss at once, under one lock, so tries sent together can't
+slip past the limit. `record_success` clears it, and `release` gives the try
+back when the request failed before any password was checked (a copy source
+that can't be opened). An unknown role (422) or unknown copy source (404) never
+reaches `admit`. Device sign-in and pairing codes are not limited. Under the
+Vite dev proxy every client is 127.0.0.1 and shares one count.
+
+**Forgotten admin password.** `tm reset-admin-password <event file>` (run on
+the server machine; there is no network path) asks for a new password twice
+without echo (`--password-stdin` reads one line instead) and calls
+`services/role_passwords.set_role_password`, the same function
+`PATCH /api/auth/passwords/{role}` uses: it sets the hash and the reversible
+copy and signs out every admin session. It refuses a path that doesn't exist
+(it never creates a file), the file the picker config's `last_opened_path`
+names unless `--server-stopped` is given (the config keeps naming that file
+after the server stops, and opening a live file has broken writes before), a
+file `ensure_schema_current` refuses, and a file with no event yet.
+
 ## Tournament picker
 
 Before any database is chosen, the process doesn't know which `.db` file

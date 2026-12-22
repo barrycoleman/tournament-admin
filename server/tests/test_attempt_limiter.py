@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 from tournament_server.services.attempt_limiter import AttemptLimiter, TooManyAttempts
@@ -10,7 +12,7 @@ def make_limiter():
 
 def fail(limiter, key, times=1):
     for _ in range(times):
-        limiter.record_failure(key)
+        limiter.admit(key)
 
 
 def test_five_misses_then_thirty_second_wait():
@@ -55,13 +57,43 @@ def test_keys_are_independent():
     assert limiter.wait_seconds("b|login:admin") == 0
 
 
-def test_check_raises_with_retry_after():
+def test_admit_raises_with_retry_after_during_wait():
     limiter, _ = make_limiter()
-    limiter.check("k")  # no failures: allowed
     fail(limiter, "k", 5)
     with pytest.raises(TooManyAttempts) as caught:
-        limiter.check("k")
+        limiter.admit("k")
     assert caught.value.retry_after == 30
+
+
+def test_release_gives_a_try_back():
+    limiter, _ = make_limiter()
+    fail(limiter, "k", 4)
+    limiter.admit("k")
+    limiter.release("k")
+    assert limiter.wait_seconds("k") == 0
+    limiter.admit("k")
+    assert limiter.wait_seconds("k") == 30
+
+
+def test_simultaneous_tries_admit_at_most_five():
+    limiter, _ = make_limiter()
+    barrier = threading.Barrier(20)
+    admitted = []
+
+    def attempt():
+        barrier.wait()
+        try:
+            limiter.admit("k")
+            admitted.append(1)
+        except TooManyAttempts:
+            pass
+
+    threads = [threading.Thread(target=attempt) for _ in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(admitted) == 5
 
 
 def test_old_keys_are_pruned():

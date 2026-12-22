@@ -38,6 +38,7 @@ from tournament_server.schemas.event import (
     MomentRead,
 )
 from tournament_server.services import autonomous
+from tournament_server.services.attempt_limiter import TooManyAttempts, attempt_key
 from tournament_server.picker_config import list_tournament_files, load_config
 from tournament_server.services import game_plugin as game_plugin_service
 from tournament_server.services.event_copy import (
@@ -161,6 +162,14 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
     if path is None:
         db.rollback()
         raise HTTPException(status_code=404, detail="That file isn't available to copy from.")
+    limiter = request.app.state.attempt_limiter
+    key = attempt_key(request, f"copy:{copy_from.source_id}")
+    try:
+        limiter.admit(key)
+    except TooManyAttempts:
+        db.rollback()
+        raise
+    password_checked = False
     allowed = load_config(request.app.state.picker_config_path).allowed_directories
     options = CopyOptions(
         start_date=copy_from.start_date,
@@ -169,19 +178,25 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
     )
     try:
         with open_copy_source(path, allowed, _current_db_path(request)) as source:
+            password_checked = True
             if not verify_source_admin_password(source, copy_from.admin_password):
                 db.rollback()
                 raise HTTPException(
                     status_code=403,
                     detail="That isn't the admin password for the event you're copying from.",
                 )
+            limiter.record_success(key)
             copy_setup(source, db, event, options)
     except HTTPException:
         raise
     except CopySourceError as exc:
+        if not password_checked:
+            limiter.release(key)
         db.rollback()
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except Exception as exc:
+        if not password_checked:
+            limiter.release(key)
         db.rollback()
         logger.warning("Copying setup from %s failed", path, exc_info=True)
         raise HTTPException(

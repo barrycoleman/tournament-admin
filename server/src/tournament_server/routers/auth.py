@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,16 +11,16 @@ from tournament_server.auth import (
     REFRESH_TOKEN_LIFETIME,
     create_access_token,
     decrypt_password,
-    encrypt_password,
     generate_refresh_token,
     get_password_encryption_key,
-    hash_password,
     hash_token,
     require_admin,
     require_any_role,
     verify_password,
 )
 from tournament_server.db import utc_now
+from tournament_server.services.attempt_limiter import attempt_key
+from tournament_server.services.role_passwords import set_role_password
 from tournament_server.deps import get_db, get_the_event
 from tournament_server.models.auth_session import AuthSession
 from tournament_server.models.device import Device
@@ -70,12 +70,18 @@ def _issue_tokens(db: Session, role: str, label: str | None) -> TokenResponse:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     if payload.role not in PASSWORD_ROLES:
         raise HTTPException(status_code=422, detail=f"Unknown role: {payload.role!r}")
+    # Admitted before the password is checked, so a wait refuses even the
+    # right one; admit counts the try as a miss until it proves correct.
+    limiter = request.app.state.attempt_limiter
+    key = attempt_key(request, f"login:{payload.role}")
+    limiter.admit(key)
     credential = _get_credential(db, payload.role)
     if credential is None or not verify_password(payload.password, credential.password_hash):
         raise HTTPException(status_code=401, detail="Invalid role or password")
+    limiter.record_success(key)
     return _issue_tokens(db, payload.role, payload.label)
 
 
@@ -146,25 +152,10 @@ def change_password(
 ) -> Response:
     if role not in PASSWORD_ROLES:
         raise HTTPException(status_code=422, detail=f"Unknown role: {role!r}")
-    credential = _get_credential(db, role)
-    if credential is None:
-        raise HTTPException(status_code=404, detail="Role credential not found")
-    # get_password_encryption_key() commits on its own the first time it
-    # lazily creates the key row -- called here, before the session
-    # revocations below are staged, so that internal commit can never
-    # split this function's own updates across two transactions.
-    key = get_password_encryption_key(db)
-    credential.password_hash = hash_password(payload.password)
-    credential.password_encrypted = encrypt_password(payload.password, key)
-    now = utc_now()
-    active_sessions = db.execute(
-        select(AuthSession).where(
-            AuthSession.role == role, AuthSession.revoked_at.is_(None)
-        )
-    ).scalars().all()
-    for session_row in active_sessions:
-        session_row.revoked_at = now
-    db.commit()
+    try:
+        set_role_password(db, role, payload.password)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Role credential not found") from None
     return Response(status_code=204)
 
 

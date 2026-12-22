@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from tournament_server import audit  # noqa: F401  (audit registers hooks)
@@ -17,6 +18,7 @@ from tournament_server.db import make_engine, make_session_factory, utc_now
 from tournament_server.migrations import MigrationOutcome, ensure_schema_current
 from tournament_server.models.division import Division
 from tournament_server.models.event import Event
+from tournament_server.services.attempt_limiter import AttemptLimiter, TooManyAttempts
 from tournament_server.services.backups import BackupManager, run_interval
 from tournament_server.services.displays import ensure_all_groups
 from tournament_server.services.match_viewers import MatchViewers
@@ -171,6 +173,16 @@ def _recompute_rankings_after_upgrade(app: FastAPI, session_factory) -> None:
         logging.getLogger(__name__).exception("Ranking recompute after upgrade failed")
 
 
+def too_many_attempts_response(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, TooManyAttempts)
+    seconds = exc.retry_after
+    return JSONResponse(
+        status_code=429,
+        content={"detail": f"Too many tries. Try again in {seconds} seconds.", "retry_after": seconds},
+        headers={"Retry-After": str(seconds)},
+    )
+
+
 def create_app(
     db_path: str | None = None,
     plugins_root: str | None = None,
@@ -249,6 +261,8 @@ def create_app(
     app.state.picker_config_path = picker_config_path
     app.state.backups = backup_manager
     app.state.pairing = PairingStore()
+    app.state.attempt_limiter = AttemptLimiter()
+    app.add_exception_handler(TooManyAttempts, too_many_attempts_response)
     app.state.match_viewers = MatchViewers()
     app.state.backup_task = None
     realtime.init_realtime_state(app)
