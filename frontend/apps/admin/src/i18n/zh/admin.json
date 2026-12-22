@@ -1327,6 +1327,8 @@
   "matchScoring": {
     "heading": "为 {{match}} 计分",
     "back": "返回比赛列表",
+    "backToMatchControl": "返回比赛控制",
+    "backTo": "返回{{label}}",
     "loading": "加载中…",
     "officialScore": "得分：{{score}}",
     "noShowTag": "缺席",

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { ApiError, initI18n, type LiveMatch, type RealtimeEvent } from "@tournament-admin/shared";
 import enAdmin from "../../src/i18n/en/admin.json";
+import { scoringLinkState } from "../../src/matchScoring/scoringLink";
 import { MatchScoringRoute } from "../../src/routes/MatchScoringRoute";
 import type { SessionRead } from "../../src/types";
 
@@ -87,7 +88,7 @@ function SessionOutlet() {
   return <Outlet context={{ session: SESSION }} />;
 }
 
-function renderRoute() {
+function renderRoute(state?: unknown) {
   const i18n = initI18n({ en: { translation: enAdmin } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
@@ -101,7 +102,7 @@ function renderRoute() {
         ],
       },
     ],
-    { initialEntries: ["/sessions/1/matches/7/score"] }
+    { initialEntries: [{ pathname: "/sessions/1/matches/7/score", state }] }
   );
   render(
     <QueryClientProvider client={queryClient}>
@@ -128,6 +129,29 @@ beforeEach(() => {
 });
 
 describe("MatchScoringRoute", () => {
+  it("back returns to Match Control when opened from it", async () => {
+    renderRoute(scoringLinkState({ pathname: "/match-control", kind: "matchControl" }));
+    const link = await screen.findByRole("link", { name: "Back to Match Control" });
+    expect(link).toHaveAttribute("href", "/match-control");
+  });
+
+  it("back falls back to the matches tab without state", async () => {
+    renderRoute();
+    const link = await screen.findByRole("link", { name: "Back to matches" });
+    expect(link).toHaveAttribute("href", "/sessions/1/matches");
+  });
+
+  it("back uses a palette origin label", async () => {
+    renderRoute(scoringLinkState({ pathname: "/sessions/1/rankings", search: "?tab=2", kind: "other", label: "Rankings" }));
+    const link = await screen.findByRole("link", { name: "Back to Rankings" });
+    expect(link).toHaveAttribute("href", "/sessions/1/rankings?tab=2");
+  });
+
+  it("back ignores malformed state", async () => {
+    renderRoute({ from: { pathname: 5 } });
+    expect(await screen.findByRole("link", { name: "Back to matches" })).toBeInTheDocument();
+  });
+
   it("scores an unsubmitted match live on the active-session channel", async () => {
     renderRoute();
     const red = await screen.findByRole("region", { name: "Red" });

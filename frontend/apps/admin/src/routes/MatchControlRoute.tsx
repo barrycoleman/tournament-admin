@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { scoringLinkState } from "../matchScoring/scoringLink";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -265,7 +266,11 @@ function FieldSetPanel({
             </p>
             <div className="form-actions">
               {current.status !== "completed" && (
-                <Link className="btn" to={`/sessions/${current.session_id}/matches/${current.id}/score`}>
+                <Link
+                  className="btn"
+                  to={`/sessions/${current.session_id}/matches/${current.id}/score`}
+                  state={scoringLinkState({ pathname: "/match-control", kind: "matchControl" })}
+                >
                   {t("matchControl.score")}
                 </Link>
               )}

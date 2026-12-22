@@ -1330,6 +1330,8 @@
   "matchScoring": {
     "heading": "Score {{match}}",
     "back": "Back to matches",
+    "backToMatchControl": "Back to Match Control",
+    "backTo": "Back to {{label}}",
     "loading": "Loading…",
     "officialScore": "Score: {{score}}",
     "noShowTag": "no-show",

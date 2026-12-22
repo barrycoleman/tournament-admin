@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link, useOutletContext, useParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -15,6 +15,7 @@ import {
   type ScoringAlliance,
   type ScoringMatchFormat,
 } from "@tournament-admin/shared";
+import { readScoringOrigin } from "../matchScoring/scoringLink";
 import { SubmittedScores } from "../matchScoring/SubmittedScores";
 import { useScoresheetT } from "../skills/useScoresheetT";
 import type { SessionRead, TeamSummary } from "../types";
@@ -38,6 +39,7 @@ export function MatchScoringRoute() {
   const scoresheetT = useScoresheetT();
   const { session } = useOutletContext<{ session: SessionRead }>();
   const matchId = Number(useParams().matchId);
+  const origin = readScoringOrigin(useLocation().state);
   const queryClient = useQueryClient();
   const hub = useMemo(createScoringHub, []);
   const { connected } = useRealtimeChannel({
@@ -72,9 +74,18 @@ export function MatchScoringRoute() {
     queryFn: () => apiRequest<AllianceScore[]>(`/api/scores?session_id=${session.id}`),
   });
 
+  let backTo = `/sessions/${session.id}/matches`;
+  let backLabel = t("matchScoring.back");
+  if (origin?.kind === "matchControl") {
+    backTo = origin.pathname + (origin.search ?? "");
+    backLabel = t("matchScoring.backToMatchControl");
+  } else if (origin?.label) {
+    backTo = origin.pathname + (origin.search ?? "");
+    backLabel = t("matchScoring.backTo", { label: origin.label });
+  }
   const back = (
     <p>
-      <Link to={`/sessions/${session.id}/matches`}>{t("matchScoring.back")}</Link>
+      <Link to={backTo}>{backLabel}</Link>
     </p>
   );
 
