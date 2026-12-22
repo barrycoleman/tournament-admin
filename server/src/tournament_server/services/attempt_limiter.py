@@ -58,7 +58,7 @@ class AttemptLimiter:
             remaining = entry.last_failure_at + wait_after(entry.failures) - self._clock()
         return math.ceil(remaining) if remaining > 0 else 0
 
-    def admit(self, key: str) -> None:
+    def admit(self, key: str) -> "_Entry | None":
         """Lets one try through, or raises TooManyAttempts during a wait.
 
         The try is counted as a miss right here, under the same lock as the
@@ -66,6 +66,7 @@ class AttemptLimiter:
         before any of them is recorded. The caller then calls
         record_success (the password was right) or release (the request
         failed before any password was checked); otherwise the miss stands.
+        Returns the key's state before this try, which release needs.
         """
         now = self._clock()
         with self._lock:
@@ -77,19 +78,22 @@ class AttemptLimiter:
                     raise TooManyAttempts(math.ceil(remaining))
             if entry is None:
                 self._entries[key] = _Entry(failures=1, last_failure_at=now)
-            else:
-                entry.failures += 1
-                entry.last_failure_at = now
+                return None
+            previous = _Entry(failures=entry.failures, last_failure_at=entry.last_failure_at)
+            entry.failures += 1
+            entry.last_failure_at = now
+            return previous
 
-    def release(self, key: str) -> None:
-        """Gives back one try that never reached a password check."""
+    def release(self, key: str, previous: "_Entry | None") -> None:
+        """Gives back a try that never reached a password check, restoring
+        the state `admit` returned, so it starts no new wait."""
         with self._lock:
-            entry = self._entries.get(key)
-            if entry is None:
-                return
-            entry.failures -= 1
-            if entry.failures <= 0:
-                del self._entries[key]
+            if previous is None:
+                self._entries.pop(key, None)
+            else:
+                self._entries[key] = _Entry(
+                    failures=previous.failures, last_failure_at=previous.last_failure_at
+                )
 
     def record_success(self, key: str) -> None:
         with self._lock:

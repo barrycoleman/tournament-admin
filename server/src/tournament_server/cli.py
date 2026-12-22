@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -137,8 +138,10 @@ def _run_reset_admin_password(path: Path, password_stdin: bool, server_stopped: 
     if not path.is_file():
         print(f"ERROR: {path} does not exist.")
         return 1
-    open_path = load_config(resolve_config_path()).last_opened_path
-    if not server_stopped and open_path and Path(open_path).resolve() == path.resolve():
+    # The server opens TOURNAMENT_DB_PATH first, else the config's
+    # last_opened_path (see resolve_active_db_path).
+    open_paths = [os.environ.get("TOURNAMENT_DB_PATH"), load_config(resolve_config_path()).last_opened_path]
+    if not server_stopped and any(p and Path(p).resolve() == path.resolve() for p in open_paths):
         print(
             f"ERROR: {path} is the event the server opens. Stop the server (or switch it "
             "to another event), then run again with --server-stopped."

@@ -68,8 +68,8 @@ def test_admit_raises_with_retry_after_during_wait():
 def test_release_gives_a_try_back():
     limiter, _ = make_limiter()
     fail(limiter, "k", 4)
-    limiter.admit("k")
-    limiter.release("k")
+    previous = limiter.admit("k")
+    limiter.release("k", previous)
     assert limiter.wait_seconds("k") == 0
     limiter.admit("k")
     assert limiter.wait_seconds("k") == 30
@@ -104,3 +104,20 @@ def test_old_keys_are_pruned():
     assert limiter.wait_seconds("x") == 0
     fail(limiter, "x")
     assert limiter.wait_seconds("x") == 0
+
+
+def test_release_after_a_wait_starts_no_new_wait():
+    limiter, now = make_limiter()
+    fail(limiter, "k", 5)
+    now[0] = 31.0
+    previous = limiter.admit("k")
+    limiter.release("k", previous)
+    assert limiter.wait_seconds("k") == 0
+
+
+def test_release_of_a_first_try_forgets_the_key():
+    limiter, _ = make_limiter()
+    previous = limiter.admit("k")
+    limiter.release("k", previous)
+    fail(limiter, "k", 4)
+    assert limiter.wait_seconds("k") == 0

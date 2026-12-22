@@ -165,7 +165,7 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
     limiter = request.app.state.attempt_limiter
     key = attempt_key(request, f"copy:{copy_from.source_id}")
     try:
-        limiter.admit(key)
+        previous = limiter.admit(key)
     except TooManyAttempts:
         db.rollback()
         raise
@@ -191,12 +191,12 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
         raise
     except CopySourceError as exc:
         if not password_checked:
-            limiter.release(key)
+            limiter.release(key, previous)
         db.rollback()
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except Exception as exc:
         if not password_checked:
-            limiter.release(key)
+            limiter.release(key, previous)
         db.rollback()
         logger.warning("Copying setup from %s failed", path, exc_info=True)
         raise HTTPException(

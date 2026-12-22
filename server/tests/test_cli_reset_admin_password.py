@@ -116,3 +116,11 @@ def test_reset_refuses_older_build_file(tmp_path, config_path, monkeypatch, caps
         conn.execute("CREATE TABLE teams (id INTEGER)")
     assert _run(monkeypatch, [str(db_path), "--password-stdin"]) == 1
     assert capsys.readouterr().out.startswith("ERROR:")
+
+
+def test_reset_refuses_file_named_by_tournament_db_path(tmp_path, config_path, monkeypatch, capsys):
+    db_path, _ = _event_file(tmp_path)
+    monkeypatch.setenv("TOURNAMENT_DB_PATH", str(db_path))
+    assert _run(monkeypatch, [str(db_path), "--password-stdin"]) == 1
+    assert "--server-stopped" in capsys.readouterr().out
+    assert _run(monkeypatch, [str(db_path), "--password-stdin", "--server-stopped"]) == 0

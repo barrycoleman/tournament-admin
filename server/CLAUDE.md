@@ -1611,9 +1611,9 @@ password is checked: during a wait it raises `TooManyAttempts`, answered as
 429 `{"detail": "Too many tries. Try again in N seconds.", "retry_after": N}`
 with a `Retry-After` header (so even the right password waits); otherwise it
 counts the try as a miss at once, under one lock, so tries sent together can't
-slip past the limit. `record_success` clears it, and `release` gives the try
-back when the request failed before any password was checked (a copy source
-that can't be opened). An unknown role (422) or unknown copy source (404) never
+slip past the limit. `record_success` clears it, and `release(key, previous)` restores the state
+`admit` returned when the request failed before any password was checked (a
+copy source that can't be opened), so a given-back try never starts a wait. An unknown role (422) or unknown copy source (404) never
 reaches `admit`. Device sign-in and pairing codes are not limited. Under the
 Vite dev proxy every client is 127.0.0.1 and shares one count.
 
@@ -1623,8 +1623,8 @@ without echo (`--password-stdin` reads one line instead) and calls
 `services/role_passwords.set_role_password`, the same function
 `PATCH /api/auth/passwords/{role}` uses: it sets the hash and the reversible
 copy and signs out every admin session. It refuses a path that doesn't exist
-(it never creates a file), the file the picker config's `last_opened_path`
-names unless `--server-stopped` is given (the config keeps naming that file
+(it never creates a file), the file `TOURNAMENT_DB_PATH` or the picker config's
+`last_opened_path` names unless `--server-stopped` is given (the config keeps naming that file
 after the server stops, and opening a live file has broken writes before), a
 file `ensure_schema_current` refuses, and a file with no event yet.
 
