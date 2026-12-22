@@ -49,7 +49,7 @@ export function useMatchControlShortcuts(handlers: ShortcutHandlers): void {
       } else if (event.key === "?") {
         run = h.toggleLegend;
         handled = true;
-      } else if (event.key in SCREEN_SHORTCUTS) {
+      } else if (Object.hasOwn(SCREEN_SHORTCUTS, event.key)) {
         const key = SCREEN_SHORTCUTS[event.key];
         if (h.screen) {
           run = () => h.screen?.(key);

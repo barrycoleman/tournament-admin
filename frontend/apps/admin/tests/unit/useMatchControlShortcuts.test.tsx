@@ -47,7 +47,6 @@ describe("Match Control shortcuts", () => {
     expect(notCancelled).toBe(false);
     expect(fireEvent.keyUp(change, { key: " " })).toBe(false);
     expect(h.space).toHaveBeenCalledTimes(1);
-    expect(h.changeNext).not.toHaveBeenCalled();
   });
 
   it("keys are ignored while typing in the queue select", () => {

@@ -21,7 +21,7 @@ export function ShortcutLegend({ open }: { open: boolean }) {
           <div key={row.label} className="shortcut-legend__row">
             <dt>
               {row.keys.map((key) => (
-                <Kbd key={key}>{key}</Kbd>
+                <Kbd key={key} readable>{key}</Kbd>
               ))}
             </dt>
             <dd>{t(`matchControl.shortcuts.${row.label}`)}</dd>
