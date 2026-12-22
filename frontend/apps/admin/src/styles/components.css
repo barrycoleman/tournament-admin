@@ -1348,6 +1348,12 @@
 .award-card__actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 
 .match-control { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.kbd { display: inline-block; margin-left: var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--color-border, currentColor); border-radius: 4px; font: inherit; font-size: 0.75em; font-weight: 600; line-height: 1.4; opacity: 0.75; }
+.match-control__shortcuts { grid-column: 1 / -1; }
+.shortcut-legend { margin: 0; display: grid; gap: var(--space-2); }
+.shortcut-legend__row { display: flex; gap: var(--space-3); align-items: baseline; }
+.shortcut-legend dt { min-width: 8rem; }
+.shortcut-legend dd { margin: 0; }
 .match-control__match { font-size: var(--text-xl); font-weight: 600; margin: 0; }
 .match-control__teams { color: var(--color-text-secondary); margin: var(--space-1) 0 0; }
 .match-control__clock { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: var(--space-2) 0; }

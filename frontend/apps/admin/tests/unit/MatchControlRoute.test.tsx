@@ -404,4 +404,34 @@ describe("Operator sounds switch", () => {
     expect(localStorage.getItem("tm.operatorSounds.matchControl")).toBe("1");
     localStorage.removeItem("tm.operatorSounds.matchControl");
   });
+
+  it("space starts the next match and the Start button shows its key", async () => {
+    renderRoute();
+    const start = await screen.findByRole("button", { name: "Start" });
+    expect(start).toHaveTextContent("Space");
+    fireEvent.keyDown(window, { key: " " });
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/matches/1/start", { method: "POST" }));
+  });
+
+  it("e asks before ending a running match and ends nothing until confirmed", async () => {
+    matches = [match({ id: 1, status: "in_progress", phase: "driver", phase_deadline: soon(1) }), match({ id: 2 })];
+    stub();
+    renderRoute();
+    await screen.findByRole("button", { name: "End early" });
+    fireEvent.keyDown(window, { key: "e" });
+    expect(await screen.findByRole("alertdialog", { name: "End the match early?" })).toBeInTheDocument();
+    expect(apiRequest).not.toHaveBeenCalledWith("/api/matches/1/end", expect.anything());
+  });
+
+  it("number keys switch the audience screen and ? shows the legend", async () => {
+    renderRoute();
+    await screen.findByRole("button", { name: "Start" });
+    fireEvent.keyDown(window, { key: "2" });
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith("/api/displays/groups/50", { method: "PATCH", body: { screen: "in_match" } })
+    );
+    expect(screen.queryByRole("region", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "?" });
+    expect(screen.getByRole("region", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
 });

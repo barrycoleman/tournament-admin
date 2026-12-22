@@ -1165,7 +1165,17 @@
     "hideLive": "Hide live scores",
     "showLive": "Show live scores",
     "scoreSaved": "Score saved.",
-    "tvsPlaySounds": "TVs play sounds"
+    "tvsPlaySounds": "TVs play sounds",
+    "shortcuts": {
+      "heading": "Keyboard shortcuts",
+      "show": "Shortcuts",
+      "space": "Start the next match, start driver control, resume or pause",
+      "endEarly": "End the match early (asks first)",
+      "score": "Open the scoring page for the current match",
+      "change": "Choose a different next match",
+      "screens": "Audience screen: Match intro, In match, Last scored match, Teamwork rankings",
+      "legend": "Show or hide this list"
+    }
   },
   "displays": {
     "activeSession": "{{label}} (active)",

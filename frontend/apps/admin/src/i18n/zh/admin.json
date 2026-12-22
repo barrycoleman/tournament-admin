@@ -1162,7 +1162,17 @@
     "hideLive": "隐藏实时分数",
     "showLive": "显示实时分数",
     "scoreSaved": "分数已保存。",
-    "tvsPlaySounds": "电视播放声音"
+    "tvsPlaySounds": "电视播放声音",
+    "shortcuts": {
+      "heading": "键盘快捷键",
+      "show": "快捷键",
+      "space": "开始下一场比赛、开始驾驶员控制阶段、继续或暂停",
+      "endEarly": "提前结束比赛（会先确认）",
+      "score": "打开当前比赛的计分页面",
+      "change": "选择其他比赛作为下一场",
+      "screens": "观众屏幕：比赛介绍、比赛进行中、上一场得分、团队排名",
+      "legend": "显示或隐藏此列表"
+    }
   },
   "displays": {
     "activeSession": "{{label}}（进行中）",

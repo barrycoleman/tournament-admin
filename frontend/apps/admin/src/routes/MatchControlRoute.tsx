@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { scoringLinkState } from "../matchScoring/scoringLink";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -20,9 +20,12 @@ import {
 import { OperatorSounds } from "../cues/OperatorSounds";
 import { apiErrorMessage } from "../apiErrorMessage";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Kbd } from "../components/Kbd";
 import { Modal } from "../components/Modal";
 import { ScreenSettingsEditor } from "../displays/ScreenSettingsEditor";
 import type { DisplayGroupRead, FieldRead, FieldSetLiveRead } from "../displays/types";
+import { ShortcutLegend } from "../matchControl/ShortcutLegend";
+import { SCREEN_SHORTCUTS, useMatchControlShortcuts } from "../matchControl/useMatchControlShortcuts";
 import { UpNextList } from "../matchControl/UpNextList";
 import { upNextMatches } from "../matchControl/upNext";
 import { useMatchControlActions, useMatchControlData, type LiveScoresSwitch } from "../matchControl/useMatchControl";
@@ -153,7 +156,9 @@ function FieldSetPanel({
   const { t } = useTranslation();
   const now = useNow();
   const actions = useMatchControlActions();
+  const navigate = useNavigate();
   const [changing, setChanging] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(TIMEOUT_SECONDS.default));
@@ -180,8 +185,47 @@ function FieldSetPanel({
   const act = (matchId: number, action: Parameters<typeof actions.matchAction.mutate>[0]["action"], body?: unknown) =>
     actions.matchAction.mutate({ matchId, action, body });
 
+  // Each key is wired only while its button would be enabled.
+  const canStart = next !== null && running === null && !actions.matchAction.isPending;
+  const sectionRunning = running !== null && SECTION_PHASES.has(running.phase);
+  const spaceAction: "start" | "startDriver" | "resume" | "pause" | null = canStart
+    ? "start"
+    : running?.phase === "awaiting_driver"
+      ? "startDriver"
+      : sectionRunning
+        ? running.paused
+          ? "resume"
+          : "pause"
+        : null;
+  const scoringPath = current && current.status !== "completed" ? `/sessions/${current.session_id}/matches/${current.id}/score` : null;
+  useMatchControlShortcuts({
+    space:
+      spaceAction === "start" && next
+        ? () => act(next.id, "start")
+        : spaceAction === "startDriver" && running
+          ? () => act(running.id, "start-driver")
+          : spaceAction === "resume" && running
+            ? () => act(running.id, "resume")
+            : spaceAction === "pause" && running
+              ? () => act(running.id, "pause")
+              : undefined,
+    endEarly: running ? () => setConfirmEnd(true) : undefined,
+    score: scoringPath ? () => navigate(scoringPath, { state: scoringLinkState({ pathname: "/match-control", kind: "matchControl" }) }) : undefined,
+    changeNext: unstarted.length > 0 ? () => setChanging((v) => !v) : undefined,
+    screen: audience ? (key) => actions.updateGroup.mutate({ groupId: audience.id, screen: key }) : undefined,
+    toggleLegend: () => setLegendOpen((v) => !v),
+  });
+  const spaceHint = (which: typeof spaceAction) => (spaceAction === which ? <Kbd>Space</Kbd> : null);
+
   return (
     <div className="match-control">
+      <div className="match-control__shortcuts">
+        <button className="btn btn-small" type="button" aria-expanded={legendOpen} onClick={() => setLegendOpen((v) => !v)}>
+          {t("matchControl.shortcuts.show")}
+          <Kbd>?</Kbd>
+        </button>
+      </div>
+      <ShortcutLegend open={legendOpen} />
       {failed && (
         <p className="alert alert-danger" role="alert">
           {apiErrorMessage(failed.error, t("errors.generic"))}
@@ -207,12 +251,14 @@ function FieldSetPanel({
             onClick={() => next && act(next.id, "start")}
           >
             {t("matchControl.start")}
+            {spaceHint("start")}
           </button>
           {running !== null && (
             <span className="field__hint" id="start-waiting">{t("matchControl.startWaiting", { match: running.label })}</span>
           )}
           <button className="btn" type="button" onClick={() => setChanging((v) => !v)} disabled={unstarted.length === 0}>
             {t("matchControl.change")}
+            <Kbd>N</Kbd>
           </button>
           {fieldSet.queued_match_id !== null && (
             <button className="btn" type="button" onClick={() => actions.queue.mutate({ fieldSetId: fieldSet.id, matchId: null })}>
@@ -284,6 +330,7 @@ function FieldSetPanel({
                   state={scoringLinkState({ pathname: "/match-control", kind: "matchControl" })}
                 >
                   {t("matchControl.score")}
+                  <Kbd>S</Kbd>
                 </Link>
               )}
               {session && liveOn !== null && (
@@ -304,20 +351,24 @@ function FieldSetPanel({
                 {current.phase === "awaiting_driver" && (
                   <button className="btn btn-primary" type="button" onClick={() => act(current.id, "start-driver")}>
                     {t("matchControl.startDriver")}
+                    {spaceHint("startDriver")}
                   </button>
                 )}
                 {SECTION_PHASES.has(current.phase) &&
                   (current.paused ? (
                     <button className="btn btn-primary" type="button" onClick={() => act(current.id, "resume")}>
                       {t("matchControl.resume")}
+                      {spaceHint("resume")}
                     </button>
                   ) : (
                     <button className="btn" type="button" onClick={() => act(current.id, "pause")}>
                       {t("matchControl.pause")}
+                      {spaceHint("pause")}
                     </button>
                   ))}
                 <button className="btn btn-danger" type="button" onClick={() => setConfirmEnd(true)}>
                   {t("matchControl.endEarly")}
+                  <Kbd>E</Kbd>
                 </button>
                 <button className="btn" type="button" onClick={() => setResetting(true)}>
                   {t("matchControl.reset")}
@@ -362,6 +413,7 @@ function FieldSetPanel({
                 onClick={() => actions.updateGroup.mutate({ groupId: audience.id, screen: key })}
               >
                 {t(`displayScreens.${key}`)}
+                {Object.entries(SCREEN_SHORTCUTS).map(([digit, screenKey]) => (screenKey === key ? <Kbd key={digit}>{digit}</Kbd> : null))}
               </button>
             ))}
           </div>
