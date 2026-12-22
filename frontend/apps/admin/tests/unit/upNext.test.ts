@@ -16,6 +16,10 @@ describe("upNextMatches", () => {
     const list = [m(1, { phase: "driver" }), m(2, { status: "completed", phase: "ended" }), m(3), m(4)];
     expect(upNextMatches(list, [1], null).map((x) => x.id)).toEqual([3, 4]);
   });
+  it("skips completed and not-played matches even when their phase is not_started", () => {
+    const list = [m(1, { status: "completed" }), m(2, { status: "not_played" }), m(3)];
+    expect(upNextMatches(list, [1], null).map((x) => x.id)).toEqual([3]);
+  });
   it("respects the field set's fields", () => {
     const list = [m(1, { field_id: 9 }), m(2)];
     expect(upNextMatches(list, [1], null).map((x) => x.id)).toEqual([2]);

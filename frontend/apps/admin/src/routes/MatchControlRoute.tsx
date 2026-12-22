@@ -203,12 +203,13 @@ function FieldSetPanel({
             className="btn btn-primary btn-large"
             type="button"
             disabled={next === null || running !== null || actions.matchAction.isPending}
+            aria-describedby={running !== null ? "start-waiting" : undefined}
             onClick={() => next && act(next.id, "start")}
           >
             {t("matchControl.start")}
           </button>
           {running !== null && (
-            <span className="field__hint">{t("matchControl.startWaiting", { match: running.label })}</span>
+            <span className="field__hint" id="start-waiting">{t("matchControl.startWaiting", { match: running.label })}</span>
           )}
           <button className="btn" type="button" onClick={() => setChanging((v) => !v)} disabled={unstarted.length === 0}>
             {t("matchControl.change")}

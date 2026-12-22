@@ -116,7 +116,7 @@ describe("Match Control", () => {
     renderRoute();
     const next = await screen.findByRole("region", { name: "Next match" });
     expect(within(next).getByText("Q1 · Field 1")).toBeInTheDocument();
-    expect(within(next).getAllByText(/101A/)[0]).toBeInTheDocument();
+    expect(within(next).getByText("101A vs 102B")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith("/api/matches/1/start", { method: "POST" }));
   });
@@ -165,7 +165,9 @@ describe("Match Control", () => {
     stub();
     renderRoute();
     expect(await screen.findByText("Waiting for Q1's clock to end.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    const start = screen.getByRole("button", { name: "Start" });
+    expect(start).toBeDisabled();
+    expect(start).toHaveAccessibleDescription("Waiting for Q1's clock to end.");
   });
 
   it("shows no waiting reason when Start is enabled", async () => {
