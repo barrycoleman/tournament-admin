@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface IsolatedServer {
+  /** The directory holding the database, server config and plugins root. */
+  dir: string;
   baseUrl: string;
   apiUrl: string;
   stop: () => void;
@@ -56,11 +58,20 @@ export async function startIsolatedServer({
   backendPort,
   frontendPort,
   devicePort,
+  dir: givenDir,
+  dbFile = "event.db",
+  allowedDirectories,
 }: {
   backendPort: number;
   frontendPort: number;
   /** Also start the device app's dev server, proxied through the admin one at /device/ and /pair. */
   devicePort?: number;
+  /** Use this directory instead of a fresh temp one (e.g. to start a second server beside the first one's file). */
+  dir?: string;
+  /** Database file name inside `dir`. */
+  dbFile?: string;
+  /** Written to server-config.json before the backend starts, for the copy-from-a-previous-event list. */
+  allowedDirectories?: string[];
 }): Promise<IsolatedServer> {
   const ports: [string, number][] = [
     ["backend", backendPort],
@@ -74,7 +85,13 @@ export async function startIsolatedServer({
       );
     }
   }
-  const dir = mkdtempSync(path.join(tmpdir(), "tournament-admin-isolated-e2e-"));
+  const dir = givenDir ?? mkdtempSync(path.join(tmpdir(), "tournament-admin-isolated-e2e-"));
+  if (allowedDirectories) {
+    writeFileSync(
+      path.join(dir, "server-config.json"),
+      JSON.stringify({ allowed_directories: allowedDirectories })
+    );
+  }
   const backendEnv = { ...process.env };
   delete backendEnv.TOURNAMENT_DEFAULT_DIR;
   const spawned: ChildProcess[] = [];
@@ -93,7 +110,7 @@ export async function startIsolatedServer({
       cwd: path.resolve(__dirname, "../../../../../../server"),
       env: {
         ...backendEnv,
-        TOURNAMENT_DB_PATH: path.join(dir, "event.db"),
+        TOURNAMENT_DB_PATH: path.join(dir, dbFile),
         TOURNAMENT_CONFIG_PATH: path.join(dir, "server-config.json"),
         TOURNAMENT_PLUGINS_ROOT: path.join(dir, "plugins"),
         TOURNAMENT_HOST: "127.0.0.1",
@@ -140,6 +157,7 @@ export async function startIsolatedServer({
   }
 
   return {
+    dir,
     baseUrl: `http://127.0.0.1:${frontendPort}`,
     apiUrl: `http://127.0.0.1:${backendPort}`,
     stop: stopAll,

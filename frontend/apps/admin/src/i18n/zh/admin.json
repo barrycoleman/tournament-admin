@@ -14,7 +14,19 @@
     "heading": "设置您的赛事",
     "nameLabel": "赛事名称",
     "passwordLabel": "初始密码(适用于所有角色,直至更改)",
-    "submit": "创建赛事"
+    "submit": "创建赛事",
+    "copyFromLabel": "从以下赛事复制设置",
+    "copyFromNothing": "不复制(空白赛事)",
+    "copyFromUnnamed": "未命名赛事",
+    "copyPasswordLabel": "该赛事的管理员密码",
+    "copyPasswordHint": "上一个赛事使用的管理员密码。仅用于验证,不会被复制。",
+    "startDateLabel": "新赛事开始日期",
+    "dayShift": "原为 {{from}};所有场次日期移动 {{days}} 天",
+    "alwaysCopied": "始终复制:比赛项目、分组、场次、场地和场地组、显示组、音效、检查清单、排名和技能设置、奖项定义,以及其他角色的密码。",
+    "copyTeams": "复制队伍",
+    "copyTeamsHint": "仅复制队伍名单;不含签到或成绩。",
+    "copyDevices": "复制已配对设备",
+    "copyDevicesHint": "平板和电视继续可用,无需重新配对。"
   },
   "shell": {
     "skillsControlLink": "技能赛控制",

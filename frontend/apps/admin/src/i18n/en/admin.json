@@ -14,7 +14,19 @@
     "heading": "Set up your event",
     "nameLabel": "Event name",
     "passwordLabel": "Initial password (used for all roles until changed)",
-    "submit": "Create event"
+    "submit": "Create event",
+    "copyFromLabel": "Copy setup from",
+    "copyFromNothing": "Nothing (blank event)",
+    "copyFromUnnamed": "Unnamed event",
+    "copyPasswordLabel": "Admin password of that event",
+    "copyPasswordHint": "The admin password the previous event used. It is only checked, never copied.",
+    "startDateLabel": "New event starts on",
+    "dayShift": "Was {{from}}; every session date moves {{days}} days",
+    "alwaysCopied": "Always copied: game, divisions, sessions, fields and field sets, display groups, sounds, inspection checklist, ranking and skills settings, award definitions, and the passwords of the other roles.",
+    "copyTeams": "Copy teams",
+    "copyTeamsHint": "Team list only; no check-ins or results.",
+    "copyDevices": "Copy paired devices",
+    "copyDevicesHint": "Tablets and TVs keep working, no re-pairing."
   },
   "shell": {
     "skillsControlLink": "Skills Control",
