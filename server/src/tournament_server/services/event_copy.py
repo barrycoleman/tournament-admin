@@ -30,7 +30,12 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
-from tournament_server.auth import decrypt_password, encrypt_password, get_password_encryption_key
+from tournament_server.auth import (
+    decrypt_password,
+    encrypt_password,
+    get_password_encryption_key,
+    verify_password,
+)
 from tournament_server.db import Base, make_engine
 from tournament_server.migrations import ensure_schema_current
 from tournament_server.models.division import Division
@@ -176,7 +181,8 @@ def open_copy_source(
         try:
             _snapshot(candidate, copy_path)
         except (sqlite3.Error, OSError) as exc:
-            raise CopySourceError(422, f"That file can't be used: {exc}.") from exc
+            message = str(exc).replace(str(candidate), candidate.name).replace(str(folder), "")
+            raise CopySourceError(422, f"That file can't be used: {message}.") from exc
 
         # Migrating writes only inside `folder` (an older file's
         # pre-migration backup lands next to the copy, not the source).
@@ -272,6 +278,15 @@ def _copy_event_settings(source: Session, dest_event: Event) -> None:
     dest_event.inspection_mode = row["inspection_mode"]
     dest_event.inspection_items = row["inspection_items"]
     dest_event.device_idle_minutes = row["device_idle_minutes"]
+
+
+def verify_source_admin_password(source: Session, password: str) -> bool:
+    """True when `password` is the source event's admin password. A source
+    with no admin credential row never verifies."""
+    for row in _source_rows(source, "role_credentials"):
+        if row["role"] == "admin":
+            return verify_password(password, row["password_hash"])
+    return False
 
 
 def _copy_role_credentials(source: Session, dest: Session) -> None:

@@ -183,6 +183,7 @@ Create a new event
   Admin password  [••••••••                  ]
   Copy setup from [— nothing (blank event) — ▾]   ← event files in the picker's allowed folders
   (once a source is chosen)
+  Admin password of that event [••••••••     ]   ← required; proves the owner may copy it
   New event starts on [2027-03-06]   (first session was 2026-11-07 → all dates move +119 days)
   Always copied: game, divisions, sessions, fields & field sets, display groups,
   sounds, inspection checklist, ranking/skills settings, award definitions,
@@ -202,12 +203,23 @@ Create a new event
 
 ### 6.2 API
 
+`GET /api/event/copy-sources` (only while the event is uninitialised, same guard as
+`POST /api/event`) lists `{ id, filename, event_name, start_date, modified_at }`. `id` is an
+opaque 16-hex-char token (first 16 hex chars of sha256 of the resolved absolute path); no
+response from these endpoints, error messages included, contains a full path.
+
 `POST /api/event` gains an optional `copy_from`:
-`{ path, start_date, copy_teams: bool, copy_devices: bool }`. The path must resolve inside an
-allowed directory (same checks as the picker, symlink rules included). The whole create +
-copy is one transaction: it either fully succeeds or the file stays uninitialised so the
-owner can retry. `GET` for the source list is a new small endpoint (admin-setup context,
-only while the event is uninitialised — same guard as `POST /api/event`).
+`{ source_id, admin_password, start_date, copy_teams: bool, copy_devices: bool }`.
+`source_id` is resolved by re-running the same listing as copy-sources (allowed folders,
+symlink rules, current file excluded), so only a listed file can be copied; an unknown id is
+404 "That file isn't available to copy from." Before anything is copied, `admin_password` is
+checked against the source's own admin credential; a wrong password, or a source with no
+admin row, is 403 "That isn't the admin password for the event you're copying from." and the
+new event is not created. Reason: both endpoints are unauthenticated until the event exists,
+and a copy carries device tokens and the other roles' password hashes, so copying an old
+event requires proving control of it. The new event's own admin password is still the typed
+`password`. The whole create + copy is one transaction: it either fully succeeds or the file
+stays uninitialised so the owner can retry. A `POST` without `copy_from` is unchanged.
 
 ### 6.2a Devices must not unpair while the new file is uninitialised (my call)
 

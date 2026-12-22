@@ -1575,13 +1575,19 @@ no dedicated CI pipeline yet that pins a clean, no-`dist` checkout state.
 
 ## Starting an event from a previous one
 
-`POST /api/event` takes an optional `copy_from` (`path`, `start_date`,
-`copy_teams` default false, `copy_devices` default true), and
+`POST /api/event` takes an optional `copy_from` (`source_id`, `admin_password`,
+`start_date`, `copy_teams` default false, `copy_devices` default true), and
 `GET /api/event/copy-sources` lists the other `*.db` files in the allowed
-folders (event name and earliest session date read through
-`services/event_copy.py`'s `open_copy_source`; files it refuses are left out).
-Both are unauthenticated and 409 once the event exists. Create and copy run in
-one transaction: `CopySourceError` answers with its own status and message,
+folders as `{id, filename, event_name, start_date, modified_at}` (name and date
+read through `services/event_copy.py`'s `open_copy_source`; files it refuses are
+left out). `id` is the first 16 hex chars of sha256 of the resolved path; full
+paths never appear in a response. Both endpoints use one helper
+(`_list_sources`), so a `source_id` only names a file the list would show
+(unknown: 404). `admin_password` must match the source's own admin credential
+(`verify_source_admin_password`), else 403 and nothing is created: copying
+carries device tokens and other roles' hashes, and these endpoints are open
+before the event exists. Both are unauthenticated and 409 once the event
+exists. Create and copy run in one transaction: `CopySourceError` answers with its own status and message,
 any other failure rolls back and answers 422 "That file can't be used: ...",
 so after a failed copy `GET /api/event` is still 404 and a later create works.
 The copy is an allow-list: every table is named in `COPIED_TABLES`,

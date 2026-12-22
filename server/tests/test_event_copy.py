@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from conftest import _AutoAuthTestClient
 
+from auth_helpers import TEST_PASSWORD
 from device_helpers import paired_device
 from event_copy_helpers import (
     DEST_ADMIN_PASSWORD,
@@ -55,6 +56,7 @@ from tournament_server.services.event_copy import (
     CopySourceError,
     open_copy_source,
     source_start_date,
+    verify_source_admin_password,
 )
 
 DEFAULT = CopyOptions(start_date=dt.date(2027, 3, 6), copy_teams=False, copy_devices=True)
@@ -342,3 +344,24 @@ def test_open_copy_source_refuses_symlinked_wal(source, tmp_path):
         error = _refusal(source, [source.parent], Path(dest_db_path(client)))
     assert error.status_code == 403
     assert hashlib.sha256(secret.read_bytes()).hexdigest() == before
+
+
+def test_verify_source_admin_password(source):
+    allowed = [str(source.parent)]
+    with open_copy_source(str(source), allowed, "/nowhere/current.db") as opened:
+        assert verify_source_admin_password(opened, TEST_PASSWORD) is True
+        assert verify_source_admin_password(opened, "wrong") is False
+        assert verify_source_admin_password(opened, DEST_ADMIN_PASSWORD) is False
+
+
+def test_verify_source_admin_password_without_admin_row(source, tmp_path):
+    copy = tmp_path / "no-admin.db"
+    original = sqlite3.connect(source)
+    target = sqlite3.connect(copy)
+    original.backup(target)
+    original.close()
+    target.execute("DELETE FROM role_credentials WHERE role = 'admin'")
+    target.commit()
+    target.close()
+    with open_copy_source(str(copy), [str(tmp_path)], "/nowhere/x.db") as opened:
+        assert verify_source_admin_password(opened, TEST_PASSWORD) is False

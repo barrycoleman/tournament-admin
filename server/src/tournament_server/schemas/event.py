@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class CopyFrom(BaseModel):
     """A previous event file to start the new event from."""
 
-    path: str
+    source_id: str
+    admin_password: str = Field(min_length=1)
     start_date: dt.date | None = None
     copy_teams: bool = False
     copy_devices: bool = True
@@ -22,7 +23,7 @@ class EventCreate(BaseModel):
 
 
 class CopySourceRead(BaseModel):
-    path: str
+    id: str
     filename: str
     event_name: str | None
     start_date: dt.date | None

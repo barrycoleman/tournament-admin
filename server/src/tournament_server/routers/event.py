@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import logging
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -44,6 +46,7 @@ from tournament_server.services.event_copy import (
     copy_setup,
     open_copy_source,
     source_start_date,
+    verify_source_admin_password,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,15 +68,17 @@ def _current_db_path(request: Request) -> str:
     return str(request.app.state.backups.db_path)
 
 
-@router.get("/copy-sources", response_model=list[CopySourceRead])
-def list_copy_sources(request: Request, db: Session = Depends(get_db)) -> list[CopySourceRead]:
-    """Event files in the allowed folders that a new event can be copied from.
-    Unauthenticated like `POST /api/event`: both exist only until the event does."""
-    if get_the_event(db) is not None:
-        raise HTTPException(status_code=409, detail="Event already initialized")
+def _source_id(path: str) -> str:
+    return hashlib.sha256(str(Path(path).resolve()).encode("utf-8")).hexdigest()[:16]
+
+
+def _list_sources(request: Request) -> list[tuple[CopySourceRead, str]]:
+    """Every usable copy source with its full path (kept server-side: the
+    path is never put in a response). Shared by the list endpoint and the
+    copy, so a `source_id` only ever names a file the list would show."""
     allowed = load_config(request.app.state.picker_config_path).allowed_directories
     current = _current_db_path(request)
-    sources: list[CopySourceRead] = []
+    sources: list[tuple[CopySourceRead, str]] = []
     for directory in allowed:
         try:
             files = list_tournament_files(directory)
@@ -92,15 +97,28 @@ def list_copy_sources(request: Request, db: Session = Depends(get_db)) -> list[C
                 logger.warning("Skipping %s as a copy source", path, exc_info=True)
                 continue
             sources.append(
-                CopySourceRead(
-                    path=path,
-                    filename=str(entry["filename"]),
-                    event_name=event_name,
-                    start_date=start_date,
-                    modified_at=str(entry["modified_at"]),
+                (
+                    CopySourceRead(
+                        id=_source_id(path),
+                        filename=str(entry["filename"]),
+                        event_name=event_name,
+                        start_date=start_date,
+                        modified_at=str(entry["modified_at"]),
+                    ),
+                    path,
                 )
             )
     return sources
+
+
+@router.get("/copy-sources", response_model=list[CopySourceRead])
+def list_copy_sources(request: Request, db: Session = Depends(get_db)) -> list[CopySourceRead]:
+    """Event files in the allowed folders that a new event can be copied from.
+    Unauthenticated like `POST /api/event`: both exist only until the event does.
+    Files are named by an opaque id, never by path."""
+    if get_the_event(db) is not None:
+        raise HTTPException(status_code=409, detail="Event already initialized")
+    return [read for read, _path in _list_sources(request)]
 
 
 @router.post("", response_model=EventRead, status_code=201)
@@ -134,8 +152,15 @@ def create_event(
 
 
 def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from: CopyFrom) -> None:
-    """Copies the chosen file's setup into the staged (uncommitted) new event.
-    Any failure rolls everything back so the event stays uninitialised."""
+    """Copies the chosen file's setup into the staged (uncommitted) new event,
+    once the source's own admin password is confirmed. Any failure rolls
+    everything back so the event stays uninitialised."""
+    path = next(
+        (path for read, path in _list_sources(request) if read.id == copy_from.source_id), None
+    )
+    if path is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="That file isn't available to copy from.")
     allowed = load_config(request.app.state.picker_config_path).allowed_directories
     options = CopyOptions(
         start_date=copy_from.start_date,
@@ -143,14 +168,22 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
         copy_devices=copy_from.copy_devices,
     )
     try:
-        with open_copy_source(copy_from.path, allowed, _current_db_path(request)) as source:
+        with open_copy_source(path, allowed, _current_db_path(request)) as source:
+            if not verify_source_admin_password(source, copy_from.admin_password):
+                db.rollback()
+                raise HTTPException(
+                    status_code=403,
+                    detail="That isn't the admin password for the event you're copying from.",
+                )
             copy_setup(source, db, event, options)
+    except HTTPException:
+        raise
     except CopySourceError as exc:
         db.rollback()
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except Exception as exc:
         db.rollback()
-        logger.warning("Copying setup from %s failed", copy_from.path, exc_info=True)
+        logger.warning("Copying setup from %s failed", path, exc_info=True)
         raise HTTPException(
             status_code=422, detail=f"That file can't be used: {_short_reason(exc)}"
         ) from exc
