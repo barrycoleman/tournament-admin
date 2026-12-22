@@ -406,3 +406,15 @@ def test_changing_one_roles_password_does_not_affect_others(client):
             "/api/auth/login", json={"role": other_role, "password": TEST_PASSWORD}
         )
         assert response.status_code == 200, f"{other_role} should be unaffected"
+
+
+def test_device_sign_in_before_event_is_503(client):
+    response = client.post("/api/auth/device", json={"device_token": "anything"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The event is not set up yet"
+
+
+def test_device_sign_in_unknown_token_after_event_is_401(client):
+    client.post("/api/event", json={"name": "Regional Qualifier"})
+    response = client.post("/api/auth/device", json={"device_token": "nope"})
+    assert response.status_code == 401

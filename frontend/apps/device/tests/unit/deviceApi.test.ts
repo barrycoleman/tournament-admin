@@ -70,6 +70,13 @@ describe("device requests", () => {
     await expect(requestPairingCode()).rejects.toBeInstanceOf(Unreachable);
   });
 
+  it("signIn rejects with Unreachable on 503", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() =>
+      respond(503, { detail: "The event is not set up yet" })
+    );
+    await expect(signIn("t")).rejects.toBeInstanceOf(Unreachable);
+  });
+
   it("reports an answer that isn't JSON as unreachable", async () => {
     const garbled = () => Promise.resolve(new Response("<html>proxy error</html>", { status: 200 }));
     vi.spyOn(globalThis, "fetch").mockImplementation(garbled);

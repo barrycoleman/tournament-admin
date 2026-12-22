@@ -301,6 +301,19 @@ describe("device app", () => {
     expect(signIns).toBe(1);
   });
 
+  it("keeps the stored token when sign-in is 503 (event not set up yet)", async () => {
+    localStorage.setItem("tournament-admin.device.v1", JSON.stringify({ deviceToken: "dt" }));
+    serve((url) => {
+      if (url === "/api/auth/device") return { status: 503, body: { detail: "The event is not set up yet" } };
+      if (url === "/api/pairing") return { status: 201, body: CODE };
+      return { status: 200, body: { status: "waiting" } };
+    });
+    render(<App />);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(localStorage.getItem("tournament-admin.device.v1")).not.toBeNull();
+    expect(screen.queryByTestId("pairing-code")).not.toBeInTheDocument();
+  });
+
   it("signs in again at once when the server closes the socket with 4403", async () => {
     localStorage.setItem("tournament-admin.device.v1", JSON.stringify({ deviceToken: "dt" }));
     let calls = 0;

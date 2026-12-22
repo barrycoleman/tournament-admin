@@ -21,7 +21,7 @@ from tournament_server.auth import (
     verify_password,
 )
 from tournament_server.db import utc_now
-from tournament_server.deps import get_db
+from tournament_server.deps import get_db, get_the_event
 from tournament_server.models.auth_session import AuthSession
 from tournament_server.models.device import Device
 from tournament_server.models.role_credential import RoleCredential
@@ -81,6 +81,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
 @router.post("/device", response_model=DeviceTokenResponse)
 def device_sign_in(payload: DeviceSignInRequest, db: Session = Depends(get_db)):
+    # A freshly switched event file has no Event row until the organiser
+    # creates it. Answer 503 (not 401) so paired devices keep their token.
+    if get_the_event(db) is None:
+        raise HTTPException(status_code=503, detail="The event is not set up yet")
     device = db.execute(
         select(Device).where(Device.token_hash == hash_token(payload.device_token))
     ).scalars().first()
