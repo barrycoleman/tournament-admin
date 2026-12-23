@@ -1,0 +1,384 @@
+import { createRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  ViolationsWorkspace,
+  resetKeptMinors,
+  type MatchViolationsSummary,
+  type TeamSummary,
+  type ViolationCreate,
+  type ViolationEntry,
+  type ViolationRecorded,
+  type ViolationTeam,
+  type ViolationType,
+  type ViolationsApi,
+  type ViolationsWorkspaceHandle,
+  type WorkspaceSource,
+} from "../src/violations";
+import { t } from "./violationsT";
+
+afterEach(async () => {
+  // Let the last reads answer inside act before unmounting.
+  await act(async () => {});
+  cleanup();
+  vi.useRealTimers();
+});
+beforeEach(resetKeptMinors);
+
+const TYPES: ViolationType[] = [
+  { id: 1, label: "Crossing the line", threshold: 3, source: "game", archived: false, use_count: 5 },
+  { id: 2, label: "Contact", threshold: 2, source: "custom", archived: false, use_count: 1 },
+];
+
+const TEAMS: ViolationTeam[] = [
+  { id: 101, number: "101A", name: "Gearheads" },
+  { id: 102, number: "102B", name: "Circuit Breakers" },
+  { id: 103, number: "103C", name: "Torque Squad" },
+  { id: 104, number: "104D", name: "Byte Force" },
+];
+const TEAM_MAP = new Map(TEAMS.map((team) => [team.id, team]));
+
+function entry(over: Partial<ViolationEntry>): ViolationEntry {
+  return {
+    id: 1, team_id: 103, level: "minor", type_id: 1, type_label: "Crossing the line", match_id: 4, session_id: 1,
+    note: null, recorded_by: "Ref One", recorded_at: "2026-12-23T10:03:00Z", can_edit: true, ...over,
+  };
+}
+
+const empty = (teamId: number): TeamSummary => ({
+  team_id: teamId, minors: [], majors: [], yellow_cards: 0, latest_note: null, note_count: 0,
+});
+
+const SUMMARY: MatchViolationsSummary = {
+  match_id: 4,
+  teams: [
+    { alliance_id: 1, team_id: 101, summary: empty(101) },
+    { alliance_id: 1, team_id: 102, summary: empty(102) },
+    {
+      alliance_id: 2,
+      team_id: 103,
+      summary: {
+        ...empty(103),
+        minors: [{ type_id: 1, label: "Crossing the line", count: 2, total: 2, threshold: 3 }],
+        latest_note: {
+          id: 1, team_id: 103, match_id: 4, text: "Coach asked", recorded_by: "Ref One",
+          recorded_at: "2026-12-23T09:00:00Z", updated_at: "2026-12-23T09:00:00Z", can_edit: false,
+        },
+        note_count: 1,
+      },
+    },
+    { alliance_id: 2, team_id: 104, summary: { ...empty(104), yellow_cards: 1 } },
+  ],
+};
+
+const MATCH: WorkspaceSource = {
+  kind: "match", matchId: 4, matchLabel: "Q4", fieldName: "Field 1", summary: SUMMARY, stations: { 1: "red", 2: "blue" },
+};
+
+const CROSSING_3 = { type_id: 1, type_label: "Crossing the line", count: 3, threshold: 3 };
+
+function stubApi() {
+  let nextId = 50;
+  return {
+    listTypes: vi.fn().mockResolvedValue(TYPES),
+    createType: vi.fn(),
+    matchSummary: vi.fn(),
+    teamSummaries: vi.fn(),
+    listViolations: vi.fn(async ({ team_id }: { team_id: number }) =>
+      team_id === 103 ? [entry({ id: 10 }), entry({ id: 11, recorded_at: "2026-12-23T10:04:00Z" })] : [],
+    ),
+    record: vi.fn(async (body: ViolationCreate): Promise<ViolationRecorded> => ({
+      violation: entry({ id: nextId++, team_id: body.team_id, level: body.level, type_id: body.type_id ?? null }),
+      escalation: null,
+    })),
+    update: vi.fn(),
+    remove: vi.fn().mockResolvedValue(undefined),
+    listNotes: vi.fn().mockResolvedValue([]),
+    addNote: vi.fn().mockResolvedValue({}),
+    updateNote: vi.fn(),
+    removeNote: vi.fn(),
+    teamInspection: vi.fn(),
+    inspectionSettings: vi.fn(),
+  };
+}
+
+interface Extra {
+  width?: number;
+  canRecord?: boolean;
+  initialTeamId?: number | null;
+  source?: WorkspaceSource;
+  onBack?: () => void;
+  onChanged?: () => void;
+}
+
+async function workspace(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
+  const ref = createRef<ViolationsWorkspaceHandle>();
+  let utils!: ReturnType<typeof render>;
+  await act(async () => {
+    utils = render(
+    <ViolationsWorkspace
+      ref={ref}
+      source={extra.source ?? MATCH}
+      teams={TEAM_MAP}
+      sessionId={1}
+      canRecord={extra.canRecord ?? true}
+      api={stub as unknown as ViolationsApi}
+      t={t}
+      formatTime={() => "10:03"}
+      matchLabels={{ 4: "Q4" }}
+      inspection={null}
+      initialTeamId={extra.initialTeamId}
+      backLabel="← Matches"
+      onBack={extra.onBack ?? vi.fn()}
+      onChanged={extra.onChanged ?? vi.fn()}
+      widthOverride={extra.width ?? 1024}
+      />,
+    );
+  });
+  return { ...utils, ref };
+}
+
+function row(number: string) {
+  return screen.getByRole("button", { name: new RegExp(`^${number} `) });
+}
+
+function bar() {
+  return document.querySelector(".violations-bar") as HTMLElement;
+}
+
+/** A tap, with the reads and writes it starts allowed to answer inside act. */
+async function click(element: HTMLElement) {
+  await act(async () => {
+    fireEvent.click(element);
+  });
+}
+
+async function tapType(name: RegExp) {
+  await click(await screen.findByRole("button", { name }));
+}
+
+describe("ViolationsWorkspace", () => {
+  it("shows rows and panel side by side when wide; one tap selects and focuses the panel", async () => {
+    const { container } = await workspace(stubApi(), { width: 1024 });
+    expect(container.firstChild).toHaveClass("violations-workspace", "violations-workspace--wide");
+    expect(screen.getByRole("heading", { level: 3, name: "Red" })).toBeInTheDocument();
+    expect(container.querySelector(".violations-alliance--blue")).not.toBeNull();
+    expect(row("103C")).toHaveAccessibleName("103C Torque Squad, Crossing the line 2/3, note");
+    expect(row("104D")).toHaveAccessibleName("104D Byte Force, Yellow card");
+    expect(screen.getByText("Coach asked")).toBeInTheDocument();
+    expect(bar()).toHaveTextContent("Tap a team to record.");
+
+    await click(row("104D"));
+    expect(row("104D")).toHaveAttribute("aria-pressed", "true");
+    const heading = screen.getByRole("heading", { level: 2, name: "104D Byte Force" });
+    expect(heading).toHaveFocus();
+    expect(container.querySelector(".violations-workspace__teams")).toBeInTheDocument();
+    expect(container.querySelector(".violations-workspace__panel")).toContainElement(heading);
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    expect(bar()).toHaveTextContent("Tap a type to record a minor for 104D.");
+  });
+
+  it("puts the panel right after the selected row when narrow", async () => {
+    const { container } = await workspace(stubApi(), { width: 768 });
+    expect(container.firstChild).toHaveClass("violations-workspace--narrow");
+    expect(container.querySelector(".violations-workspace__panel")).toBeNull();
+    await click(row("102B"));
+    const panel = row("102B").nextElementSibling;
+    expect(panel).toHaveClass("violations-workspace__panel");
+    expect(within(panel as HTMLElement).getByRole("heading", { level: 2 })).toHaveFocus();
+    await click(row("103C"));
+    expect(row("103C").nextElementSibling).toHaveClass("violations-workspace__panel");
+    expect(row("102B").nextElementSibling?.classList.contains("violations-workspace__panel") ?? false).toBe(false);
+    await screen.findByRole("button", { name: "Crossing the line 2 of 3" });
+  });
+
+  it("keeps the pad order fixed across team switches and reads the types once", async () => {
+    const api = stubApi();
+    await workspace(api);
+    await click(row("103C"));
+    await screen.findByRole("button", { name: "Crossing the line 2 of 3" });
+    api.listTypes.mockResolvedValue(TYPES.map((type) => ({ ...type, use_count: type.id === 2 ? 99 : 0 })));
+    await click(row("101A"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    expect(screen.getAllByTestId("violation-type-button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Crossing the line 0 of 3",
+      "Contact 0 of 2",
+    ]);
+    expect(api.listTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it("Undo after switching team removes the entry the message names", async () => {
+    const api = stubApi();
+    const onChanged = vi.fn();
+    await workspace(api, { onChanged });
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 103C."));
+    await click(row("101A"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    await click(within(bar()).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith(50));
+    expect(api.remove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(bar()).toHaveTextContent("Tap a type to record a minor for 101A."));
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("keeps an open question while recording for another team, then brings it back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?"));
+    expect(bar()).toHaveAttribute("role", "alert");
+    expect(bar()).toHaveTextContent("A major is for the head referee. It doesn't change scores.");
+
+    await click(row("101A"));
+    await tapType(/^Crossing the line 0 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 101A."));
+    expect(bar()).toHaveAttribute("role", "status");
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(bar()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?");
+  });
+
+  it("Make it a major from the bar records with the count and shows the major message", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await click(await within(bar()).findByRole("button", { name: "Make it a major" }));
+    await waitFor(() => expect(bar()).toHaveTextContent("Major recorded: Crossing the line, 103C."));
+    expect(api.record).toHaveBeenLastCalledWith({
+      team_id: 103, level: "major", type_id: 1, match_id: 4, escalated_from_count: 3,
+    });
+    // Add note opens the note form for that team.
+    await click(row("101A"));
+    await click(within(bar()).getByRole("button", { name: "Add note" }));
+    await waitFor(() => expect(row("103C")).toHaveAttribute("aria-pressed", "true"));
+    expect(await screen.findByRole("textbox", { name: "Note" })).toBeInTheDocument();
+  });
+
+  it("a 409 on Make it a major says Already made a major and closes the question", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    api.record.mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }));
+    await click(await within(bar()).findByRole("button", { name: "Make it a major" }));
+    await waitFor(() => expect(bar()).toHaveTextContent("Already made a major."));
+    expect(within(bar()).queryByRole("button", { name: "Make it a major" })).toBeNull();
+  });
+
+  it("requestLeave asks about an open question: Stay keeps it, Keep as minor leaves and is remembered", async () => {
+    const api = stubApi();
+    const reply = async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    });
+    api.record.mockImplementationOnce(reply);
+    const leave = vi.fn();
+    const { ref, unmount } = await workspace(api);
+    act(() => ref.current?.requestLeave(leave));
+    expect(leave).toHaveBeenCalledTimes(1);
+    leave.mockClear();
+
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    act(() => ref.current?.requestLeave(leave));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Crossing the line for 103C is at 3/3. Make it a major?");
+    await click(within(dialog).getByRole("button", { name: "Stay" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+
+    // The header's back button goes through the same guard.
+    await click(screen.getByRole("button", { name: "← Matches" }));
+    await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep as minor" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    unmount();
+
+    // The same escalation is not asked again on this tablet.
+    const again = stubApi();
+    again.record.mockImplementationOnce(reply);
+    await workspace(again);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 103C."));
+    expect(within(bar()).queryByRole("button", { name: "Make it a major" })).toBeNull();
+  });
+
+  it("the back button leaves at once with no open question", async () => {
+    const onBack = vi.fn();
+    await workspace(stubApi(), { onBack });
+    await click(screen.getByRole("button", { name: "← Matches" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("Make it a major in the leave dialog records, then leaves", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    const leave = vi.fn();
+    const { ref } = await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    act(() => ref.current?.requestLeave(leave));
+    await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make it a major" }));
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    expect(api.record).toHaveBeenLastCalledWith(expect.objectContaining({ level: "major", escalated_from_count: 3 }));
+  });
+
+  it("gives a scorer no type pad and the history hint", async () => {
+    await workspace(stubApi(), { canRecord: false });
+    expect(bar()).toHaveTextContent("Tap a team to see its history.");
+    await click(row("103C"));
+    await screen.findByRole("heading", { level: 3, name: "History" });
+    expect(screen.queryAllByTestId("violation-type-button")).toHaveLength(0);
+    expect(bar()).toHaveTextContent("Tap a team to see its history.");
+  });
+
+  it("opens with the initial team selected, and selects nothing for a team not in the match", async () => {
+    await workspace(stubApi(), { initialTeamId: 104 });
+    expect(row("104D")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { level: 2, name: "104D Byte Force" })).toBeInTheDocument();
+    cleanup();
+    await workspace(stubApi(), { initialTeamId: 999 });
+    for (const team of ["101A", "102B", "103C", "104D"]) expect(row(team)).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("heading", { level: 2, name: /Byte Force/ })).toBeNull();
+  });
+
+  it("lists every team with a search box and markers when there is no match", async () => {
+    const source: WorkspaceSource = {
+      kind: "teams",
+      teams: TEAMS,
+      totals: new Map([[103, { team_id: 103, yellow_cards: 0, majors: 1, minors: 4, current_minors: 1 }]]),
+    };
+    const api = stubApi();
+    await workspace(api, { source });
+    expect(screen.getByRole("heading", { level: 2, name: "Teams" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "2 violations" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search teams" }), { target: { value: "torque" } });
+    expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(1);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(api.record).toHaveBeenCalledWith({ team_id: 103, level: "minor", type_id: 1, match_id: null }));
+  });
+});

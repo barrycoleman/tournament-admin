@@ -1560,6 +1560,45 @@
     }
   },
   "violations": {
+    "workspace": {
+      "title": "{{match}} · {{field}}",
+      "teamsTitle": "Teams",
+      "search": "Search teams",
+      "noTeams": "No teams match.",
+      "alliance": {
+        "red": "Red",
+        "blue": "Blue"
+      },
+      "row": {
+        "separator": ", ",
+        "note": "note"
+      },
+      "chip": {
+        "minor": "{{label}} {{count}}/{{threshold}}",
+        "major": "Major: {{label}}",
+        "majorMany": "Major: {{label}} ×{{n}}",
+        "yellow": "Yellow card"
+      },
+      "hint": {
+        "record": "Tap a type to record a minor for {{team}}.",
+        "chooseTeam": "Tap a team to record.",
+        "view": "Tap a team to see its history."
+      },
+      "bar": {
+        "recorded": "Recorded {{type}} for {{team}}.",
+        "undo": "Undo",
+        "major": "Major recorded: {{type}}, {{team}}.",
+        "addNote": "Add note",
+        "already": "Already made a major.",
+        "error": "Not saved: {{what}} ({{reason}}).",
+        "retry": "Retry",
+        "questionLine": "A major is for the head referee. It doesn't change scores."
+      },
+      "leave": {
+        "prompt": "{{type}} for {{team}} is at {{count}}/{{threshold}}. Make it a major?",
+        "stay": "Stay"
+      }
+    },
     "marker": {
       "yellowCard": "Yellow card",
       "one": "1 violation",

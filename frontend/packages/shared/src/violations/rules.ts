@@ -61,3 +61,15 @@ export function keepNewOrder(previous: number[], types: ViolationType[]): Violat
   const added = active.filter((type) => !keptIds.has(type.id)).sort((a, b) => a.label.localeCompare(b.label));
   return [...kept, ...added];
 }
+
+/** A violation's time for a history row: "HH:MM" when it is today in local time,
+ * else a short date and the time. */
+export function formatViolationTime(iso: string, now: Date, locale?: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  const today =
+    at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
+  if (today) return at.toLocaleTimeString(locale, time);
+  return at.toLocaleString(locale, { month: "short", day: "numeric", ...time });
+}

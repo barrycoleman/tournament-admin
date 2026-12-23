@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { InspectionItem, InspectionStatus } from "../inspection/types";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
 import { isKeptMinor, type BarAction, type Question } from "./feedback";
 import { InspectionReadOnly } from "./InspectionReadOnly";
 import { currentCounts } from "./order";
-import { keepNewOrder, orderTypesByUseCount } from "./rules";
 import { TypePad } from "./TypePad";
 import type {
   InspectionReadOnlyDetail,
@@ -17,6 +16,7 @@ import type {
   ViolationType,
 } from "./types";
 import { useTeamViolations } from "./useTeamViolations";
+import { useViolationTypes, type ViolationTypesState } from "./useViolationTypes";
 
 export interface TeamPanelProps {
   team: ViolationTeam;
@@ -41,6 +41,9 @@ export interface TeamPanelProps {
   refreshKey?: number;
   /** Bumped by the workspace to open the note form (the bar's "Add note"). */
   openNoteKey?: number;
+  /** Types and pad order held by the caller (the workspace), so the order stays fixed
+   * across team switches; without it the panel reads and orders the types itself. */
+  typeState?: ViolationTypesState;
 }
 
 type Form = "yellow" | "newType" | "note";
@@ -101,11 +104,12 @@ export function TeamPanel({
   onChanged,
   refreshKey,
   openNoteKey,
+  typeState,
 }: TeamPanelProps) {
   const { entries, notes, loadFailed, addOptimistic, replace, drop, reload } = useTeamViolations(api, team.id);
-  const [types, setTypes] = useState<ViolationType[] | undefined>(undefined);
-  const [typesFailed, setTypesFailed] = useState(false);
-  const [order, setOrder] = useState<number[] | null>(null);
+  // The workspace holds the types and the pad order, so the order survives a team switch.
+  const ownTypes = useViolationTypes(api, typeState === undefined);
+  const { types, order, failed: typesFailed, reload: reloadTypes } = typeState ?? ownTypes;
   const [mode, setMode] = useState<"minor" | "major">("minor");
   const [form, setForm] = useState<Form | null>(null);
   const [view, setView] = useState<"main" | "inspection">("main");
@@ -116,24 +120,6 @@ export function TeamPanel({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const teamLabel = team.number;
-
-  const reloadTypes = useCallback(async () => {
-    try {
-      const next = await api.listTypes();
-      setTypes(next);
-      setTypesFailed(false);
-      // The order is set once; later reads keep it so a button never moves under a finger.
-      setOrder((previous) =>
-        (previous === null ? orderTypesByUseCount(next) : keepNewOrder(previous, next)).map((type) => type.id),
-      );
-    } catch {
-      setTypesFailed(true);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    void reloadTypes();
-  }, [reloadTypes]);
 
   // A new team starts with a clean panel.
   useEffect(() => {

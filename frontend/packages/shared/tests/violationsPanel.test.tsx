@@ -10,6 +10,7 @@ import {
   type ViolationEntry,
   type ViolationType,
   type ViolationsApi,
+  type ViolationTypesState,
 } from "../src/violations";
 import { t } from "./violationsT";
 
@@ -71,6 +72,7 @@ interface Extra {
   onFeedback?: (action: BarAction) => void;
   onEscalation?: () => void;
   team?: { id: number; number: string; name: string };
+  typeState?: ViolationTypesState;
 }
 
 function panel(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
@@ -90,6 +92,7 @@ function panel(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
       onEscalation={extra.onEscalation ?? vi.fn()}
       onChanged={vi.fn()}
       refreshKey={extra.refreshKey}
+      typeState={extra.typeState}
     />
   );
 }
@@ -127,6 +130,18 @@ describe("TeamPanel", () => {
     ]);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("103C Torque Squad");
     expect(screen.getByRole("button", { name: "Inspection: Partial ›" })).toBeInTheDocument();
+  });
+
+  it("uses the caller's types and pad order without reading the types itself", async () => {
+    const api = stubApi();
+    const reload = vi.fn().mockResolvedValue(undefined);
+    render(panel(api, { typeState: { types: TYPES, order: [2, 1], failed: false, reload } }));
+    await screen.findByRole("button", { name: "Contact 0 of 2" });
+    expect(screen.getAllByTestId("violation-type-button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Contact 0 of 2",
+      "Crossing the line 2 of 3",
+    ]);
+    expect(api.listTypes).not.toHaveBeenCalled();
   });
 
   it("counts a minor at once, before the save answers", async () => {

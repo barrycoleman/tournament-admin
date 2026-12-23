@@ -1,0 +1,425 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import type { InspectionStatus } from "../inspection/types";
+import type { ScoresheetTranslate } from "../scoresheet";
+import type { ViolationsApi } from "./api";
+import {
+  barReducer,
+  barView,
+  initialBarState,
+  rememberKeptMinor,
+  type BarAction,
+  type Question,
+} from "./feedback";
+import { FeedbackBar } from "./FeedbackBar";
+import { TeamPanel } from "./TeamPanel";
+import { TeamRows, teamOf, type WorkspaceSource } from "./TeamRows";
+import type { ViolationTeam } from "./types";
+import { useElementWidth } from "./useElementWidth";
+import { useViolationTypes } from "./useViolationTypes";
+
+export type { WorkspaceSource } from "./TeamRows";
+
+/** Two panes from this workspace width (px) up; one column below. */
+export const WIDE_MIN_WIDTH = 900;
+/** How long a "Recorded" or "Major recorded" message stays in the bar. */
+export const MESSAGE_MS = 5000;
+
+export interface ViolationsWorkspaceProps {
+  source: WorkspaceSource;
+  teams: Map<number, ViolationTeam>;
+  sessionId: number | null;
+  canRecord: boolean;
+  api: ViolationsApi;
+  t: ScoresheetTranslate;
+  /** The caller's time format; `formatViolationTime` is the shared one. */
+  formatTime: (iso: string) => string;
+  matchLabels: Record<number, string>;
+  inspection: Map<number, InspectionStatus> | null;
+  /** Opens with this team selected, if it is in the source. */
+  initialTeamId?: number | null;
+  backLabel: string;
+  onBack(): void;
+  /** Called after every successful write so the host can refresh its queries. */
+  onChanged(): void;
+  /** For tests only: use this width instead of measuring the element (jsdom has no layout). */
+  widthOverride?: number;
+}
+
+export interface ViolationsWorkspaceHandle {
+  /** Leaves at once, or first asks about an open escalation question. */
+  requestLeave(leave: () => void): void;
+}
+
+function statusOf(error: unknown): number | null {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : null;
+}
+
+function detailOf(error: unknown): string | null {
+  const detail = (error as { body?: { detail?: unknown } | null } | null)?.body?.detail;
+  return typeof detail === "string" ? detail : null;
+}
+
+function sourceHas(source: WorkspaceSource, teamId: number): boolean {
+  return source.kind === "match"
+    ? source.summary.teams.some((row) => row.team_id === teamId)
+    : source.teams.some((team) => team.id === teamId);
+}
+
+/** One screen for a match (or for every team): the teams, the selected team's panel,
+ * and a fixed feedback bar for messages, the escalation question and errors. */
+export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, ViolationsWorkspaceProps>(
+  function ViolationsWorkspace(
+    {
+      source,
+      teams,
+      sessionId,
+      canRecord,
+      api,
+      t,
+      formatTime,
+      matchLabels,
+      inspection,
+      initialTeamId,
+      backLabel,
+      onBack,
+      onChanged,
+      widthOverride,
+    },
+    ref,
+  ) {
+    const rootRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const measured = useElementWidth(rootRef);
+    const width = widthOverride ?? measured ?? 0;
+    const layout = width >= WIDE_MIN_WIDTH ? "wide" : "narrow";
+
+    const [selectedId, setSelectedId] = useState<number | null>(() =>
+      initialTeamId != null && sourceHas(source, initialTeamId) ? initialTeamId : null,
+    );
+    const [bar, dispatch] = useReducer(barReducer, initialBarState);
+    const [refreshKey, setRefreshKey] = useState(0);
+    const [openNoteKey, setOpenNoteKey] = useState(0);
+    const [noteFor, setNoteFor] = useState<number | null>(null);
+    const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const [leaving, setLeaving] = useState<(() => void) | null>(null);
+    const focusPanel = useRef(false);
+    // The entry whose "Recorded" message is newest, and the one that raised the open question.
+    const lastRecorded = useRef<number | null>(null);
+    const questionEntry = useRef<number | null>(null);
+
+    const typeState = useViolationTypes(api, canRecord);
+    const matchId = source.kind === "match" ? source.matchId : null;
+    const view = barView(bar);
+
+    // A recorded or major message expires after MESSAGE_MS; a newer message cancels its timer.
+    const transient = bar.transient;
+    useEffect(() => {
+      if (!transient || (transient.kind !== "recorded" && transient.kind !== "major")) return;
+      const entryId = transient.entryId;
+      const timer = setTimeout(() => dispatch({ type: "expire", entryId }), MESSAGE_MS);
+      return () => clearTimeout(timer);
+    }, [transient]);
+
+    // Selecting a team moves focus to its panel's heading.
+    useLayoutEffect(() => {
+      if (!focusPanel.current) return;
+      focusPanel.current = false;
+      panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+    }, [selectedId]);
+
+    // "Add note" for another team: open the form once that team's panel is showing.
+    useEffect(() => {
+      if (noteFor === null || noteFor !== selectedId) return;
+      setNoteFor(null);
+      setOpenNoteKey((key) => key + 1);
+    }, [noteFor, selectedId]);
+
+    function select(teamId: number) {
+      focusPanel.current = true;
+      setSelectedId(teamId);
+      if (teamId === selectedId) {
+        panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+        focusPanel.current = false;
+      }
+    }
+
+    const onFeedback = useCallback((action: BarAction) => {
+      if (action.type === "show" && action.message.kind === "recorded") lastRecorded.current = action.message.entryId;
+      dispatch(action);
+    }, []);
+
+    const onEscalation = useCallback((question: Question) => {
+      // The question is the answer to that tap: it replaces its "Recorded" message.
+      const entryId = lastRecorded.current;
+      questionEntry.current = entryId;
+      if (entryId !== null) dispatch({ type: "expire", entryId });
+      dispatch({ type: "ask", question });
+    }, []);
+
+    function reasonOf(error: unknown): string {
+      const status = statusOf(error);
+      if (status === null || status === 0) return t("violations.feedback.noConnection");
+      return detailOf(error) ?? t("violations.feedback.serverError");
+    }
+
+    /** One write of the bar's own; a failure shows in the bar with a Retry. */
+    async function attempt(what: string, write: () => Promise<void>): Promise<boolean> {
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      setBusy(true);
+      try {
+        await write();
+        dispatch({ type: "clearError" });
+        return true;
+      } catch (error) {
+        let used = false;
+        const retry = () => {
+          if (used || busyRef.current) return;
+          used = true;
+          void attempt(what, write);
+        };
+        dispatch({ type: "show", message: { kind: "error", what, reason: reasonOf(error), retry } });
+        return false;
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+
+    function afterWrite() {
+      setRefreshKey((key) => key + 1);
+      onChanged();
+    }
+
+    function undo(entryId: number) {
+      const message = bar.transient;
+      const team = message && (message.kind === "recorded" || message.kind === "major") ? message.teamLabel : "";
+      void attempt(t("violations.feedback.deleteWhat", { team }), async () => {
+        await api.remove(entryId);
+        dispatch({ type: "expire", entryId });
+        // Undoing the minor that raised the question takes the question away too.
+        if (questionEntry.current === entryId) {
+          questionEntry.current = null;
+          dispatch({ type: "answer" });
+        }
+        afterWrite();
+      });
+    }
+
+    /** Records the major the question offers; resolves true once the question is answered. */
+    function makeMajor(question: Question): Promise<boolean> {
+      const esc = question.escalation;
+      return attempt(t("violations.feedback.what", { type: esc.type_label, team: question.teamLabel }), async () => {
+        try {
+          const result = await api.record({
+            team_id: question.teamId,
+            level: "major",
+            type_id: esc.type_id,
+            match_id: matchId,
+            escalated_from_count: esc.count,
+          });
+          dispatch({ type: "answer" });
+          dispatch({
+            type: "show",
+            message: {
+              kind: "major",
+              entryId: result.violation.id,
+              teamId: question.teamId,
+              teamLabel: question.teamLabel,
+              typeLabel: esc.type_label,
+            },
+          });
+        } catch (error) {
+          if (statusOf(error) !== 409) throw error;
+          dispatch({ type: "answer" });
+          dispatch({ type: "show", message: { kind: "already" } });
+        }
+        questionEntry.current = null;
+        afterWrite();
+      });
+    }
+
+    function keepMinor(question: Question) {
+      rememberKeptMinor(question.teamId, question.escalation.type_id, question.escalation.count);
+      questionEntry.current = null;
+      dispatch({ type: "answer" });
+    }
+
+    function addNote(teamId: number) {
+      if (teamId !== selectedId) setSelectedId(teamId);
+      setNoteFor(teamId);
+    }
+
+    const requestLeave = useCallback(
+      (leave: () => void) => {
+        if (bar.question === null) leave();
+        else setLeaving(() => leave);
+      },
+      [bar.question],
+    );
+    useImperativeHandle(ref, () => ({ requestLeave }), [requestLeave]);
+    // A question answered some other way (a 409, an Undo) closes a pending leave too.
+    useEffect(() => {
+      if (bar.question === null) setLeaving(null);
+    }, [bar.question]);
+
+    const selectedTeam = selectedId === null ? null : teamOf(teams, selectedId);
+    const hint = !canRecord
+      ? t("violations.workspace.hint.view")
+      : selectedTeam
+        ? t("violations.workspace.hint.record", { team: selectedTeam.number })
+        : t("violations.workspace.hint.chooseTeam");
+
+    const panel = (
+      <div className="violations-workspace__panel" ref={panelRef}>
+        {selectedTeam ? (
+          <TeamPanel
+            team={selectedTeam}
+            matchId={matchId}
+            sessionId={sessionId}
+            canRecord={canRecord}
+            api={api}
+            t={t}
+            formatTime={formatTime}
+            matchLabels={matchLabels}
+            inspectionStatus={inspection?.get(selectedTeam.id) ?? null}
+            onFeedback={onFeedback}
+            onEscalation={onEscalation}
+            onChanged={onChanged}
+            refreshKey={refreshKey}
+            openNoteKey={openNoteKey}
+            typeState={canRecord ? typeState : undefined}
+          />
+        ) : (
+          <p className="violations-workspace__empty">{hint}</p>
+        )}
+      </div>
+    );
+
+    const title =
+      source.kind === "match"
+        ? t("violations.workspace.title", { match: source.matchLabel, field: source.fieldName })
+        : t("violations.workspace.teamsTitle");
+
+    return (
+      <div ref={rootRef} className={`violations-workspace violations-workspace--${layout}`}>
+        <header className="violations-workspace__header">
+          <button type="button" className="violations-btn violations-back" onClick={() => requestLeave(onBack)}>
+            {backLabel}
+          </button>
+          <h2 className="violations-workspace__title">{title}</h2>
+        </header>
+        <div className="violations-workspace__body">
+          <div className="violations-workspace__teams">
+            <TeamRows
+              source={source}
+              teams={teams}
+              selectedId={selectedId}
+              onSelect={select}
+              afterSelected={layout === "narrow" && selectedTeam ? panel : null}
+              t={t}
+            />
+          </div>
+          {layout === "wide" ? panel : null}
+        </div>
+        <FeedbackBar
+          view={view}
+          hint={hint}
+          busy={busy}
+          t={t}
+          onUndo={undo}
+          onAddNote={addNote}
+          onMakeMajor={(question) => void makeMajor(question)}
+          onKeepMinor={keepMinor}
+        />
+        {leaving && bar.question ? (
+          <LeaveDialog
+            question={bar.question}
+            busy={busy}
+            t={t}
+            onMakeMajor={async (question) => {
+              const leave = leaving;
+              setLeaving(null);
+              if (await makeMajor(question)) leave();
+            }}
+            onKeepMinor={(question) => {
+              const leave = leaving;
+              setLeaving(null);
+              keepMinor(question);
+              leave();
+            }}
+            onStay={() => setLeaving(null)}
+          />
+        ) : null}
+      </div>
+    );
+  },
+);
+
+function LeaveDialog({
+  question, busy, t, onMakeMajor, onKeepMinor, onStay,
+}: {
+  question: Question;
+  busy: boolean;
+  t: ScoresheetTranslate;
+  onMakeMajor(question: Question): void;
+  onKeepMinor(question: Question): void;
+  onStay(): void;
+}) {
+  const firstRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    firstRef.current?.focus();
+  }, []);
+  const esc = question.escalation;
+  return (
+    <div
+      className="violations-leave"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="violations-leave-text"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onStay();
+        }
+      }}
+    >
+      <p id="violations-leave-text" className="violations-leave__text">
+        {t("violations.workspace.leave.prompt", {
+          type: esc.type_label,
+          team: question.teamLabel,
+          count: esc.count,
+          threshold: esc.threshold,
+        })}
+      </p>
+      <div className="violations-row violations-leave__actions">
+        <button
+          ref={firstRef}
+          type="button"
+          className="violations-btn violations-btn--danger"
+          disabled={busy}
+          onClick={() => onMakeMajor(question)}
+        >
+          {t("violations.escalation.makeMajor")}
+        </button>
+        <button type="button" className="violations-btn" disabled={busy} onClick={() => onKeepMinor(question)}>
+          {t("violations.escalation.keepMinor")}
+        </button>
+        <button type="button" className="violations-btn" onClick={onStay}>
+          {t("violations.workspace.leave.stay")}
+        </button>
+      </div>
+    </div>
+  );
+}

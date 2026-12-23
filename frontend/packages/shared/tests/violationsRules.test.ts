@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   barReducer,
+  formatViolationTime,
   barView,
   initialBarState,
   isKeptMinor,
@@ -155,5 +156,24 @@ describe("kept minors", () => {
     rememberKeptMinor(5, 1, 3);
     expect(isKeptMinor(5, 1, 3)).toBe(true);
     expect(isKeptMinor(5, 1, 4)).toBe(false);
+  });
+});
+
+describe("formatViolationTime", () => {
+  const now = new Date(2026, 11, 23, 15, 0);
+
+  it("shows only the time for today, in 24 hours", () => {
+    expect(formatViolationTime(new Date(2026, 11, 23, 10, 3).toISOString(), now, "en-US")).toBe("10:03");
+    expect(formatViolationTime(new Date(2026, 11, 23, 14, 5).toISOString(), now, "en-US")).toBe("14:05");
+  });
+
+  it("adds a short date for another day", () => {
+    const text = formatViolationTime(new Date(2026, 11, 22, 9, 24).toISOString(), now, "en-US");
+    expect(text).toContain("Dec 22");
+    expect(text).toContain("09:24");
+  });
+
+  it("returns the input when it is not a date", () => {
+    expect(formatViolationTime("nope", now)).toBe("nope");
   });
 });
