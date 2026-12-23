@@ -115,7 +115,7 @@ describe("Match list markers and match view", () => {
     renderFlow(false);
     await waitFor(() => expect(screen.getByTestId("match-row-Q2")).toBeInTheDocument());
     await waitFor(() => expect(screen.getAllByRole("img", { name: /violation|yellow card/i, hidden: true }).length).toBeGreaterThan(0));
-    fireEvent.click(screen.getAllByRole("button", { name: "Violations" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Violations/ })[0]);
     await screen.findByText("Q2 on Field 1");
     expect(await screen.findByText("Crossing the line 2/3")).toBeInTheDocument();
     expect(screen.getByText("RED")).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe("Match list markers and match view", () => {
     serve();
     renderFlow(true);
     await waitFor(() => expect(screen.getByTestId("match-row-Q2")).toBeInTheDocument());
-    fireEvent.click(screen.getAllByRole("button", { name: "Violations" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Violations/ })[0]);
     fireEvent.click(await screen.findByRole("button", { name: "Record for 1001" }));
     await screen.findByRole("button", { name: /Crossing the line 0\/3/ });
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -185,4 +185,32 @@ describe("Live refresh", () => {
     act(() => bus.emit({ event: "violations_changed", data: { team_ids: [1] } }));
     await waitFor(() => expect(calls.filter((u) => u === "/api/violations/summary").length).toBe(2));
   });
+});
+
+describe("Final review fixes", () => {
+  it("invalidates violation queries on violation_types_changed", async () => {
+    serve();
+    const bus = createEventBus();
+    function Probe() {
+      useViolationsLive();
+      return null;
+    }
+    render(
+      <Providers bus={bus}>
+        <Probe />
+        <TeamworkFlow sessionId={1} field={{ id: 11, name: "Field 1", purpose: "teamwork" }} onIdleChange={() => {}} deviceId={7} deviceName="T" connected canRecord={false} />
+      </Providers>
+    );
+    await waitFor(() => expect(calls.filter((u) => u === "/api/violations/summary").length).toBe(1));
+    act(() => bus.emit({ event: "violation_types_changed", data: {} }));
+    await waitFor(() => expect(calls.filter((u) => u === "/api/violations/summary").length).toBe(2));
+  });
+
+  it("the match list shows the count beside the dot and in the button's label", async () => {
+    serve();
+    renderFlow(false);
+    const [button] = await screen.findAllByRole("button", { name: "Violations (yellow card, 2)" });
+    expect(button).toHaveTextContent("2");
+  });
+
 });

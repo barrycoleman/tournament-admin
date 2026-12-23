@@ -520,6 +520,7 @@
 .violation-marker { display: inline-flex; align-items: center; }
 .violation-marker__card { display: inline-block; width: 0.8em; height: 1.1em; border-radius: 2px; background: #f5c400; border: 1px solid #8a6d00; }
 .violation-marker__dot { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--color-warning); border: 1px solid var(--color-text); }
+.violation-marker__count { margin-left: 0.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .violations-inspection { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-inspection__items li { display: flex; gap: var(--space-2); align-items: baseline; }
 .violations-inspection__items li.is-unticked { opacity: 0.75; }

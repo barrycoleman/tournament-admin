@@ -414,3 +414,88 @@ describe("InspectionReadOnly", () => {
     expect(screen.getByText("Last saved by Ian at at:T1")).toBeInTheDocument();
   });
 });
+
+describe("final review fixes", () => {
+  it("a double tap on a type button records once", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const record = vi.fn().mockImplementation(
+      () => new Promise((resolve) => { finish = resolve; }),
+    );
+    const api = stubApi({ record });
+    renderSheet(api);
+    const button = await screen.findByRole("button", { name: /^Delay/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    await act(async () => { finish({ violation: entry({ id: 60 }), escalation: null }); });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Delay/ })).not.toBeDisabled());
+  });
+
+  it("disables a form's Save while it saves", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const record = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const api = stubApi({ record });
+    renderSheet(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Yellow card..." }));
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(save).toBeDisabled();
+    await act(async () => { finish({ violation: entry({ id: 61, level: "yellow_card" }), escalation: null }); });
+  });
+
+  it("keeps the type buttons in place after a record changes the ranking", async () => {
+    const listViolations = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([entry({ id: 70, type_id: 3, type_label: "Delay" })]);
+    const api = stubApi({ listViolations });
+    renderSheet(api);
+    await screen.findByRole("button", { name: /^Delay/ });
+    const before = screen.getAllByTestId("violation-type-button").map((b) => b.textContent);
+    expect(before).toEqual(["Contact 0/2", "Crossing the line 0/3", "Delay 0/3"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Delay/ }));
+    await screen.findByRole("button", { name: "Delay 1/3" });
+    expect(screen.getAllByTestId("violation-type-button").map((b) => b.textContent)).toEqual([
+      "Contact 0/2", "Crossing the line 0/3", "Delay 1/3",
+    ]);
+  });
+
+  it("appends a new type at the end", async () => {
+    const created: ViolationType = { id: 9, label: "Abc", threshold: 3, source: "custom", archived: false };
+    const listTypes = vi.fn().mockResolvedValueOnce(TYPES).mockResolvedValue([...TYPES, created]);
+    const api = stubApi({ listTypes, createType: vi.fn().mockResolvedValue(created) });
+    renderSheet(api);
+    fireEvent.click(await screen.findByRole("button", { name: "New type" }));
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: /^Abc/ });
+    expect(screen.getAllByTestId("violation-type-button").map((b) => b.textContent?.split(" ")[0])).toEqual([
+      "Contact", "Crossing", "Delay", "Abc",
+    ]);
+  });
+
+  it("on 'That type is archived.' shows the server's words and drops the button", async () => {
+    const listTypes = vi.fn().mockResolvedValueOnce(TYPES).mockResolvedValue(TYPES.filter((ty) => ty.id !== 3));
+    const record = vi.fn().mockRejectedValue({ status: 422, body: { detail: "That type is archived." } });
+    const api = stubApi({ listTypes, record });
+    renderSheet(api);
+    fireEvent.click(await screen.findByRole("button", { name: /^Delay/ }));
+    expect(await screen.findByText("That type is archived.")).toBeInTheDocument();
+    expect(screen.queryByText("Not saved. Try again.")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Delay/ })).toBeNull());
+    expect(screen.getAllByTestId("violation-type-button")).toHaveLength(2);
+  });
+});
+
+describe("ViolationMarker showCount", () => {
+  it("shows the number beside the dot when showCount", () => {
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, minors: 2 }} t={t} showCount />);
+    expect(screen.getByLabelText("3 violations")).toHaveTextContent("3");
+  });
+  it("stays a plain dot without showCount", () => {
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, minors: 2 }} t={t} />);
+    expect(screen.getByLabelText("3 violations")).toHaveTextContent("");
+  });
+});

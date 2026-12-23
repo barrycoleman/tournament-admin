@@ -35,7 +35,8 @@ export function useViolationSummaries(sessionId: number): Map<number, TeamTotals
 export function useViolationsLive(): void {
   const queryClient = useQueryClient();
   useLiveEvents(["violations_changed"], () => void queryClient.invalidateQueries({ queryKey: ["violations"] }));
-  useLiveEvents(["violation_types_changed"], () => void queryClient.invalidateQueries({ queryKey: ["violationTypes"] }));
+  // A renamed or archived type changes the labels the match view and markers show.
+  useLiveEvents(["violation_types_changed"], () => void queryClient.invalidateQueries({ queryKey: ["violations"] }));
 }
 
 /** Called after a write: the match view and markers read again. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useFields, useScores, useTeamsById } from "../display/api";
@@ -35,8 +35,10 @@ export type TeamworkState =
   | { screen: "list" }
   | { screen: "check" | "score"; matchId: number }
   | { screen: "saved"; matchId: number; stay?: boolean }
-  /** The match's violations, opened from `from`; closing returns there. */
-  | { screen: "violations"; matchId: number; from: "list" | "check" | "saved" };
+  /** The match's violations, opened from `from`; closing returns there. From
+   * check teams, a submit or the match going away while it is open is kept
+   * in `then` and applied on close, so the view (and a typed note) stays. */
+  | { screen: "violations"; matchId: number; from: "list" | "check" | "saved"; then?: "saved" | "gone" };
 
 /** Events after which the list reads who is scoring what again. */
 const STATUS_EVENTS = ["score_saved", "match_submitted", "match_viewers_changed", "match_phase_changed", "match_reset"];
@@ -49,6 +51,8 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<TeamworkState>({ screen: "list" });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   // The open match was deleted or marked not played: back on the list with a notice (spec §7).
   const [goneNotice, setGoneNotice] = useState(false);
   const matches = useScorerMatches(sessionId);
@@ -106,8 +110,17 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
         onScreen={(screen) => setState({ screen, matchId: openId })}
         onBack={toList}
         onViolations={() => setState({ screen: "violations", matchId: openId, from: "check" })}
-        onSubmitted={() => setState({ screen: "saved", matchId: openId })}
+        onSubmitted={() =>
+          setState((current) =>
+            current.screen === "violations" ? { ...current, then: "saved" } : { screen: "saved", matchId: openId }
+          )
+        }
         onGone={() => {
+          const current = stateRef.current;
+          if (current.screen === "violations") {
+            setState({ ...current, then: "gone" });
+            return;
+          }
           setGoneNotice(true);
           toList();
         }}
@@ -125,7 +138,13 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
           sessionId={sessionId}
           matchId={openId}
           canRecord={canRecord}
-          onClose={() => setState({ screen: "check", matchId: openId })}
+          onClose={() => {
+            if (state.then === "saved") setState({ screen: "saved", matchId: openId, stay: true });
+            else if (state.then === "gone") {
+              setGoneNotice(true);
+              toList();
+            } else setState({ screen: "check", matchId: openId });
+          }}
         />
       </>
     );

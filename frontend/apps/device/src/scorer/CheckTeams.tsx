@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { InspectionBadge, ViolationMarker, type TeamTotals, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
+import { violationsLabel } from "./violationsLabel";
 import { Unreachable } from "../deviceApi";
 import { useScorerT, type ScorerView } from "./useTeamworkData";
 
@@ -102,8 +103,8 @@ export function CheckTeams({
                     <span className="check-teams__number">{team.number}</span>
                     <span className="check-teams__name">{team.name}</span>
                     {totals?.get(team.id) && onViolations && (
-                      <button type="button" className="check-teams__marker" aria-label={t("scorer.violations")} onClick={onViolations}>
-                        <ViolationMarker summary={totals.get(team.id)!} t={sharedT} />
+                      <button type="button" className="check-teams__marker" aria-label={violationsLabel(t, [totals.get(team.id)])} onClick={onViolations}>
+                        <ViolationMarker summary={totals.get(team.id)!} t={sharedT} showCount />
                       </button>
                     )}
                     {status && status !== "passed" && <InspectionBadge status={status} t={sharedT} />}

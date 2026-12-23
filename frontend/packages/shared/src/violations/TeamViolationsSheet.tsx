@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InspectionItem } from "../inspection/types";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
@@ -47,10 +47,31 @@ interface Prompt {
 }
 
 const UNDO_MS = 5000;
+/** The server's refusal for a new entry with an archived type. */
+const ARCHIVED_DETAIL = "That type is archived.";
 
 function statusOf(error: unknown): number | null {
   const status = (error as { status?: unknown } | null)?.status;
   return typeof status === "number" ? status : null;
+}
+
+function detailOf(error: unknown): string | null {
+  const detail = (error as { body?: { detail?: unknown } | null } | null)?.body?.detail;
+  return typeof detail === "string" ? detail : null;
+}
+
+/** The button order: kept from when the sheet opened so a button never moves
+ * under the referee's finger. Archived types drop out and new ones go last. */
+function nextOrder(previous: number[] | null, types: ViolationType[], entries: ViolationEntry[]): number[] {
+  if (previous === null) return orderTypesByUse(types, entries).map((type) => type.id);
+  const active = types.filter((type) => !type.archived);
+  const activeIds = new Set(active.map((type) => type.id));
+  const kept = previous.filter((id) => activeIds.has(id));
+  const added = active
+    .filter((type) => !kept.includes(type.id))
+    .sort((a, b) => a.label.localeCompare(b.label))
+    .map((type) => type.id);
+  return [...kept, ...added];
 }
 
 function existingTypeOf(error: unknown): ViolationType | null {
@@ -69,6 +90,10 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [view, setView] = useState<"main" | "inspection">("main");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [order, setOrder] = useState<number[] | null>(null);
+  // One write at a time: a second tap while one is in flight does nothing.
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const reload = useCallback(async () => {
     try {
@@ -79,6 +104,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
       ]);
       setTypes(nextTypes);
       setEntries(nextEntries);
+      setOrder((previous) => nextOrder(previous, nextTypes, nextEntries));
       setNotes(nextNotes);
     } catch {
       setError(t("violations.loadFailed"));
@@ -97,22 +123,39 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const ordered = useMemo(() => orderTypesByUse(types, entries), [types, entries]);
+  const ordered = useMemo(() => {
+    const byId = new Map(types.map((type) => [type.id, type]));
+    return (order ?? []).flatMap((id) => {
+      const type = byId.get(id);
+      return type && !type.archived ? [type] : [];
+    });
+  }, [types, order]);
   const history = useMemo(() => entries.filter((e) => e.team_id === team.id), [entries, team.id]);
   const counts = useMemo(() => currentCounts(entries, team.id), [entries, team.id]);
   const teamLabel = team.number;
 
   /** Runs a write; true when it succeeded. A failure shows the retry message and changes nothing else. */
   async function attempt(write: () => Promise<void>): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       await write();
       onChanged();
       void reload();
       return true;
-    } catch {
-      setError(t("violations.notSaved"));
+    } catch (err) {
+      if (statusOf(err) === 422 && detailOf(err) === ARCHIVED_DETAIL) {
+        setError(ARCHIVED_DETAIL);
+        void reload();
+      } else {
+        setError(t("violations.notSaved"));
+      }
       return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
@@ -135,8 +178,10 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
   }
 
   async function makeMajor() {
-    if (!prompt) return;
+    if (!prompt || busyRef.current) return;
     const { escalation } = prompt;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       await api.record({
@@ -151,6 +196,9 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
         setError(t("violations.notSaved"));
         return;
       }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
     setPrompt(null);
     setToast(null);
@@ -219,7 +267,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
         <div className="violations-prompt" role="group">
           <p>{escalationText(prompt.escalation)}</p>
           <div className="violations-row">
-            <button type="button" className="violations-btn violations-btn--primary" onClick={() => void makeMajor()}>
+            <button type="button" className="violations-btn violations-btn--primary" disabled={busy} onClick={() => void makeMajor()}>
               {t("violations.escalation.makeMajor")}
             </button>
             <button type="button" className="violations-btn" onClick={() => setPrompt(null)}>
@@ -232,7 +280,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
       {toast ? (
         <div className="violations-toast" role="status">
           <span>{t("violations.undo.label", { type: toast.typeLabel })}</span>
-          <button type="button" className="violations-btn" onClick={undo}>
+          <button type="button" className="violations-btn" disabled={busy} onClick={undo}>
             {t("violations.undo.button")}
           </button>
         </div>
@@ -250,6 +298,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                 type="button"
                 data-testid="violation-type-button"
                 className="violations-btn violations-btn--type"
+                disabled={busy}
                 onClick={() => recordMinor(type)}
               >
                 {t("violations.match.minor", { label: type.label, count: counts.get(type.id) ?? 0, threshold: type.threshold })}
@@ -280,15 +329,17 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
           types={ordered}
           onSave={(typeId, note) => saveLevelForm(panel.kind === "major" ? "major" : "yellow_card", typeId, note)}
           onCancel={() => setPanel(null)}
+          busy={busy}
           t={t}
         />
       ) : null}
-      {panel?.kind === "newType" ? <NewTypeForm onSave={saveNewType} onCancel={() => setPanel(null)} t={t} /> : null}
+      {panel?.kind === "newType" ? <NewTypeForm onSave={saveNewType} onCancel={() => setPanel(null)} busy={busy} t={t} /> : null}
       {panel?.kind === "note" ? (
         <NoteForm
           initial=""
           onSave={(text) => attempt(async () => { await api.addNote(team.id, { text, match_id: matchId }); setPanel(null); })}
           onCancel={() => setPanel(null)}
+          busy={busy}
           t={t}
         />
       ) : null}
@@ -312,6 +363,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                   types={types.filter((ty) => !ty.archived || ty.id === entry.type_id)}
                   onSave={(body) => attempt(async () => { await api.update(entry.id, body); setPanel(null); })}
                   onCancel={() => setPanel(null)}
+                  busy={busy}
                   t={t}
                 />
               </li>
@@ -333,6 +385,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                     <button
                       type="button"
                       className="violations-btn violations-btn--danger"
+                      disabled={busy}
                       onClick={() => attempt(async () => { await api.remove(entry.id); setConfirmDelete(null); })}
                     >
                       {t("violations.form.deleteYes")}
@@ -370,6 +423,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                       initial={note.text}
                       onSave={(text) => attempt(async () => { await api.updateNote(note.id, { text }); setPanel(null); })}
                       onCancel={() => setPanel(null)}
+                      busy={busy}
                       t={t}
                     />
                   </li>
@@ -389,6 +443,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                         <button
                           type="button"
                           className="violations-btn violations-btn--danger"
+                          disabled={busy}
                           onClick={() => attempt(async () => { await api.removeNote(note.id); setConfirmDelete(null); })}
                         >
                           {t("violations.form.deleteYes")}
@@ -419,18 +474,19 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
 }
 
 function LevelForm({
-  level, types, onSave, onCancel, t,
+  level, types, onSave, onCancel, busy, t,
 }: {
   level: "major" | "yellow_card";
   types: ViolationType[];
   onSave: (typeId: number | null, note: string) => Promise<boolean>;
   onCancel: () => void;
+  busy: boolean;
   t: ScoresheetTranslate;
 }) {
   const [typeId, setTypeId] = useState<string>("");
   const [note, setNote] = useState("");
   const required = level === "major";
-  const canSave = !required || typeId !== "";
+  const canSave = (!required || typeId !== "") && !busy;
   return (
     <form
       className="violations-form"
@@ -466,9 +522,9 @@ function LevelForm({
   );
 }
 
-function NewTypeForm({ onSave, onCancel, t }: { onSave: (label: string) => Promise<boolean>; onCancel: () => void; t: ScoresheetTranslate }) {
+function NewTypeForm({ onSave, onCancel, busy, t }: { onSave: (label: string) => Promise<boolean>; onCancel: () => void; busy: boolean; t: ScoresheetTranslate }) {
   const [label, setLabel] = useState("");
-  const clean = label.trim();
+  const clean = busy ? "" : label.trim();
   return (
     <form
       className="violations-form"
@@ -493,9 +549,9 @@ function NewTypeForm({ onSave, onCancel, t }: { onSave: (label: string) => Promi
   );
 }
 
-function NoteForm({ initial, onSave, onCancel, t }: { initial: string; onSave: (text: string) => Promise<boolean>; onCancel: () => void; t: ScoresheetTranslate }) {
+function NoteForm({ initial, onSave, onCancel, busy, t }: { initial: string; onSave: (text: string) => Promise<boolean>; onCancel: () => void; busy: boolean; t: ScoresheetTranslate }) {
   const [text, setText] = useState(initial);
-  const clean = text.trim();
+  const clean = busy ? "" : text.trim();
   return (
     <form
       className="violations-form"
@@ -521,18 +577,19 @@ function NoteForm({ initial, onSave, onCancel, t }: { initial: string; onSave: (
 }
 
 function EditForm({
-  entry, types, onSave, onCancel, t,
+  entry, types, onSave, onCancel, busy, t,
 }: {
   entry: ViolationEntry;
   types: ViolationType[];
   onSave: (body: { level: ViolationLevel; type_id: number | null; note: string | null }) => Promise<boolean>;
   onCancel: () => void;
+  busy: boolean;
   t: ScoresheetTranslate;
 }) {
   const [level, setLevel] = useState<ViolationLevel>(entry.level);
   const [typeId, setTypeId] = useState(entry.type_id === null ? "" : String(entry.type_id));
   const [note, setNote] = useState(entry.note ?? "");
-  const canSave = level === "yellow_card" || typeId !== "";
+  const canSave = (level === "yellow_card" || typeId !== "") && !busy;
   return (
     <form
       className="violations-form"

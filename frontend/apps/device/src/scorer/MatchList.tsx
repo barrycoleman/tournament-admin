@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ViolationMarker, type TeamTotals } from "@tournament-admin/shared";
+import { violationsLabel } from "./violationsLabel";
 import type { Team } from "../display/api";
 import { isFinished, nextMatch, scheduleOrder, viewedByOther, type MatchStatus } from "./nextMatch";
 import { useScorerT, type ScorerMatch } from "./useTeamworkData";
@@ -73,12 +74,17 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
           </span>
         </button>
         {onViolations && (
-          <button type="button" className="scorer-button match-row__violations" aria-label={t("scorer.violations")} onClick={() => onViolations(match)}>
+          <button
+            type="button"
+            className="scorer-button match-row__violations"
+            aria-label={violationsLabel(t, match.alliances.flatMap((alliance) => alliance.team_ids).map((id) => totals?.get(id)))}
+            onClick={() => onViolations(match)}
+          >
             {match.alliances
               .flatMap((alliance) => alliance.team_ids)
               .map((id) => {
                 const row = totals?.get(id);
-                return row ? <ViolationMarker key={id} summary={row} t={sharedT} /> : null;
+                return row ? <ViolationMarker key={id} summary={row} t={sharedT} showCount /> : null;
               })}
             {t("scorer.violations")}
           </button>
