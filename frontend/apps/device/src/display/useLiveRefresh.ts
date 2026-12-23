@@ -22,6 +22,7 @@ const REFRESH: Record<string, readonly string[]> = {
   participation_changed: ["participants", "inspections"],
   finals_changed: ["finals", "matches"],
   sounds_changed: ["sounds"],
+  violations_changed: ["violations"],
   inspection_changed: ["inspections"],
   inspection_checklist_changed: ["inspections", "inspectionSettings"],
 };

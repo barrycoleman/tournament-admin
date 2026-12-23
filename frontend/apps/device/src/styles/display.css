@@ -51,7 +51,10 @@
 .team-band--fill { flex-direction: column; flex: 1; }
 .team-band--row .team-band__cell { font-size: 8vw; }
 .team-band--fill .team-band__cell { font-size: 14vw; }
-.team-band__cell { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0.5vw 1vw; }
+.team-band__cell { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0.5vw 1vw; position: relative; }
+/* The yellow card or dot beside a team number on a field TV; the shared marker is sized in em. */
+.team-band__violation { position: absolute; top: 1vw; right: 1.2vw; font-size: max(4vw, 28px); line-height: 1; }
+
 .team-band--row .team-band__cell + .team-band__cell { border-left: 0.15vw solid rgb(255 255 255 / 0.35); }
 .team-band--fill .team-band__cell + .team-band__cell { border-top: 0.15vw solid rgb(255 255 255 / 0.35); }
 /* A team that hasn't passed inspection: its status in a pill under its number. */

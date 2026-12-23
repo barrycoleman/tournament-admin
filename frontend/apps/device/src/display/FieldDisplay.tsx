@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { currentMatchForField, statusByTeam, useServerNow } from "@tournament-admin/shared";
-import { useFields, useInspections, useMatchFormat, useMatches, useRanks, useTeamsById } from "./api";
+import { useFields, useInspections, useMatchFormat, useMatches, useRanks, useTeamsById, useViolationSummaries } from "./api";
 import { InMatchView } from "./components/InMatchView";
 import { BottomBar, MatchFrame } from "./components/MatchFrame";
 import { ScreenNotice, WaitingForData } from "./components/ScreenFrame";
@@ -24,18 +24,21 @@ export function FieldDisplay({ sessionId, fieldId }: { sessionId: number; fieldI
   const ranks = useRanks(sessionId, current?.division_id ?? null);
   // Not waited for: the bands show without the marks until the statuses load.
   const inspection = statusByTeam(useInspections(sessionId).data);
+  // The current match's teams; the marker needs only their totals.
+  const violationTotals = useViolationSummaries(current ? current.alliances.flatMap((a) => a.team_ids) : []);
+  const violations = new Map((violationTotals.data ?? []).map((row) => [row.team_id, row]));
   const fieldName = fields.data?.find((f) => f.id === fieldId)?.name ?? "";
   if (!matches.data || !teams || !format.data) return <WaitingForData title={fieldName} />;
   const match = currentMatchForField(matches.data, fieldId);
   if (!match) return <ScreenNotice title={fieldName} text={t("display.fieldDone")} />;
-  if (match.phase !== "not_started") return <InMatchView match={match} sessionId={sessionId} now={now} />;
+  if (match.phase !== "not_started") return <InMatchView match={match} sessionId={sessionId} now={now} violations={violations} />;
   return (
     <MatchFrame
       className="field-next"
       bottom={<BottomBar title={matchTitle(t, match)} field={fieldName} end={<StartCountdown scheduledTime={match.scheduled_time} now={now} />} />}
     >
       {sideGroups(match, ranks).map((group) => (
-        <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="fill" inspection={inspection} />
+        <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="fill" inspection={inspection} violations={violations} />
       ))}
     </MatchFrame>
   );

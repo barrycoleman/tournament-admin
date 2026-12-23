@@ -17,6 +17,9 @@ test.describe.serial("referee violations on the tablets", () => {
   const teams: Record<string, number> = {};
   let referee: Page;
   let scorer: Page;
+  let fieldTv: Page;
+  let audienceTv: Page;
+  let match = 0;
   const api = (route: string) => `${server.apiUrl}${route}`;
 
   async function call(request: APIRequestContext, method: "get" | "post" | "put" | "patch" | "delete", route: string, data?: unknown) {
@@ -62,7 +65,7 @@ test.describe.serial("referee violations on the tablets", () => {
       teams[number] = (await call(request, "post", "/api/teams", { number, name: `Violation Team ${number}` })).id;
       await call(request, "post", `/api/sessions/${session}/participants`, { team_id: teams[number], checked_in: true });
     }
-    await call(request, "post", "/api/matches", {
+    match = (await call(request, "post", "/api/matches", {
       session_id: session,
       round_type: "qualification",
       match_number: 1,
@@ -71,7 +74,7 @@ test.describe.serial("referee violations on the tablets", () => {
         { station: "red", team_ids: [teams["881V"], teams["882V"]] },
         { station: "blue", team_ids: [teams["883V"], teams["884V"]] },
       ],
-    });
+    })).id;
     // The example game has an inspection checklist, so inspection is on.
     await call(request, "put", `/api/sessions/${session}/inspections/${teams["881V"]}`, {
       action: "partial",
@@ -142,5 +145,44 @@ test.describe.serial("referee violations on the tablets", () => {
     await referee.getByRole("textbox").fill("Arm loose last match");
     await referee.getByRole("button", { name: "Save", exact: true }).click();
     await expect(referee.getByText("Arm loose last match")).toBeVisible();
+  });
+
+  /** A 1280x720 display paired through the API and put in the field's field group or the audience group. */
+  async function pairTv(browser: Browser, request: APIRequestContext, name: string, kind: "field" | "audience") {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    await page.goto(`${server.baseUrl}/pair`);
+    const code = (await page.getByTestId("pairing-code").textContent())!.replace(" ", "");
+    const paired = await call(request, "post", "/api/devices/pair", { code, role: "display_device", name });
+    await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 });
+    const groups = (await call(request, "get", `/api/displays?session_id=${session}`)).groups as { id: number; kind: string }[];
+    const group = groups.find((g) => g.kind === kind)!;
+    if (kind === "audience") await call(request, "patch", `/api/displays/groups/${group.id}`, { screen: "in_match" });
+    await call(request, "put", "/api/displays/assignments", { session_id: session, device_id: paired.id, group_id: group.id });
+    return page;
+  }
+
+  test("a yellow card shows beside the team on the field TV's Next Match and In Match, and never on the audience TV", async ({ request, browser }) => {
+    fieldTv = await pairTv(browser, request, "Field TV", "field");
+    audienceTv = await pairTv(browser, request, "Audience TV", "audience");
+    await expect(fieldTv.getByTestId(`band-number-${teams["881V"]}`)).toBeVisible({ timeout: 15_000 });
+    // The earlier tests left 881V with a major (a dot, no card) and 884V clean.
+    await expect(fieldTv.getByTestId(`band-violation-${teams["881V"]}`).getByRole("img", { name: /violations?$/ })).toBeVisible({ timeout: 15_000 });
+    await expect(fieldTv.getByRole("img", { name: "Yellow card" })).toHaveCount(0);
+    await expect(fieldTv.getByTestId(`band-violation-${teams["884V"]}`)).toHaveCount(0);
+
+    await call(request, "post", "/api/violations", { team_id: teams["881V"], level: "yellow_card", match_id: match });
+    const marker = fieldTv.getByTestId(`band-violation-${teams["881V"]}`);
+    await expect(marker.getByRole("img", { name: "Yellow card" })).toBeVisible({ timeout: 15_000 });
+    await expect(fieldTv.getByRole("img", { name: "Yellow card" })).toHaveCount(1);
+    await expect(fieldTv.getByTestId(`band-violation-${teams["884V"]}`)).toHaveCount(0);
+
+    // Once the match is running, the field TV's In Match view keeps the marker; the audience's does not have one.
+    await call(request, "post", `/api/matches/${match}/start`, {});
+    await expect(fieldTv.getByTestId("clock")).toBeVisible({ timeout: 15_000 });
+    await expect(fieldTv.getByTestId(`band-violation-${teams["881V"]}`).getByRole("img", { name: "Yellow card" })).toBeVisible();
+    await expect(audienceTv.getByTestId("clock")).toBeVisible({ timeout: 15_000 });
+    await expect(audienceTv.getByTestId("band-red")).toBeVisible();
+    await expect(audienceTv.getByRole("img", { name: "Yellow card" })).toHaveCount(0);
+    await expect(audienceTv.getByTestId(/^band-violation-/)).toHaveCount(0);
   });
 });

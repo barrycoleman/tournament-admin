@@ -10,6 +10,7 @@ import {
   type InspectionList,
   type InspectionSettings,
   type LiveMatch,
+  type TeamTotals,
   type Moment,
   type SkillsSet,
   type SoundSlot,
@@ -280,6 +281,18 @@ export function useInspections(sessionId: number | null) {
 /** One team's inspection, with its ticks, notes and history. */
 export const useInspection = (sessionId: number, teamId: number) =>
   useJson<InspectionDetail>(["inspections", sessionId, teamId], paths.inspection(sessionId, teamId));
+
+/** Violation totals for the given teams (the field TV's markers); no request
+ * until there are teams. Kept live by `violations_changed`. */
+export function useViolationSummaries(teamIds: number[]) {
+  const fetchJson = useFetchJson();
+  const ids = [...teamIds].sort((a, b) => a - b);
+  return useQuery({
+    queryKey: ["violations", "summary", ids],
+    queryFn: () => fetchJson<TeamTotals[]>(`/api/violations/summary?team_ids=${ids.join(",")}`),
+    enabled: ids.length > 0,
+  });
+}
 
 export function useTeamsById(): Map<number, Team> | undefined {
   const teams = useTeams();

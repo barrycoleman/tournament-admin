@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { InspectionBadge, type InspectionStatus } from "@tournament-admin/shared";
+import { InspectionBadge, ViolationMarker, type InspectionStatus, type MarkerSummary } from "@tournament-admin/shared";
 import type { Team } from "../api";
 import type { Side } from "../logic/sides";
 import { FitText } from "./FitText";
@@ -14,12 +14,16 @@ export function TeamBand({
   teams,
   orientation,
   inspection = null,
+  violations = null,
 }: {
   side: Side;
   teamIds: number[];
   teams: Map<number, Team>;
   orientation: "row" | "fill";
   inspection?: Map<number, InspectionStatus> | null;
+  /** Violation totals by team, given only on a field's own TV (referee
+   * violations spec); absent, no marker shows. */
+  violations?: Map<number, MarkerSummary> | null;
 }) {
   const { t } = useTranslation();
   const badgeT = (key: string, options?: Record<string, unknown>) => String(t(key, options));
@@ -28,10 +32,17 @@ export function TeamBand({
       {teamIds.map((id) => {
         // A team missing from the list (not checked in yet) hasn't been inspected.
         const status = inspection ? (inspection.get(id) ?? "not_started") : undefined;
+        const summary = violations?.get(id);
+        const marked = summary !== undefined && summary.yellow_cards + summary.majors + summary.minors > 0;
         const flagged = status !== undefined && status !== "passed";
         return (
           <div key={id} className={flagged ? "team-band__cell team-band__cell--flagged" : "team-band__cell"}>
             <FitText testId={`band-number-${id}`}>{teams.get(id)?.number ?? ""}</FitText>
+            {marked && (
+              <span className="team-band__violation" data-testid={`band-violation-${id}`}>
+                <ViolationMarker summary={summary} t={badgeT} />
+              </span>
+            )}
             {flagged && (
               <span className="team-band__inspection" data-testid={`band-inspection-${id}`}>
                 <InspectionBadge status={status} t={badgeT} variant="tv" />

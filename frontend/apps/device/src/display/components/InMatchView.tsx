@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { COUNT_IN_PHASES, COUNT_IN_SECONDS, activeWindow, formatClock, remainingSeconds, type LiveMatch } from "@tournament-admin/shared";
+import { COUNT_IN_PHASES, COUNT_IN_SECONDS, activeWindow, formatClock, remainingSeconds, type LiveMatch, type MarkerSummary } from "@tournament-admin/shared";
 import { useFields, useMatchFormat, useRanks, useTeamsById, type Team } from "../api";
 import { groupScore, scoreGroups, sideGroups, type ScoreGroup } from "../logic/sides";
 import { matchTitle } from "../matchTitle";
@@ -21,7 +21,18 @@ function periodOf(phase: string): "autonomous" | "driver" | null {
 /** The match clock, shared by the field display and the audience's In Match
  * screen: the teams by side across the top, the clock filling the middle, and
  * the live totals either side of the match name in the bottom bar. */
-export function InMatchView({ match, sessionId, now }: { match: LiveMatch; sessionId: number; now: number }) {
+export function InMatchView({
+  match,
+  sessionId,
+  now,
+  violations = null,
+}: {
+  match: LiveMatch;
+  sessionId: number;
+  now: number;
+  /** Given only by a field's own TV; the audience's In Match screen passes nothing and shows no marker. */
+  violations?: Map<number, MarkerSummary> | null;
+}) {
   const { t } = useTranslation();
   const teams = useTeamsById() ?? NO_TEAMS;
   // Ranks only decide the sides of a score-chase run; they are never shown here.
@@ -94,7 +105,7 @@ export function InMatchView({ match, sessionId, now }: { match: LiveMatch; sessi
     >
       <div className="in-match__bands">
         {sideGroups(match, ranks).map((group) => (
-          <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="row" />
+          <TeamBand key={group.side} side={group.side} teamIds={group.teamIds} teams={teams} orientation="row" violations={violations} />
         ))}
       </div>
       <div className="in-match__centre">{clock}</div>
