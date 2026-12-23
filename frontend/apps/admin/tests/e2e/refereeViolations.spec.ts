@@ -236,9 +236,29 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByRole("button", { name: "Crossing the line 2 of 3" })).toBeVisible();
     await referee.getByRole("button", { name: "Crossing the line 2 of 3" }).click();
     await expect(bar(referee)).toContainText("3rd Crossing the line for 101A. Make it a major?");
-    await bar(referee).getByRole("button", { name: "Keep as minor" }).click();
-    await expect(bar(referee)).not.toContainText("Make it a major?");
-    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" })).toHaveClass(/violations-type--warn/);
+    // Leaving with the question open asks again, in a modal that blocks the page behind it.
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    const leave = referee.getByRole("alertdialog");
+    await expect(leave).toHaveText(/Crossing the line for 101A is at 3\/3\. Make it a major\?/);
+    const behind = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
+      return referee.evaluate(
+        ([x, y]) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit?.closest("dialog") ? "dialog" : hit?.outerHTML.slice(0, 80) ?? "nothing";
+        },
+        [box.x + box.width / 2, box.y + box.height / 2]
+      );
+    };
+    expect(await behind(referee.getByRole("button", { name: "Crossing the line 3 of 3" }))).toBe("dialog");
+    expect(await behind(referee.getByTestId("scorer-field-button"))).toBe("dialog");
+    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" }).click({ trial: true, timeout: 1000 })).rejects.toThrow();
+    await leave.getByRole("button", { name: "Stay" }).click();
+    await expect(leave).toHaveCount(0);
+    await expect(referee.getByRole("heading", { name: "Q1 · Field 1" })).toBeVisible();
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await leave.getByRole("button", { name: "Keep as minor" }).click();
+    await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
 
     await openMatchView(scorer);
     await expect(scorer.locator(".violations-bar")).toHaveText("Tap a team to see its history.");
@@ -252,7 +272,11 @@ test.describe.serial("referee violations on the tablets", () => {
   });
 
   test("the referee reads the team's inspection comment from the panel", async () => {
+    await openMatchView(referee);
     await teamRow(referee, "101A").click();
+    // The kept minor stays in the warning style, and the question is not asked again.
+    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" })).toHaveClass(/violations-type--warn/);
+    await expect(bar(referee)).not.toContainText("Make it a major?");
     await referee.getByRole("button", { name: "Inspection: Partial ›" }).click();
     await expect(referee.getByText("Left wheel is loose")).toBeVisible();
     await expect(referee.getByText("Robot fits inside the sizing box")).toBeVisible();

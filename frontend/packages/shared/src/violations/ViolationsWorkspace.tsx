@@ -381,19 +381,41 @@ function LeaveDialog({
   onKeepMinor(question: Question): void;
   onStay(): void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
+  const stayRef = useRef(onStay);
+  stayRef.current = onStay;
   useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    // A modal dialog sits in the top layer: its backdrop covers the whole page
+    // (top bar included) and the page behind takes no taps.
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else dialog.setAttribute("open", "");
     firstRef.current?.focus();
+    // Escape on a modal dialog is its cancel: that is Stay, never a close.
+    const cancel = (event: Event) => {
+      event.preventDefault();
+      stayRef.current();
+    };
+    dialog.addEventListener("cancel", cancel);
+    return () => {
+      dialog.removeEventListener("cancel", cancel);
+      if (dialog.open && typeof dialog.close === "function") dialog.close();
+    };
   }, []);
   const esc = question.escalation;
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       className="violations-leave"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="violations-leave-text"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
+          event.preventDefault();
           event.stopPropagation();
           onStay();
         }
@@ -424,6 +446,6 @@ function LeaveDialog({
           {t("violations.workspace.leave.stay")}
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

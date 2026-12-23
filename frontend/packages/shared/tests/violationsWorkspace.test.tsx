@@ -25,6 +25,18 @@ afterEach(async () => {
 });
 beforeEach(resetKeptMinors);
 
+// jsdom has <dialog> but not showModal()/close(): stand in with the open state, and count the calls.
+const showModal = vi.fn(function showModal(this: HTMLDialogElement) {
+  this.setAttribute("open", "");
+});
+beforeEach(() => {
+  showModal.mockClear();
+  HTMLDialogElement.prototype.showModal = showModal;
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+});
+
 const TYPES: ViolationType[] = [
   { id: 1, label: "Crossing the line", threshold: 3, source: "game", archived: false, use_count: 5 },
   { id: 2, label: "Contact", threshold: 2, source: "custom", archived: false, use_count: 1 },
@@ -304,7 +316,17 @@ describe("ViolationsWorkspace", () => {
     act(() => ref.current?.requestLeave(leave));
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent("Crossing the line for 103C is at 3/3. Make it a major?");
-    await click(within(dialog).getByRole("button", { name: "Stay" }));
+    // A real modal: the browser blocks the page behind it.
+    expect(dialog.tagName).toBe("DIALOG");
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole("button", { name: "Make it a major" })).toHaveFocus();
+    // Escape (the dialog's cancel) is Stay.
+    act(() => void dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    act(() => ref.current?.requestLeave(leave));
+    const reopened = screen.getByRole("alertdialog");
+    await click(within(reopened).getByRole("button", { name: "Stay" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(leave).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "← Matches" })).toBeInTheDocument();
