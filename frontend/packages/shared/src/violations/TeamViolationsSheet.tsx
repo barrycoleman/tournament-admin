@@ -3,7 +3,7 @@ import type { InspectionItem } from "../inspection/types";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
 import { InspectionReadOnly } from "./InspectionReadOnly";
-import { orderTypesByUse, ordinalSuffix } from "./order";
+import { currentCounts, orderTypesByUse, ordinalSuffix } from "./order";
 import type {
   Escalation,
   InspectionReadOnlyDetail,
@@ -99,6 +99,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
 
   const ordered = useMemo(() => orderTypesByUse(types, entries), [types, entries]);
   const history = useMemo(() => entries.filter((e) => e.team_id === team.id), [entries, team.id]);
+  const counts = useMemo(() => currentCounts(entries, team.id), [entries, team.id]);
   const teamLabel = team.number;
 
   /** Runs a write; true when it succeeded. A failure shows the retry message and changes nothing else. */
@@ -251,7 +252,7 @@ export function TeamViolationsSheet({ team, matchId, sessionId, canRecord, api, 
                 className="violations-btn violations-btn--type"
                 onClick={() => recordMinor(type)}
               >
-                {type.label}
+                {t("violations.match.minor", { label: type.label, count: counts.get(type.id) ?? 0, threshold: type.threshold })}
               </button>
             ))}
           </div>

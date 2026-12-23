@@ -169,7 +169,7 @@ describe("TeamViolationsSheet", () => {
   it("records a minor on tap, shows Undo, and Undo removes it", async () => {
     const api = stubApi();
     const { onChanged } = renderSheet(api);
-    fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
     await waitFor(() => expect(api.record).toHaveBeenCalledWith({ team_id: 7, level: "minor", type_id: 1, match_id: 5 }));
     expect(onChanged).toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
@@ -180,7 +180,7 @@ describe("TeamViolationsSheet", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       renderSheet(stubApi());
-      fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
       await screen.findByRole("button", { name: "Undo" });
       await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
       expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
@@ -189,12 +189,28 @@ describe("TeamViolationsSheet", () => {
     }
   });
 
+  it("shows the team's count against the threshold on each type button", async () => {
+    const api = stubApi({
+      listViolations: vi.fn().mockResolvedValue([
+        entry({ id: 5, type_id: 1, recorded_at: "2026-12-22T10:05:00Z" }),
+        entry({ id: 4, type_id: 1, recorded_at: "2026-12-22T10:04:00Z" }),
+        entry({ id: 3, type_id: 1, level: "major", recorded_at: "2026-12-22T10:03:00Z" }),
+        entry({ id: 2, type_id: 1, recorded_at: "2026-12-22T10:02:00Z" }),
+        entry({ id: 1, type_id: 2, team_id: 99 }),
+      ]),
+    });
+    renderSheet(api);
+    expect(await screen.findByRole("button", { name: "Crossing the line 2/3" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contact 0/2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delay 0/3" })).toBeInTheDocument();
+  });
+
   it("orders the type buttons by use this event", async () => {
     const api = stubApi({ listViolations: vi.fn().mockResolvedValue([entry({ id: 9, type_id: 3, team_id: 99 })]) });
     renderSheet(api);
-    await screen.findByRole("button", { name: "Delay" });
+    await screen.findByRole("button", { name: /^Delay/ });
     const names = screen.getAllByTestId("violation-type-button").map((b) => b.textContent);
-    expect(names).toEqual(["Delay", "Contact", "Crossing the line"]);
+    expect(names).toEqual(["Delay 0/3", "Contact 0/2", "Crossing the line 0/3"]);
   });
 
   it("prompts on escalation and Make it a major posts the count", async () => {
@@ -203,7 +219,7 @@ describe("TeamViolationsSheet", () => {
       .mockResolvedValueOnce({ violation: entry({ id: 52, level: "major" }), escalation: null });
     const api = stubApi({ record });
     renderSheet(api);
-    fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
     expect(await screen.findByText("3rd Crossing the line for 101A. Make it a major?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Make it a major" }));
     await waitFor(() =>
@@ -217,7 +233,7 @@ describe("TeamViolationsSheet", () => {
       violation: entry({ id: 51 }), escalation: { type_id: 1, type_label: "Crossing the line", count: 3, threshold: 3 },
     });
     renderSheet(stubApi({ record }));
-    fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Keep as minor" }));
     expect(screen.queryByText(/Make it a major\?/)).toBeNull();
     expect(record).toHaveBeenCalledTimes(1);
@@ -229,7 +245,7 @@ describe("TeamViolationsSheet", () => {
     });
     const api = stubApi({ record });
     renderSheet(api);
-    fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
     await screen.findByText(/Make it a major\?/);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(screen.queryByText(/Make it a major\?/)).toBeNull());
@@ -242,7 +258,7 @@ describe("TeamViolationsSheet", () => {
       .mockResolvedValueOnce({ violation: entry({ id: 51 }), escalation: { type_id: 1, type_label: "Crossing the line", count: 3, threshold: 3 } })
       .mockRejectedValueOnce(conflict);
     const { onChanged } = renderSheet(stubApi({ record }));
-    fireEvent.click(await screen.findByRole("button", { name: "Crossing the line" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Crossing the line/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Make it a major" }));
     await waitFor(() => expect(screen.queryByText(/Make it a major\?/)).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
@@ -331,7 +347,7 @@ describe("TeamViolationsSheet", () => {
     const api = stubApi({ listViolations: vi.fn().mockResolvedValue([entry({ id: 2 })]) });
     renderSheet(api, { canRecord: false });
     await screen.findByRole("list", { name: "History" });
-    for (const name of ["Crossing the line", "Major...", "Yellow card...", "New type", "Add note", "Edit", "Delete"]) {
+    for (const name of [/^Crossing the line/, "Major...", "Yellow card...", "New type", "Add note", "Edit", "Delete"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.getByRole("button", { name: "Inspection" })).toBeInTheDocument();
@@ -339,7 +355,7 @@ describe("TeamViolationsSheet", () => {
 
   it("hides Inspection without a session", async () => {
     renderSheet(stubApi(), { sessionId: null });
-    await screen.findByRole("button", { name: "Crossing the line" });
+    await screen.findByRole("button", { name: /^Crossing the line/ });
     expect(screen.queryByRole("button", { name: "Inspection" })).toBeNull();
   });
 
