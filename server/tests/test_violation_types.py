@@ -190,6 +190,8 @@ def test_game_types_none_cases(tmp_path, caplog):
         [{"key": "a", "label": "A"}, {"key": "a", "label": "B"}],
         [{"key": "a", "label": "x" * 61}],
         [{"key": "a b", "label": "A"}],
+        [{"key": "Crossing", "label": "A"}],
+        [{"key": "a-b", "label": "A"}],
         [{"key": "a", "label": "A", "threshold": 0}],
         [{"key": "a", "label": "A", "extra": 1}],
         [{"key": "a", "label": "A"}, {"key": "b", "label": " a "}],

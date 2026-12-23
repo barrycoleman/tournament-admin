@@ -973,6 +973,8 @@ def test_conformance_skips_absent_violation_types(tmp_path):
         "[{'key': 'a', 'label': 'A'}, {'key': 'a', 'label': 'B'}]",
         "[{'key': 'a', 'label': 'x' * 61}]",
         "[{'key': 'a', 'label': 'A', 'threshold': 21}]",
+        "[{'key': 'Upper', 'label': 'A'}]",
+        "[{'key': 'a-b', 'label': 'A'}]",
     ],
 )
 def test_conformance_rejects_bad_violation_types(tmp_path, literal):

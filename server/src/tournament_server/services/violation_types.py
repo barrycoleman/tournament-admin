@@ -20,7 +20,7 @@ from tournament_server.plugin_registry.loader import LoadedPlugin
 
 logger = logging.getLogger(__name__)
 
-KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+KEY_RE = re.compile(r"^[a-z0-9_]+$")
 MAX_LABEL_LENGTH = 60
 MIN_THRESHOLD = 1
 MAX_THRESHOLD = 20
@@ -46,7 +46,7 @@ def types_problem(value: Any) -> str | None:
             return "each entry must be a dict with 'key', 'label' and an optional 'threshold'"
         key, label = item["key"], item["label"]
         if not isinstance(key, str) or not KEY_RE.match(key):
-            return f"type key {key!r} must match ^[A-Za-z0-9_-]+$"
+            return f"type key {key!r} must match ^[a-z0-9_]+$"
         if key in keys:
             return f"duplicate type key {key!r}"
         keys.add(key)
