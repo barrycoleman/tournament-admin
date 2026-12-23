@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { InspectionStatus } from "../inspection/types";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
@@ -136,7 +137,32 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const lastRecorded = useRef<number | null>(null);
     const questionEntry = useRef<number | null>(null);
 
-    const typeState = useViolationTypes(api, canRecord);
+    // Narrow layout: one panel element for the workspace's life, placed right after the
+    // selected row. A team switch moves it rather than remounting the panel, so a save
+    // still in flight stays under the panel's one-write-at-a-time guard.
+    const narrow = layout === "narrow";
+    const [narrowPanel] = useState(() => {
+      const element = document.createElement("div");
+      element.className = "violations-workspace__panel";
+      return element;
+    });
+    // The selected team whose row a search has hidden: its panel goes too, until it shows again.
+    const [hiddenRowId, setHiddenRowId] = useState<number | null>(null);
+    // Called by the rows after each of their renders (so before this workspace's own
+    // layout effects, which focus the panel): puts the panel after the selected row.
+    function placeNarrowPanel() {
+      const row =
+        narrow && selectedId !== null
+          ? rootRef.current?.querySelector(`.violations-team-row[data-team-id="${selectedId}"]`)
+          : null;
+      if (!row) narrowPanel.remove();
+      else if (row.nextSibling !== narrowPanel) row.after(narrowPanel);
+      if (narrow && selectedId !== null) setHiddenRowId(row ? null : selectedId);
+    }
+    const panelElement = () => (narrow ? narrowPanel : panelRef.current);
+
+    // Read once per workspace (a scorer's panel needs the labels and thresholds too).
+    const typeState = useViolationTypes(api);
     const matchId = source.kind === "match" ? source.matchId : null;
     const view = barView(bar);
 
@@ -164,13 +190,13 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     useLayoutEffect(() => {
       if (!focusPanel.current) return;
       focusPanel.current = false;
-      panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+      panelElement()?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
     }, [selectedId]);
 
     // After a step back the closed part's focus is gone: put it on the panel heading.
     useLayoutEffect(() => {
       if (steppedBack === 0) return;
-      panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+      panelElement()?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
     }, [steppedBack]);
 
     // "Add note" for another team: open the form once that team's panel is showing.
@@ -184,7 +210,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       focusPanel.current = true;
       setSelectedId(teamId);
       if (teamId === selectedId) {
-        panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+        panelElement()?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
         focusPanel.current = false;
       }
     }
@@ -327,33 +353,27 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
         ? t("violations.workspace.hint.record", { team: selectedTeam.number })
         : t("violations.workspace.hint.chooseTeam");
 
-    const panel = (
-      <div className="violations-workspace__panel" ref={panelRef}>
-        {selectedTeam ? (
-          <TeamPanel
-            team={selectedTeam}
-            matchId={matchId}
-            sessionId={sessionId}
-            canRecord={canRecord}
-            api={api}
-            t={t}
-            formatTime={formatTime}
-            matchLabels={matchLabels}
-            inspectionStatus={inspection?.get(selectedTeam.id) ?? null}
-            onFeedback={onFeedback}
-            onEscalation={onEscalation}
-            onChanged={onChanged}
-            refreshKey={refreshKey}
-            liveKey={liveKey}
-            openNoteKey={openNoteKey}
-            typeState={canRecord ? typeState : undefined}
-            backRef={panelBack}
-          />
-        ) : (
-          <p className="violations-workspace__empty">{hint}</p>
-        )}
-      </div>
-    );
+    const teamPanel = selectedTeam ? (
+      <TeamPanel
+        team={selectedTeam}
+        matchId={matchId}
+        sessionId={sessionId}
+        canRecord={canRecord}
+        api={api}
+        t={t}
+        formatTime={formatTime}
+        matchLabels={matchLabels}
+        inspectionStatus={inspection?.get(selectedTeam.id) ?? null}
+        onFeedback={onFeedback}
+        onEscalation={onEscalation}
+        onChanged={onChanged}
+        refreshKey={refreshKey}
+        liveKey={liveKey}
+        openNoteKey={openNoteKey}
+        typeState={typeState}
+        backRef={panelBack}
+      />
+    ) : null;
 
     const title =
       source.kind === "match"
@@ -377,11 +397,17 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
                   teams={teams}
                   selectedId={selectedId}
                   onSelect={select}
-                  afterSelected={layout === "narrow" && selectedTeam ? panel : null}
+                  afterRender={placeNarrowPanel}
                   t={t}
                 />
               </div>
-              {layout === "wide" ? panel : null}
+              {narrow ? (
+                teamPanel && hiddenRowId !== selectedId ? createPortal(teamPanel, narrowPanel) : null
+              ) : (
+                <div className="violations-workspace__panel" ref={panelRef}>
+                  {teamPanel ?? <p className="violations-workspace__empty">{hint}</p>}
+                </div>
+              )}
             </>
           ) : null}
         </div>

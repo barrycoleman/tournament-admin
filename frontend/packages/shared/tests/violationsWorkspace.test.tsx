@@ -640,4 +640,57 @@ describe("ViolationsWorkspace", () => {
     await screen.findByRole("heading", { level: 3, name: "History" });
     expect(container.querySelector(".violations-panel__counts")).toHaveTextContent("No violations to warn about.");
   });
+
+  it("reads the types once for a scorer's workspace across team switches", async () => {
+    const api = stubApi();
+    await workspace(api, { canRecord: false, width: 768 });
+    for (const number of ["101A", "103C", "102B"]) {
+      await click(row(number));
+      await screen.findByRole("heading", { level: 3, name: "History" });
+    }
+    expect(api.listTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps one panel when narrow: switching team moves it under the new row without remounting it", async () => {
+    const api = stubApi();
+    const { container } = await workspace(api, { width: 768 });
+    await click(row("102B"));
+    const panel = container.querySelector(".violations-panel");
+    expect(panel).not.toBeNull();
+    await click(row("103C"));
+    expect(row("103C").nextElementSibling).toHaveClass("violations-workspace__panel");
+    expect(container.querySelector(".violations-panel")).toBe(panel);
+    expect(screen.getByRole("heading", { level: 2, name: "103C Torque Squad" })).toHaveFocus();
+  });
+
+  it("when narrow, a save still in flight after a team switch keeps the new team's pad busy", async () => {
+    const api = stubApi();
+    let answer!: (value: ViolationRecorded) => void;
+    api.record.mockImplementationOnce(() => new Promise<ViolationRecorded>((resolve) => (answer = resolve)));
+    await workspace(api, { width: 768 });
+    await click(row("102B"));
+    await tapType(/^Crossing the line 0 of 3/);
+    await click(row("101A"));
+    await screen.findByRole("heading", { level: 2, name: "101A Gearheads" });
+    for (const button of screen.getAllByTestId("violation-type-button")) expect(button).toBeDisabled();
+    await act(async () => answer({ violation: entry({ id: 60, team_id: 102 }), escalation: null }));
+    await waitFor(() => expect(screen.getAllByTestId("violation-type-button")[0]).toBeEnabled());
+  });
+
+  it("when narrow, a search that hides the selected team hides its panel; clearing it brings the panel back", async () => {
+    const source: WorkspaceSource = { kind: "teams", teams: TEAMS, totals: new Map() };
+    const { container } = await workspace(stubApi(), { source, width: 768 });
+    await click(row("102B"));
+    expect(row("102B").nextElementSibling).toHaveClass("violations-workspace__panel");
+    const search = screen.getByRole("searchbox", { name: "Search teams" });
+    await act(async () => {
+      fireEvent.change(search, { target: { value: "torque" } });
+    });
+    expect(container.querySelector(".violations-workspace__panel")).toBeNull();
+    await act(async () => {
+      fireEvent.change(search, { target: { value: "" } });
+    });
+    expect(row("102B").nextElementSibling).toHaveClass("violations-workspace__panel");
+    await screen.findByRole("heading", { level: 2, name: "102B Circuit Breakers" });
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { ScoresheetTranslate } from "../scoresheet";
 import { matchChips, type Chip } from "./rules";
 import type { MatchViolationsSummary, TeamSummary, TeamTotals, ViolationTeam } from "./types";
@@ -21,8 +21,9 @@ interface Props {
   teams: Map<number, ViolationTeam>;
   selectedId: number | null;
   onSelect(teamId: number): void;
-  /** Narrow layout: what goes directly after the selected row (its panel). */
-  afterSelected?: ReactNode;
+  /** Runs after every render of the rows (a search included), before paint: the workspace
+   * places the narrow layout's panel after the selected row here. */
+  afterRender?(): void;
   t: ScoresheetTranslate;
 }
 
@@ -65,9 +66,11 @@ function teamTitle(team: ViolationTeam, t: ScoresheetTranslate): string {
   return t("violations.sheet.title", { number: team.number, name: team.name }).trim();
 }
 
-/** The teams to pick from: a match's alliances, or a searchable list of every team. */
-export function TeamRows({ source, teams, selectedId, onSelect, afterSelected, t }: Props) {
+/** The teams to pick from: a match's alliances, or a searchable list of every team. In the
+ * narrow layout the workspace places the selected team's panel right after its row. */
+export function TeamRows({ source, teams, selectedId, onSelect, afterRender, t }: Props) {
   const [query, setQuery] = useState("");
+  useLayoutEffect(() => afterRender?.());
 
   function matchRow(team: ViolationTeam, summary: TeamSummary) {
     const chips = matchChips(summary);
@@ -79,23 +82,22 @@ export function TeamRows({ source, teams, selectedId, onSelect, afterSelected, t
     ].join(t("violations.workspace.row.separator"));
     const selected = team.id === selectedId;
     return (
-      <RowWithPanel key={team.id} after={selected ? afterSelected : null}>
-        <button
-          type="button"
-          className={`violations-team-row${selected ? " violations-team-row--selected" : ""}`}
-          aria-pressed={selected}
-          aria-label={name}
-          data-team-id={team.id}
-          onClick={() => onSelect(team.id)}
-        >
-          <span className="violations-team-row__title">{teamTitle(team, t)}</span>
-          <span className="violations-team-row__chips">
-            <ChipList chips={chips} t={t} />
-          </span>
-          {/* Always one line, so a note never changes the row's shape. */}
-          <span className="violations-team-row__note">{note ?? "\u00A0"}</span>
-        </button>
-      </RowWithPanel>
+      <button
+        key={team.id}
+        type="button"
+        className={`violations-team-row${selected ? " violations-team-row--selected" : ""}`}
+        aria-pressed={selected}
+        aria-label={name}
+        data-team-id={team.id}
+        onClick={() => onSelect(team.id)}
+      >
+        <span className="violations-team-row__title">{teamTitle(team, t)}</span>
+        <span className="violations-team-row__chips">
+          <ChipList chips={chips} t={t} />
+        </span>
+        {/* Always one line, so a note never changes the row's shape. */}
+        <span className="violations-team-row__note">{note ?? "\u00A0"}</span>
+      </button>
     );
   }
 
@@ -142,18 +144,17 @@ export function TeamRows({ source, teams, selectedId, onSelect, afterSelected, t
           const selected = team.id === selectedId;
           const totals = source.totals.get(team.id);
           return (
-            <RowWithPanel key={team.id} after={selected ? afterSelected : null}>
-              <button
-                type="button"
-                className={`violations-team-row${selected ? " violations-team-row--selected" : ""}`}
-                aria-pressed={selected}
-                data-team-id={team.id}
-                onClick={() => onSelect(team.id)}
-              >
-                <span className="violations-team-row__title">{teamTitle(team, t)}</span>
-                {totals ? <ViolationMarker summary={totals} t={t} showCount /> : null}
-              </button>
-            </RowWithPanel>
+            <button
+              key={team.id}
+              type="button"
+              className={`violations-team-row${selected ? " violations-team-row--selected" : ""}`}
+              aria-pressed={selected}
+              data-team-id={team.id}
+              onClick={() => onSelect(team.id)}
+            >
+              <span className="violations-team-row__title">{teamTitle(team, t)}</span>
+              {totals ? <ViolationMarker summary={totals} t={t} showCount /> : null}
+            </button>
           );
         })}
       </div>
@@ -161,12 +162,3 @@ export function TeamRows({ source, teams, selectedId, onSelect, afterSelected, t
   );
 }
 
-/** A row and, in the narrow layout, the selected team's panel as its next sibling. */
-function RowWithPanel({ children, after }: { children: ReactNode; after: ReactNode }) {
-  return (
-    <>
-      {children}
-      {after}
-    </>
-  );
-}
