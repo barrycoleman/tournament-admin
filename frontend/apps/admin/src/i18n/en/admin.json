@@ -1557,5 +1557,78 @@
       "makeActive": "Make a session active",
       "switchEvent": "Switch event"
     }
+  },
+  "violations": {
+    "marker": {
+      "yellowCard": "Yellow card",
+      "one": "1 violation",
+      "many": "{{n}} violations"
+    },
+    "close": "Close",
+    "match": {
+      "title": "{{match}} on {{field}}",
+      "record": "Record for {{team}}",
+      "major": "Major {{label}} x{{count}}",
+      "minor": "{{label}} {{count}}/{{threshold}}",
+      "noteCount": {
+        "one": "(1 note)",
+        "many": "({{n}} notes)"
+      },
+      "noViolations": "None"
+    },
+    "sheet": {
+      "title": "{{number}} {{name}}",
+      "loading": "Loading...",
+      "noTypes": "No violation types yet.",
+      "major": "Major...",
+      "yellowCard": "Yellow card...",
+      "newType": "New type",
+      "addNote": "Add note",
+      "inspection": "Inspection",
+      "history": "History",
+      "historyEmpty": "Nothing recorded yet.",
+      "notes": "Notes",
+      "back": "Back"
+    },
+    "level": {
+      "minor": "Minor",
+      "major": "Major",
+      "yellow_card": "Yellow card"
+    },
+    "form": {
+      "type": "Type",
+      "noType": "No type",
+      "chooseType": "Choose a type",
+      "note": "Note",
+      "label": "Label",
+      "level": "Level",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteConfirm": "Delete this entry?",
+      "deleteYes": "Yes, delete",
+      "keep": "Keep",
+      "recordedBy": "{{by}} at {{time}}"
+    },
+    "undo": {
+      "label": "Recorded {{type}}.",
+      "button": "Undo"
+    },
+    "loadFailed": "Could not load. Try again.",
+    "notSaved": "Not saved. Try again.",
+    "escalation": {
+      "prompt": "{{ordinal}} {{type}} for {{team}}. Make it a major?",
+      "makeMajor": "Make it a major",
+      "keepMinor": "Keep as minor"
+    },
+    "ordinal": "{{n}}{{suffix}}",
+    "inspection": {
+      "off": "Inspection is off.",
+      "ticked": "Ticked",
+      "unticked": "Not ticked",
+      "noNotes": "No notes.",
+      "notStarted": "Not started yet."
+    }
   }
 }

@@ -1554,5 +1554,78 @@
       "makeActive": "设为当前场次",
       "switchEvent": "切换赛事"
     }
+  },
+  "violations": {
+    "marker": {
+      "yellowCard": "黄牌",
+      "one": "1 项违规",
+      "many": "{{n}} 项违规"
+    },
+    "close": "关闭",
+    "match": {
+      "title": "{{match}}，{{field}}",
+      "record": "为 {{team}} 记录",
+      "major": "重大 {{label}} x{{count}}",
+      "minor": "{{label}} {{count}}/{{threshold}}",
+      "noteCount": {
+        "one": "（1 条备注）",
+        "many": "（{{n}} 条备注）"
+      },
+      "noViolations": "无"
+    },
+    "sheet": {
+      "title": "{{number}} {{name}}",
+      "loading": "加载中……",
+      "noTypes": "还没有违规类型。",
+      "major": "重大违规……",
+      "yellowCard": "黄牌……",
+      "newType": "新类型",
+      "addNote": "添加备注",
+      "inspection": "检查",
+      "history": "记录",
+      "historyEmpty": "还没有记录。",
+      "notes": "备注",
+      "back": "返回"
+    },
+    "level": {
+      "minor": "轻微",
+      "major": "重大",
+      "yellow_card": "黄牌"
+    },
+    "form": {
+      "type": "类型",
+      "noType": "无类型",
+      "chooseType": "选择类型",
+      "note": "备注",
+      "label": "名称",
+      "level": "级别",
+      "save": "保存",
+      "cancel": "取消",
+      "edit": "编辑",
+      "delete": "删除",
+      "deleteConfirm": "删除这条记录？",
+      "deleteYes": "是，删除",
+      "keep": "保留",
+      "recordedBy": "{{by}}，{{time}}"
+    },
+    "undo": {
+      "label": "已记录 {{type}}。",
+      "button": "撤销"
+    },
+    "loadFailed": "加载未成功，请重试。",
+    "notSaved": "保存未成功，请重试。",
+    "escalation": {
+      "prompt": "{{team}} 的 {{type}} 已是{{ordinal}}。要记为重大违规吗？",
+      "makeMajor": "记为重大违规",
+      "keepMinor": "保持轻微"
+    },
+    "ordinal": "第{{n}}次",
+    "inspection": {
+      "off": "本次赛事已关闭检查。",
+      "ticked": "已勾选",
+      "unticked": "未勾选",
+      "noNotes": "没有备注。",
+      "notStarted": "尚未开始。"
+    }
   }
 }
