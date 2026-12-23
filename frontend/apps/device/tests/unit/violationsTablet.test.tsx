@@ -118,6 +118,8 @@ describe("Match list markers and match view", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Violations" })[0]);
     await screen.findByText("Q2 on Field 1");
     expect(await screen.findByText("Crossing the line 2/3")).toBeInTheDocument();
+    expect(screen.getByText("RED")).toBeInTheDocument();
+    expect(screen.getByText("BLUE")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Record for/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "History" }).length).toBe(4);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

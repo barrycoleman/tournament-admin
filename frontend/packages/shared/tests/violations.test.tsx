@@ -154,6 +154,19 @@ describe("MatchViolationsView", () => {
     expect(screen.getByText("(2 notes)")).toBeInTheDocument();
     expect(screen.getByLabelText("Yellow card")).toBeInTheDocument();
   });
+  it("labels each alliance group when allianceLabels are given", () => {
+    const alliances = [...new Set(SUMMARY.teams.map((row) => row.alliance_id))];
+    render(
+      <MatchViolationsView
+        matchLabel="Q5" fieldName="Field 1" data={SUMMARY} canRecord
+        teamLabels={{ 10: "101A", 11: "102B", 12: "103C", 13: "104D" }}
+        allianceLabels={{ [alliances[0]]: "RED", [alliances[1]]: "BLUE" }}
+        onOpenTeam={vi.fn()} onClose={vi.fn()} t={t}
+      />,
+    );
+    expect(screen.getByText("RED")).toBeInTheDocument();
+    expect(screen.getByText("BLUE")).toBeInTheDocument();
+  });
   it("shows the add button only when canRecord and opens the team", () => {
     const open = renderView(true);
     fireEvent.click(screen.getByRole("button", { name: "Record for 102B" }));

@@ -4,7 +4,6 @@ import { buildExampleGamePluginZip } from "./fixtures/buildPluginZip";
 import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
 
 const PASSWORD = "referee-violations-e2e-pw";
-const SCREENSHOTS = "/tmp/claude-1000/s/397199649897/scratchpad";
 
 /** Referee violations on the tablets (referee violations spec): a referee
  * tablet and a scorer tablet paired in the device app, one field, one match,
@@ -96,12 +95,10 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
     await referee.getByRole("button", { name: "Crossing the line 2/3" }).click();
     await expect(referee.getByText("3rd Crossing the line for", { exact: false })).toBeVisible();
-    await referee.screenshot({ path: `${SCREENSHOTS}/referee-sheet.png` });
     await referee.getByRole("button", { name: "Make it a major" }).click();
     await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
     await referee.getByRole("button", { name: "Close", exact: true }).click();
     await expect(referee.getByText("Major Crossing the line x1")).toBeVisible();
-    await referee.screenshot({ path: `${SCREENSHOTS}/referee-match-view.png` });
   });
 
   test("a type added by the referee reaches the scorer tablet's view live, read-only", async () => {
@@ -118,7 +115,6 @@ test.describe.serial("referee violations on the tablets", () => {
 
     await expect(scorer.getByText("Holding 1/3")).toBeVisible({ timeout: 10_000 });
     await expect(scorer.getByRole("button", { name: /^Record for/ })).toHaveCount(0);
-    await scorer.screenshot({ path: `${SCREENSHOTS}/scorer-match-view.png` });
     // The scorer can still open history, which has no record buttons.
     await scorer.getByRole("button", { name: "History" }).first().click();
     await expect(scorer.getByRole("button", { name: "Add note" })).toHaveCount(0);

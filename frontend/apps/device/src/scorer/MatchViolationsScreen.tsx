@@ -54,6 +54,9 @@ export function MatchViolationsScreen({
   }
   const fieldName = match.field_id != null ? (fields ?? []).find((field) => field.id === match.field_id)?.name ?? "" : t("scorer.noField");
   const teamLabels = Object.fromEntries([...teams.values()].map((entry) => [entry.id, entry.number]));
+  const allianceLabels = Object.fromEntries(
+    match.alliances.map((alliance) => [alliance.id, t(`scoring.station.${alliance.station}`, { defaultValue: alliance.station }).toUpperCase()])
+  );
   return (
     <section className="scorer-flow" data-testid="violations-match">
       <MatchViolationsView
@@ -61,6 +64,7 @@ export function MatchViolationsScreen({
         fieldName={fieldName}
         data={data}
         teamLabels={teamLabels}
+        allianceLabels={allianceLabels}
         canRecord={canRecord}
         onOpenTeam={setTeamId}
         onClose={onClose}

@@ -8,13 +8,15 @@ interface Props {
   data: MatchViolationsSummary;
   /** Team id to its number, for the row heading. */
   teamLabels: Record<number, string>;
+  /** Alliance id to its heading (for example RED), shown above that alliance's rows. */
+  allianceLabels?: Record<number, string>;
   canRecord: boolean;
   onOpenTeam: (teamId: number) => void;
   onClose: () => void;
   t: ScoresheetTranslate;
 }
 
-export function MatchViolationsView({ matchLabel, fieldName, data, teamLabels, canRecord, onOpenTeam, onClose, t }: Props) {
+export function MatchViolationsView({ matchLabel, fieldName, data, teamLabels, allianceLabels, canRecord, onOpenTeam, onClose, t }: Props) {
   const alliances = [...new Set(data.teams.map((row) => row.alliance_id))];
   return (
     <section className="violations-match">
@@ -25,7 +27,8 @@ export function MatchViolationsView({ matchLabel, fieldName, data, teamLabels, c
         </button>
       </header>
       {alliances.map((allianceId) => (
-        <ul key={allianceId} className="violations-match__alliance">
+        <ul key={allianceId} className="violations-match__alliance" aria-label={allianceLabels?.[allianceId]}>
+          {allianceLabels?.[allianceId] ? <li className="violations-match__alliance-label">{allianceLabels[allianceId]}</li> : null}
           {data.teams
             .filter((row) => row.alliance_id === allianceId)
             .map(({ team_id, summary }) => {

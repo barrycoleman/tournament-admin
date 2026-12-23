@@ -1879,3 +1879,4 @@
 .violations-inspection__items li { display: flex; gap: var(--space-2); align-items: baseline; }
 .violations-inspection__items li.is-unticked { opacity: 0.75; }
 .violations-inspection__state { font-size: 0.85em; opacity: 0.8; }
+.violations-match__alliance-label { font-weight: 800; letter-spacing: 0.05em; list-style: none; }
