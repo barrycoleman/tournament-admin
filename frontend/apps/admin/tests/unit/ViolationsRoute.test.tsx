@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
@@ -193,6 +194,28 @@ describe("Violations page", () => {
     expect(await within(dialog).findByRole("button", { name: /^Crossing the line 0 of 3$/ })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("the Teams dialog over the page shares the page's live connection: one socket, not two", async () => {
+    const open = new Set<symbol>();
+    vi.mocked(useRealtimeChannel).mockImplementation((({ enabled = true }: { enabled?: boolean }) => {
+      // Stands in for the socket: counts the channels mounted with enabled on.
+      useEffect(() => {
+        if (!enabled) return undefined;
+        const id = Symbol();
+        open.add(id);
+        return () => void open.delete(id);
+      }, [enabled]);
+      return { connected: true };
+    }) as never);
+    renderPage();
+    await screen.findByRole("table", { name: "Entries" });
+    expect(open.size).toBe(1);
+    openTab("Teams");
+    fireEvent.click(within(await screen.findByRole("table", { name: "Team totals" })).getByRole("button", { name: "103C" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await within(dialog).findByRole("heading", { name: "103C Torque Squad", level: 2 });
+    expect(open.size).toBe(1);
   });
 
   it("filters narrow the list by team, level, type and session", async () => {

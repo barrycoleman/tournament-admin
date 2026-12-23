@@ -38,11 +38,13 @@ export function useViolationsChanged(): () => void {
 }
 
 /** Refetches on the server's violation events from the active-session channel;
- * returns whether that channel is connected. */
-export function useViolationsLive(): { connected: boolean } {
+ * returns whether that channel is connected. `enabled: false` opens nothing (a host
+ * that already listens passes its own state down). */
+export function useViolationsLive(enabled = true): { connected: boolean } {
   const changed = useViolationsChanged();
   return useRealtimeChannel({
     path: "/ws/active-session",
+    enabled,
     onEvent: (event: RealtimeEvent) => {
       if (event.event === "violations_changed" || event.event === "violation_types_changed") changed();
     },
@@ -94,7 +96,7 @@ export function useSessionContext(sessionId: number | null) {
 export function useViolationsAdmin(matchId: number | null = null) {
   const api = useViolationsApi();
   const changed = useViolationsChanged();
-  useViolationsLive();
+  const { connected } = useViolationsLive();
 
   const entries = useQuery({
     queryKey: [...ROOT, "entries", matchId],
@@ -144,6 +146,8 @@ export function useViolationsAdmin(matchId: number | null = null) {
     matches,
     notes,
     failed: entries.isError || types.isError || teams.isError,
+    /** The page's live connection, which a dialog over it shares. */
+    connected,
     updateEntry,
     deleteEntry,
     updateNote,

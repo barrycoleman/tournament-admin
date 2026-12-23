@@ -27,11 +27,15 @@ function WorkspaceModal({
   source,
   sessionId,
   initialTeamId = null,
+  hostConnected,
   onClose,
 }: {
   source: WorkspaceSource | null;
   sessionId: number | null;
   initialTeamId?: number | null;
+  /** The host page's live connection when it already listens for violation events
+   * (the Violations page); without it the dialog opens its own. */
+  hostConnected?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -39,7 +43,8 @@ function WorkspaceModal({
   const api = useViolationsApi();
   const onChanged = useViolationsChanged();
   const formatTime = useViolationTimeFormat();
-  const { connected } = useViolationsLive();
+  const own = useViolationsLive(hostConnected === undefined);
+  const connected = hostConnected ?? own.connected;
   const headingId = useId();
   const workspace = useRef<ViolationsWorkspaceHandle>(null);
   const teams = useTeamsById().byId;
@@ -119,12 +124,15 @@ export function TeamsViolationsDialog({
   teamId,
   sessionId,
   totals,
+  connected,
   onClose,
 }: {
   teamId: number;
   /** The active session, for the inspection link; null hides it. */
   sessionId: number | null;
   totals: TeamTotals[] | undefined;
+  /** The Violations page's live connection: the dialog shares it rather than opening another. */
+  connected: boolean;
   onClose: () => void;
 }) {
   const teamList = useTeamsById().list;
@@ -136,5 +144,13 @@ export function TeamsViolationsDialog({
     return { kind: "teams", teams: sorted, totals: new Map((totals ?? []).map((row) => [row.team_id, row])) };
   }, [teamList, totals]);
 
-  return <WorkspaceModal source={source} sessionId={sessionId} initialTeamId={teamId} onClose={onClose} />;
+  return (
+    <WorkspaceModal
+      source={source}
+      sessionId={sessionId}
+      initialTeamId={teamId}
+      hostConnected={connected}
+      onClose={onClose}
+    />
+  );
 }

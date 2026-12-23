@@ -128,6 +128,7 @@ export function ViolationsRoute() {
           teamId={teamDialog}
           sessionId={activeSessionId}
           totals={data.totals}
+          connected={data.connected}
           onClose={() => setTeamDialog(null)}
         />
       )}
