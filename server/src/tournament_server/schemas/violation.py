@@ -23,6 +23,7 @@ class ViolationTypeRead(BaseModel):
     threshold: int
     source: str
     archived: bool
+    use_count: int = 0
 
 
 class ViolationTypeCreate(BaseModel):
@@ -183,3 +184,4 @@ class TeamTotals(BaseModel):
     yellow_cards: int
     majors: int
     minors: int
+    current_minors: int

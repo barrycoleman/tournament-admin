@@ -17,9 +17,9 @@ import { t } from "./violationsT";
 afterEach(cleanup);
 
 const TYPES: ViolationType[] = [
-  { id: 1, label: "Crossing the line", threshold: 3, source: "game", archived: false },
-  { id: 2, label: "Contact", threshold: 2, source: "custom", archived: false },
-  { id: 3, label: "Delay", threshold: 3, source: "custom", archived: false },
+  { id: 1, label: "Crossing the line", threshold: 3, source: "game", archived: false, use_count: 0 },
+  { id: 2, label: "Contact", threshold: 2, source: "custom", archived: false, use_count: 0 },
+  { id: 3, label: "Delay", threshold: 3, source: "custom", archived: false, use_count: 0 },
 ];
 const TEAM = { id: 7, number: "101A", name: "Rockets" };
 
@@ -71,15 +71,15 @@ function renderSheet(api: ViolationsApi, extra: { canRecord?: boolean; sessionId
 
 describe("ViolationMarker", () => {
   it("renders nothing for all zeros", () => {
-    const { container } = render(<ViolationMarker summary={{ yellow_cards: 0, majors: 0, minors: 0 }} t={t} />);
+    const { container } = render(<ViolationMarker summary={{ yellow_cards: 0, majors: 0, current_minors: 0 }} t={t} />);
     expect(container).toBeEmptyDOMElement();
   });
   it("shows a yellow card glyph when there is a yellow card", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 1, majors: 2, minors: 3 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 1, majors: 2, current_minors: 3 }} t={t} />);
     expect(screen.getByLabelText("Yellow card")).toBeInTheDocument();
   });
   it("shows a dot with the count otherwise", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, minors: 2 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} />);
     expect(screen.getByLabelText("3 violations")).toBeInTheDocument();
   });
 });
@@ -289,7 +289,7 @@ describe("TeamViolationsSheet", () => {
   });
 
   it("New type saves the type then records a minor", async () => {
-    const created: ViolationType = { id: 9, label: "Spinning", threshold: 3, source: "custom", archived: false };
+    const created: ViolationType = { id: 9, label: "Spinning", threshold: 3, source: "custom", archived: false, use_count: 0 };
     const api = stubApi({ createType: vi.fn().mockResolvedValue(created) });
     renderSheet(api);
     fireEvent.click(await screen.findByRole("button", { name: "New type" }));
@@ -463,7 +463,7 @@ describe("final review fixes", () => {
   });
 
   it("appends a new type at the end", async () => {
-    const created: ViolationType = { id: 9, label: "Abc", threshold: 3, source: "custom", archived: false };
+    const created: ViolationType = { id: 9, label: "Abc", threshold: 3, source: "custom", archived: false, use_count: 0 };
     const listTypes = vi.fn().mockResolvedValueOnce(TYPES).mockResolvedValue([...TYPES, created]);
     const api = stubApi({ listTypes, createType: vi.fn().mockResolvedValue(created) });
     renderSheet(api);
@@ -491,11 +491,11 @@ describe("final review fixes", () => {
 
 describe("ViolationMarker showCount", () => {
   it("shows the number beside the dot when showCount", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, minors: 2 }} t={t} showCount />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} showCount />);
     expect(screen.getByLabelText("3 violations")).toHaveTextContent("3");
   });
   it("stays a plain dot without showCount", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, minors: 2 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} />);
     expect(screen.getByLabelText("3 violations")).toHaveTextContent("");
   });
 });

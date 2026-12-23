@@ -8,6 +8,8 @@ export interface ViolationType {
   threshold: number;
   source: "game" | "custom";
   archived: boolean;
+  /** Minor and major entries of this type across all teams; yellow cards never count. */
+  use_count: number;
 }
 
 export interface ViolationEntry {
@@ -111,6 +113,8 @@ export interface TeamTotals {
   yellow_cards: number;
   majors: number;
   minors: number;
+  /** Minors since the team's latest major of each type, summed over types. */
+  current_minors: number;
 }
 
 export interface ViolationTypeCreate {
@@ -122,7 +126,7 @@ export interface ViolationTypeCreate {
 export interface MarkerSummary {
   yellow_cards: number;
   majors: number;
-  minors: number;
+  current_minors: number;
 }
 
 /** What the inspection view needs of the per-team inspection detail. */

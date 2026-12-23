@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tournament_server.auth import Caller as AuthCaller, get_caller, require_admin
@@ -43,13 +43,14 @@ _CHANGE_ROLES = ("admin", "referee", "scorer", "display_device")
 DUPLICATE_DETAIL = "That type already exists."
 
 
-def type_read(row: ViolationType) -> ViolationTypeRead:
+def type_read(row: ViolationType, use_count: int = 0) -> ViolationTypeRead:
     return ViolationTypeRead(
         id=row.id,
         label=row.label,
         threshold=row.threshold,
         source=row.source,
         archived=row.archived_at is not None,
+        use_count=use_count,
     )
 
 
@@ -76,7 +77,14 @@ def list_violation_types(
         query = query.where(ViolationType.archived_at.is_(None))
     rows = db.execute(query).scalars().all()
     rows.sort(key=lambda r: (r.label.casefold(), r.id))
-    return [type_read(r) for r in rows]
+    counts = dict(
+        db.execute(
+            select(Violation.type_id, func.count())
+            .where(Violation.level.in_(("minor", "major")), Violation.type_id.is_not(None))
+            .group_by(Violation.type_id)
+        ).all()
+    )
+    return [type_read(r, counts.get(r.id, 0)) for r in rows]
 
 
 @router.post("/violation-types", status_code=201, response_model=ViolationTypeRead)
@@ -132,7 +140,12 @@ def update_violation_type(
         db.commit()
     db.refresh(row)
     _types_changed(request)
-    return type_read(row)
+    use_count = db.scalar(
+        select(func.count())
+        .select_from(Violation)
+        .where(Violation.type_id == row.id, Violation.level.in_(("minor", "major")))
+    )
+    return type_read(row, use_count or 0)
 
 
 def broadcast_violations_changed(app, team_ids: list[int]) -> None:

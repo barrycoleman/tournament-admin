@@ -28,7 +28,7 @@ describe("TeamBand", () => {
     expect(screen.getByTestId("band-inspection-2")).toHaveTextContent("Not inspected");
   });
   it("shows the yellow-card marker beside a team with a yellow card and nothing for a clean team", () => {
-    const violations = new Map([[1, { yellow_cards: 1, majors: 0, minors: 0 }]]);
+    const violations = new Map([[1, { yellow_cards: 1, majors: 0, current_minors: 0 }]]);
     render(<TeamBand side="red" teamIds={[1, 2]} teams={teams} orientation="fill" violations={violations} />);
     const marked = screen.getByTestId("band-violation-1");
     expect(marked).toHaveClass("team-band__violation");
@@ -36,7 +36,7 @@ describe("TeamBand", () => {
     expect(screen.queryByTestId("band-violation-2")).not.toBeInTheDocument();
   });
   it("shows no marker for an all-zero summary, or when no violations map is given", () => {
-    const zero = new Map([[1, { yellow_cards: 0, majors: 0, minors: 0 }]]);
+    const zero = new Map([[1, { yellow_cards: 0, majors: 0, current_minors: 0 }]]);
     const { rerender } = render(<TeamBand side="red" teamIds={[1]} teams={teams} orientation="row" violations={zero} />);
     expect(screen.queryByTestId("band-violation-1")).not.toBeInTheDocument();
     rerender(<TeamBand side="red" teamIds={[1]} teams={teams} orientation="row" />);

@@ -51,9 +51,9 @@ function serve() {
     if (url === "/api/event/match-format") return json({ game_model: "head_to_head", autonomous_seconds: 15, driver_seconds: 105 });
     if (url === "/api/scores?session_id=1") return json([]);
     if (url === "/api/violations/summary")
-      return json([{ team_id: 1, yellow_cards: 0, majors: 0, minors: 2 }, { team_id: 2, yellow_cards: 1, majors: 0, minors: 0 }]);
+      return json([{ team_id: 1, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2 }, { team_id: 2, yellow_cards: 1, majors: 0, minors: 0, current_minors: 0 }]);
     if (url === "/api/matches/2/violations-summary") return json(MATCH_SUMMARY);
-    if (url === "/api/violation-types") return json([{ id: 5, label: "Crossing the line", threshold: 3, source: "game", archived: false }]);
+    if (url === "/api/violation-types") return json([{ id: 5, label: "Crossing the line", threshold: 3, source: "game", archived: false, use_count: 0 }]);
     if (url.startsWith("/api/violations")) return json([]);
     if (/^\/api\/teams\/\d+\/notes$/.test(url)) return json([]);
     return json({ detail: "Not found" }, 404);

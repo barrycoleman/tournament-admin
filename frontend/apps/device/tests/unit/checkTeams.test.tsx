@@ -130,8 +130,8 @@ describe("CheckTeams inspection", () => {
 describe("CheckTeams violation markers", () => {
   it("shows each team's count in its marker and in the button's label", () => {
     const totals = new Map([
-      [11, { team_id: 11, yellow_cards: 0, majors: 1, minors: 1 }],
-      [12, { team_id: 12, yellow_cards: 1, majors: 0, minors: 0 }],
+      [11, { team_id: 11, yellow_cards: 0, majors: 1, minors: 1, current_minors: 1 }],
+      [12, { team_id: 12, yellow_cards: 1, majors: 0, minors: 0, current_minors: 0 }],
     ]);
     renderCheck({ totals, onViolations: () => {} });
     expect(screen.getByRole("button", { name: "Violations (2)" })).toHaveTextContent("2");

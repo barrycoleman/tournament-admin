@@ -33,7 +33,7 @@ export function TeamBand({
         // A team missing from the list (not checked in yet) hasn't been inspected.
         const status = inspection ? (inspection.get(id) ?? "not_started") : undefined;
         const summary = violations?.get(id);
-        const marked = summary !== undefined && summary.yellow_cards + summary.majors + summary.minors > 0;
+        const marked = summary !== undefined && summary.yellow_cards + summary.majors + summary.current_minors > 0;
         const flagged = status !== undefined && status !== "passed";
         return (
           <div key={id} className={flagged ? "team-band__cell team-band__cell--flagged" : "team-band__cell"}>

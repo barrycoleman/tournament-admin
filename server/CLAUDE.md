@@ -518,9 +518,13 @@ Unknown team, match, type, violation or note is a 404.
   count}]`, `yellow_cards`, `latest_note`, `note_count`; lists ordered by
   label.
 - `GET /api/violations/summary?team_ids=1,2` (all teams if omitted):
-  `[{team_id, yellow_cards, majors, minors}]` totals.
+  `[{team_id, yellow_cards, majors, minors, current_minors}]` totals
+  (`current_minors`: per type, minors since the team's latest major of that
+  type, summed).
 - `GET/POST /api/teams/{id}/notes`, `PATCH/DELETE /api/team-notes/{id}`.
-- Types: `GET/POST /api/violation-types`, `PATCH /{id}` (admin).
+- Types: `GET/POST /api/violation-types`, `PATCH /{id}` (admin); each carries
+  `use_count` (minor and major entries of that type, all teams; yellow cards
+  never count).
 
 **Permissions.** Read: admin and paired scorer or referee devices; the totals
 summary also allows `display_device` (`device_auth.require_violation_summary_reader`).

@@ -41,7 +41,7 @@ export function MatchViolationsView({ matchLabel, fieldName, data, teamLabels, a
                     summary={{
                       yellow_cards: summary.yellow_cards,
                       majors: summary.majors.reduce((sum, m) => sum + m.count, 0),
-                      minors: summary.minors.reduce((sum, m) => sum + m.total, 0),
+                      current_minors: summary.minors.reduce((sum, m) => sum + m.count, 0),
                     }}
                     t={t}
                   />

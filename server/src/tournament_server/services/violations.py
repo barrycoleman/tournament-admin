@@ -193,12 +193,24 @@ def match_summary(
 
 def team_totals(db: Session, team_ids: list[int]) -> list[TeamTotals]:
     counts = {t: [0, 0, 0] for t in team_ids}  # yellow, major, minor
+    entries: dict[int, list[Entry]] = {t: [] for t in team_ids}
     if team_ids:
         for row in db.execute(select(Violation).where(Violation.team_id.in_(team_ids))).scalars():
             slot = {"yellow_card": 0, "major": 1, "minor": 2}[row.level]
             counts[row.team_id][slot] += 1
+            entries[row.team_id].append(Entry(row.level, row.type_id, row.recorded_at, row.id))
     return [
-        TeamTotals(team_id=t, yellow_cards=c[0], majors=c[1], minors=c[2]) for t, c in counts.items()
+        TeamTotals(
+            team_id=t,
+            yellow_cards=c[0],
+            majors=c[1],
+            minors=c[2],
+            current_minors=sum(
+                violation_rules.count_since_major(entries[t], type_id)
+                for type_id in {e.type_id for e in entries[t] if e.type_id is not None}
+            ),
+        )
+        for t, c in counts.items()
     ]
 
 

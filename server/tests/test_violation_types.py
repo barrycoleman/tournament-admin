@@ -251,3 +251,24 @@ def test_unarchive_with_active_duplicate_label_is_409(client):
     assert response.status_code == 409
     assert response.json()["type"]["id"] == second["id"]
     assert len(_list(client)) == 1
+
+
+def test_types_carry_use_count(client):
+    from device_helpers import paired_device
+    from live_helpers import scoring_setup
+
+    data = scoring_setup(client)
+    ref = paired_device(client, "referee", "Ref One")["headers"]
+    types = {t["label"]: t for t in client.get("/api/violation-types").json()}
+    crossing = types["Crossing the line"]["id"]
+    team = data["teams"][0]
+    for level, type_id in (("minor", crossing), ("minor", crossing), ("major", crossing), ("yellow_card", None)):
+        body = {"team_id": data["teams"][1] if level == "major" else team, "level": level, "type_id": type_id}
+        assert client.post("/api/violations", json=body, headers=ref).status_code == 201
+    types = {t["label"]: t for t in client.get("/api/violation-types").json()}
+    assert types["Crossing the line"]["use_count"] == 3
+    assert types["Pinning"]["use_count"] == 0
+    created = client.post("/api/violation-types", json={"label": "Starting early"}, headers=ref).json()
+    assert created["use_count"] == 0
+    patched = client.patch(f"/api/violation-types/{crossing}", json={"threshold": 4}).json()
+    assert patched["use_count"] == 3

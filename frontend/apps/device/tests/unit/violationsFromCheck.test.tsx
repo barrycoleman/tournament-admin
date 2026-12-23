@@ -45,7 +45,7 @@ function serve() {
     if (url === "/api/violations/summary") return json([]);
     if (url === "/api/matches/2/violations-summary")
       return json({ match_id: 2, teams: [1, 2, 3, 4].map((id) => ({ alliance_id: id < 3 ? 21 : 22, team_id: id, summary: emptySummary(id) })) });
-    if (url === "/api/violation-types") return json([{ id: 5, label: "Crossing the line", threshold: 3, source: "game", archived: false }]);
+    if (url === "/api/violation-types") return json([{ id: 5, label: "Crossing the line", threshold: 3, source: "game", archived: false, use_count: 0 }]);
     if (url.startsWith("/api/violations")) return json([]);
     if (/^\/api\/teams\/\d+\/notes$/.test(url)) return json([]);
     return json({ detail: "Not found" }, 404);

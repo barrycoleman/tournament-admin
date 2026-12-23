@@ -19,7 +19,7 @@ export function ViolationMarker({ summary, t, showCount = false }: Props) {
       </span>
     );
   }
-  const n = summary.majors + summary.minors;
+  const n = summary.majors + summary.current_minors;
   if (n === 0) return null;
   return (
     <span
