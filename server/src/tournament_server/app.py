@@ -21,6 +21,7 @@ from tournament_server.models.event import Event
 from tournament_server.services.attempt_limiter import AttemptLimiter, TooManyAttempts
 from tournament_server.services.backups import BackupManager, run_interval
 from tournament_server.services.displays import ensure_all_groups
+from tournament_server.services.violation_types import ensure_game_types
 from tournament_server.services.match_viewers import MatchViewers
 from tournament_server.services.pairing import PairingStore
 from tournament_server.services.role_credentials import backfill_role_credentials
@@ -45,6 +46,7 @@ from tournament_server.routers import (
     fields,
     finals,
     inspections,
+    violations,
     matches,
     pairing,
     participation,
@@ -148,6 +150,19 @@ async def _recover_in_flight_matches(app: FastAPI) -> None:
                 )
     finally:
         db.close()
+
+
+def _ensure_current_game_types(app: FastAPI, session_factory) -> None:
+    """Startup self-heal: the current game plugin's violation types exist."""
+    with session_factory() as db:
+        event_row = db.execute(select(Event)).scalars().first()
+        if event_row is None or event_row.game_plugin_name is None:
+            return
+        plugin = app.state.game_plugins.get(event_row.game_plugin_name)
+        if plugin is None:
+            return
+        ensure_game_types(db, plugin)
+        db.commit()
 
 
 def _recompute_rankings_after_upgrade(app: FastAPI, session_factory) -> None:
@@ -257,6 +272,7 @@ def create_app(
     app.state.plugins_root = Path(settings.plugins_root)
     app.state.game_plugins = discover_game_plugins(app.state.plugins_root)
     app.state.scheduler_plugins = discover_scheduler_plugins(app.state.plugins_root)
+    _ensure_current_game_types(app, session_factory)
     app.state.port = settings.port
     app.state.picker_config_path = picker_config_path
     app.state.backups = backup_manager
@@ -308,6 +324,7 @@ def create_app(
     app.include_router(finals.router)
     app.include_router(inspections.router)
     app.include_router(inspections.settings_router)
+    app.include_router(violations.router)
     app.include_router(server_info.router)
     app.include_router(backups.router)
     app.include_router(picker.switch_router)

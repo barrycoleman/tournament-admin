@@ -41,6 +41,7 @@ from tournament_server.services import autonomous
 from tournament_server.services.attempt_limiter import TooManyAttempts, attempt_key
 from tournament_server.picker_config import list_tournament_files, load_config
 from tournament_server.services import game_plugin as game_plugin_service
+from tournament_server.services.violation_types import ensure_game_types
 from tournament_server.services.event_copy import (
     CopyOptions,
     CopySourceError,
@@ -347,6 +348,7 @@ def _change_game_plugin(
     request.app.state.backups.snapshot_quietly("before-game-plugin")
     game_plugin_service.reset_settings(db, event)
     event.game_plugin_name = target_name
+    ensure_game_types(db, target)
     db.commit()
     db.refresh(event)
     broadcast_all(request.app, "game_plugin_changed", {"game_plugin_name": target_name})

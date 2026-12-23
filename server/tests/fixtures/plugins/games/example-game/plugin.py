@@ -181,3 +181,10 @@ def inspection_checklist() -> list[dict[str, str]]:
         {"key": "weight", "text": "Robot is under the weight limit"},
         {"key": "number", "text": "Team number is shown on the robot"},
     ]
+
+
+def violation_types() -> list[dict[str, object]]:
+    return [
+        {"key": "crossing", "label": "Crossing the line"},
+        {"key": "pinning", "label": "Pinning", "threshold": 2},
+    ]

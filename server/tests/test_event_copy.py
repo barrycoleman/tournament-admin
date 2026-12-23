@@ -210,7 +210,8 @@ def test_violation_types_copied_with_archived_at(source, tmp_path):
         )
     with dest_client(tmp_path) as client:
         copy_into(client, source, DEFAULT)
-        [vt] = rows(client, ViolationType)
+        # Selecting the game plugin also seeded its two game types.
+        [vt] = [r for r in rows(client, ViolationType) if r.source == "custom"]
         assert (vt.label, vt.threshold, vt.source) == ("Crossing", 2, "custom")
         assert vt.archived_at is not None
 

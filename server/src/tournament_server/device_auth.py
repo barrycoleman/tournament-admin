@@ -37,3 +37,23 @@ def require_field_actor(caller: Caller = Depends(get_caller)) -> str:
     device. Returns the name the action is attributed to."""
     name = require_paired_scoring_device(caller)
     return ADMIN_DEVICE_NAME if name is None else name
+
+
+def require_referee_actor(caller: Caller = Depends(get_caller)) -> tuple[str, int | None]:
+    """Referee actions come from an admin or a paired referee device.
+    Returns `(name, device_id)`; an admin is `("Admin", None)`."""
+    if caller.role == "admin":
+        return ADMIN_DEVICE_NAME, None
+    if caller.role != "referee" or caller.device_id is None:
+        raise HTTPException(status_code=403, detail="This role cannot perform this operation")
+    return caller.device_name or "", caller.device_id
+
+
+def require_violation_reader(caller: Caller = Depends(get_caller)) -> str:
+    """Violation data is read by an admin or a paired scorer or referee
+    device."""
+    if caller.role == "admin":
+        return "admin"
+    if caller.role not in ("scorer", "referee") or caller.device_id is None:
+        raise HTTPException(status_code=403, detail="This role cannot perform this operation")
+    return caller.role

@@ -950,3 +950,32 @@ def test_conformance_rejects_bad_checklist(tmp_path, literal):
     report = run_conformance_checks(tmp_path)
     assert not _named(report, _CHECKLIST_CHECK).passed
     assert not report.passed
+
+
+# ---------- violation_types() ----------
+
+_VIOLATION_CHECK = "violation_types() shape"
+
+
+def test_conformance_passes_valid_violation_types():
+    assert _named(run_conformance_checks(FIXTURE_EXAMPLE_PLUGIN), _VIOLATION_CHECK).passed
+
+
+def test_conformance_skips_absent_violation_types(tmp_path):
+    report = run_conformance_checks(make_plugin(tmp_path, "del violation_types").folder)
+    assert _VIOLATION_CHECK not in [c.name for c in report.checks]
+    assert report.passed, [c for c in report.checks if not c.passed]
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "[{'key': 'a', 'label': 'A'}, {'key': 'a', 'label': 'B'}]",
+        "[{'key': 'a', 'label': 'x' * 61}]",
+        "[{'key': 'a', 'label': 'A', 'threshold': 21}]",
+    ],
+)
+def test_conformance_rejects_bad_violation_types(tmp_path, literal):
+    report = run_conformance_checks(make_plugin(tmp_path, f"def violation_types():\n    return {literal}").folder)
+    assert not _named(report, _VIOLATION_CHECK).passed
+    assert not report.passed
