@@ -297,6 +297,24 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(scorer.getByRole("button", { name: "Major…" })).toHaveCount(0);
   });
 
+  test("the match list keeps each team's number and marker apart from the next team's", async () => {
+    const row = referee.getByTestId("match-row-Q1");
+    await expect(row).toBeVisible();
+    await expect(row.locator(".match-row__team").first().locator(".violation-marker")).toBeVisible();
+    // One box per team (number plus its marker), left to right on each line: no two may touch.
+    const boxes = await row.locator(".match-row__team").evaluateAll((teams) =>
+      teams.map((team) => {
+        const r = team.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top };
+      })
+    );
+    expect(boxes.length).toBe(4);
+    for (let i = 1; i < boxes.length; i++) {
+      if (Math.abs(boxes[i].top - boxes[i - 1].top) > 4) continue;
+      expect(boxes[i].left - boxes[i - 1].right).toBeGreaterThanOrEqual(8);
+    }
+  });
+
   test("another device's entry reaches the selected team's panel live: the scorer's counts and the referee's pad", async ({ request }) => {
     await teamRow(scorer, "103C").click();
     const counts = scorer.getByRole("group", { name: "Current counts" });
@@ -670,5 +688,31 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(scorer.getByRole("heading", { name: "Q1 · Field 1" })).toBeVisible();
     await expect(teamRow(scorer, "103C")).toBeVisible();
     await expect(scorer.getByRole("button", { name: "← Matches" })).toBeVisible();
+  });
+
+  test("teams sit in column slots, so a 1-on-1 match lines up under a 2-on-2 one", async ({ request }) => {
+    // Last, because a second match changes what the earlier tests' next-match screens show.
+    const q1 = (await call(request, "get", `/api/matches/${match}`)) as { field_id: number };
+    await call(request, "post", "/api/matches", {
+      session_id: session,
+      round_type: "qualification",
+      match_number: 2,
+      field_id: q1.field_id,
+      alliances: [
+        { station: "red", team_ids: [teams["102B"]] },
+        { station: "blue", team_ids: [teams["104D"]] },
+      ],
+    });
+    await referee.reload();
+    await expect(referee.getByTestId("match-row-Q2")).toBeVisible();
+    const lefts = (label: string) =>
+      referee.getByTestId(`match-row-${label}`).locator(".match-row__team").evaluateAll((all) => all.map((team) => Math.round(team.getBoundingClientRect().left)));
+    const two = await lefts("Q1");
+    const one = await lefts("Q2");
+    expect(two).toHaveLength(4);
+    expect(one).toHaveLength(2);
+    // Q2's red team in Q1's first red slot, its blue team in Q1's first blue slot.
+    expect(Math.abs(one[0] - two[0])).toBeLessThanOrEqual(1);
+    expect(Math.abs(one[1] - two[2])).toBeLessThanOrEqual(1);
   });
 });

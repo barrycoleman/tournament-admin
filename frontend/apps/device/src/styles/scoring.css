@@ -79,9 +79,24 @@
 .scorer .match-row--next { border-color: var(--device-accent); border-width: 3px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--device-accent) 25%, transparent); }
 .scorer .match-row--done { opacity: 0.65; }
 .scorer .match-row__label { font-weight: 700; font-size: var(--text-xl); }
-.scorer .match-row__teams { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-variant-numeric: tabular-nums; }
-.scorer .match-row__side { font-weight: 600; }
+/* Teams in fixed column slots (first and second red, first and second blue), so every row lines up;
+   a 1-on-1 match fills the first slot of each side. A narrow row puts blue on its own line, still in columns. */
+.scorer .match-row__teams { --team-slot: 5.75em; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; font-variant-numeric: tabular-nums; }
+.scorer .match-row__side { display: grid; grid-template-columns: repeat(2, minmax(var(--team-slot), max-content)); align-items: center; gap: var(--space-1) var(--space-3); font-weight: 600; }
 .scorer .match-row__side--red { color: var(--color-red); }
+/* The whole list chooses one layout from its own width, so every row matches: red and blue side by side
+   when there is room for both, otherwise red above blue with the field above the status. */
+.scorer .match-list { container: match-list / inline-size; }
+.scorer .match-row__field { white-space: nowrap; }
+@container match-list (min-width: 1080px) {
+  .scorer .match-row__teams { flex-direction: row; gap: var(--space-5); }
+}
+@container match-list (max-width: 1079.98px) {
+  .scorer .match-row { grid-template-columns: 5rem minmax(0, 1fr) auto; row-gap: var(--space-1); }
+  .scorer .match-row__label, .scorer .match-row__teams { grid-row: 1 / span 2; }
+  .scorer .match-row__field { grid-column: 3; grid-row: 1; justify-self: end; }
+  .scorer .match-row__status { grid-column: 3; grid-row: 2; justify-self: end; }
+}
 .scorer .match-row__side--blue { color: var(--color-blue); }
 .scorer .match-row__field { color: var(--device-muted); }
 .scorer .match-row__status { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--device-muted); white-space: nowrap; }
@@ -414,6 +429,7 @@
   .scorer .scoring:has(.scoring__column--blue) .division-tabs__tab[aria-selected="true"] { --alliance: var(--color-blue); }
   .scorer .scoring .division-tabs__tab[aria-selected="true"] { background: var(--alliance); border-color: var(--alliance); color: var(--color-accent-contrast); }
   .scorer .match-row { grid-template-columns: 4rem 1fr; }
+  .scorer .match-row__label, .scorer .match-row__teams, .scorer .match-row__field, .scorer .match-row__status { grid-column: auto; grid-row: auto; justify-self: start; }
   .scorer .skills-team { grid-template-columns: 5rem 1fr; }
   .scorer .skills-team__left { grid-column: 1 / -1; justify-content: flex-start; }
 }
@@ -515,7 +531,10 @@
 /* Fixed width, so a list of rows lines up whatever the counts; the markers sit by their teams. */
 .match-row__violations { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 9.5rem; width: 9.5rem; }
 .scorer .match-row__team { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
-.scorer .match-row__team .violation-marker { color: var(--color-text); font-size: 0.8em; }
+/* A small pill right after its team number, so the count can't read as part of the next number. */
+.scorer .match-row__team .violation-marker { gap: 0.3em; padding: 0.1em 0.45em; border-radius: 999px; background: var(--color-warning-bg); color: var(--color-warning); border: 1px solid currentColor; font-size: 0.75em; line-height: 1.2; }
+.scorer .match-row__team .violation-marker__count { margin-left: 0; }
+.scorer .match-row__team .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
 .scorer .check-teams__name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .scorer .check-teams__violations { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .scorer .scorer-recent-violations { align-self: flex-start; }
