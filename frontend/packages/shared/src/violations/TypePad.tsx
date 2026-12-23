@@ -19,7 +19,7 @@ export function TypePad({ types, counts, majors, mode, busy, onTap, t }: Props) 
     <div className={`violations-pad${mode === "major" ? " violations-pad--major" : ""}`}>
       {/* Always rendered so the pad never moves when major mode starts. */}
       <p className="violations-pad__caption" aria-live="polite">
-        {mode === "major" ? t("violations.pad.majorCaption") : ""}
+        {mode === "major" ? t("violations.pad.majorCaption") : "\u00A0"}
       </p>
       <div className="violations-pad__grid">
         {types.map((type) => {

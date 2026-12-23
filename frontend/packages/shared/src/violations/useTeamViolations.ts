@@ -35,11 +35,14 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
     setPendingState(next);
   }, []);
 
+  // Always reads the team shown now: a write that began for an earlier team
+  // calls this after the switch and must not load that team's data here.
   const reload = useCallback(async () => {
+    const id = teamRef.current;
     const seq = ++seqRef.current;
     try {
-      const [entries, teamNotes] = await Promise.all([api.listViolations({ team_id: teamId }), api.listNotes(teamId)]);
-      if (seq !== seqRef.current) return;
+      const [entries, teamNotes] = await Promise.all([api.listViolations({ team_id: id }), api.listNotes(id)]);
+      if (seq !== seqRef.current || id !== teamRef.current) return;
       setNotes(teamNotes);
       setLoadFailed(false);
       if (pendingRef.current.length > 0) {
@@ -48,9 +51,9 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
       }
       setSaved(entries);
     } catch {
-      if (seq === seqRef.current) setLoadFailed(true);
+      if (seq === seqRef.current && id === teamRef.current) setLoadFailed(true);
     }
-  }, [api, teamId]);
+  }, [api]);
 
   useEffect(() => {
     teamRef.current = teamId;

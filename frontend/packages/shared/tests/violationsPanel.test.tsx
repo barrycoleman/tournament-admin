@@ -70,13 +70,14 @@ interface Extra {
   refreshKey?: number;
   onFeedback?: (action: BarAction) => void;
   onEscalation?: () => void;
+  team?: { id: number; number: string; name: string };
 }
 
 function panel(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
   const api = stub as unknown as ViolationsApi;
   return (
     <TeamPanel
-      team={TEAM}
+      team={extra.team ?? TEAM}
       matchId={4}
       sessionId={1}
       canRecord={extra.canRecord ?? true}
@@ -357,5 +358,53 @@ describe("TeamPanel", () => {
     expect(screen.queryByTestId("violation-type-button")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "← 103C" }));
     expect(await ready()).toBeInTheDocument();
+  });
+  it("keeps a team switched to mid-save free of the earlier team's data", async () => {
+    const other = { id: 8, number: "101A", name: "Gearheads" };
+    const otherEntries = [entry({ id: 20, team_id: 8 })];
+    const otherNotes: TeamNote[] = [
+      { id: 5, team_id: 8, match_id: 4, text: "Gearheads note", recorded_by: "Ref One", recorded_at: "2026-12-23T08:00:00Z", updated_at: "2026-12-23T08:00:00Z", can_edit: true },
+    ];
+    const sevenNotes: TeamNote[] = [
+      { id: 4, team_id: 7, match_id: 4, text: "Torque note", recorded_by: "Ref One", recorded_at: "2026-12-23T08:00:00Z", updated_at: "2026-12-23T08:00:00Z", can_edit: true },
+    ];
+    const post = deferred<unknown>();
+    const api = stubApi({
+      record: vi.fn().mockReturnValue(post.promise),
+      listViolations: vi.fn(async ({ team_id }: { team_id: number }) => (team_id === 8 ? otherEntries : TWO_MINORS)),
+      listNotes: vi.fn(async (teamId: number) => (teamId === 8 ? otherNotes : sevenNotes)),
+    });
+    const { rerender } = render(panel(api));
+    fireEvent.click(await ready());
+    rerender(panel(api, { team: other }));
+    await screen.findByRole("button", { name: "Crossing the line 1 of 3" });
+    await act(async () => post.resolve({ violation: entry({ id: 50 }), escalation: null }));
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Crossing the line 1 of 3" })).toBeInTheDocument();
+    expect(screen.getByText("Note: Gearheads note")).toBeInTheDocument();
+    expect(screen.queryByText(/Torque note/)).toBeNull();
+    expect(api.listViolations).not.toHaveBeenLastCalledWith({ team_id: 7 });
+  });
+
+  it("always keeps the note line and the pad caption, so nothing moves", async () => {
+    const { container } = render(panel(stubApi()));
+    await ready();
+    const line = container.querySelector(".violations-panel__latest-note");
+    expect(line).not.toBeNull();
+    expect(line?.textContent).toBe("\u00A0");
+    const caption = container.querySelector(".violations-pad__caption");
+    expect(caption?.textContent).toBe("\u00A0");
+    cleanup();
+    const withNote = render(
+      panel(
+        stubApi({
+          listNotes: vi.fn().mockResolvedValue([
+            { id: 3, team_id: 7, match_id: 4, text: "Coach asked", recorded_by: "Ref One", recorded_at: "2026-12-23T08:00:00Z", updated_at: "2026-12-23T08:00:00Z", can_edit: false },
+          ]),
+        }),
+      ),
+    );
+    await ready();
+    expect(withNote.container.querySelector(".violations-panel__latest-note")).toHaveTextContent("Note: Coach asked");
   });
 });
