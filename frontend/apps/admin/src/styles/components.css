@@ -1879,7 +1879,10 @@
  * the same layout as the tablet's (apps/device scoring.css, under .scorer), sized for a
  * desktop. The dialog has a fixed height; the workspace scrolls inside it, and the
  * feedback bar sits at the dialog's bottom edge (not the viewport's), always the same
- * height, with the scrolling content padded by that height so nothing hides under it. */
+ * height, with the scrolling content padded by that height so nothing hides under it.
+ * Keep in step with apps/device/src/styles/scoring.css (under .scorer): the same rules
+ * for the same markup, with desktop sizes, the admin tokens and the bar at the dialog's
+ * bottom edge. A change to the shared workspace's markup or class names needs both. */
 .dialog--violations {
   width: min(72rem, calc(100vw - 2rem)); height: min(52rem, calc(100vh - 2rem)); max-height: none;
   padding: 0; overflow: hidden;

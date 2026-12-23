@@ -527,7 +527,11 @@
 /* The violations workspace (violations record flow spec): the match's teams, the
  * selected team's panel, and a feedback bar of fixed height at the bottom of the
  * screen. Nothing in the pad changes size after a tap: the caption, the latest
- * note, the chips and the counts each keep one line. */
+ * note, the chips and the counts each keep one line.
+ * Keep in step with apps/admin/src/styles/components.css (under .admin-violations):
+ * the same rules for the same markup, with the tablet's touch sizes, the device
+ * tokens and the bar fixed to the viewport. A change to the shared workspace's
+ * markup or class names needs both blocks. */
 .scorer { --violations-bar-h: 8.5rem; }
 /* One column: the question's buttons go under its text. */
 .scorer .violations-workspace--narrow { --violations-bar-h: 10rem; }
@@ -615,7 +619,7 @@
   width: 100%; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text); font: inherit; text-align: left;
 }
-button.violations-history__row { cursor: pointer; }
+.scorer button.violations-history__row { cursor: pointer; }
 .scorer .violations-history__row--major { border-left: 6px solid var(--color-danger); }
 .scorer .violations-history__row--yellow_card { border-left: 6px solid #c9a000; }
 .scorer .violations-history__row--note { border-left: 6px solid var(--color-border-strong); }
