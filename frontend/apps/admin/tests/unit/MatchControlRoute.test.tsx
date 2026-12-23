@@ -12,6 +12,10 @@ vi.mock("@tournament-admin/shared", async (importOriginal) => {
   return { ...actual, apiRequest: vi.fn(), useRealtimeChannel: vi.fn() };
 });
 
+vi.mock("../../src/violations/MatchViolationsDialog", () => ({
+  MatchViolationsDialog: ({ match }: { match: LiveMatch }) => <div role="dialog">Violations for {match.label}</div>,
+}));
+
 import { apiRequest, useRealtimeChannel } from "@tournament-admin/shared";
 
 const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -433,5 +437,25 @@ describe("Operator sounds switch", () => {
     expect(screen.queryByRole("region", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: "?" });
     expect(screen.getByRole("region", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
+});
+
+describe("Match Control violations dialog", () => {
+  it("stays on the match it was opened for when the next match starts", async () => {
+    let onEvent: ((event: RealtimeEvent) => void) | undefined;
+    vi.mocked(useRealtimeChannel).mockImplementation((options) => {
+      onEvent = options.onEvent;
+      return { connected: true };
+    });
+    matches = [match({ id: 1, phase: "ended" }), match({ id: 2, field_id: 2 })];
+    stub();
+    renderRoute();
+    fireEvent.click(await screen.findByRole("button", { name: "Violations" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Violations for Q1");
+    matches = [match({ id: 1, phase: "ended" }), match({ id: 2, field_id: 2, phase: "driver", phase_deadline: soon(1) })];
+    stub();
+    act(() => onEvent?.({ event: "match_submitted", data: { match_id: 1 } }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Timer" })).getByText("Driver control")).toBeInTheDocument());
+    expect(screen.getByRole("dialog")).toHaveTextContent("Violations for Q1");
   });
 });

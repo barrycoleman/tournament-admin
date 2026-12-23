@@ -1667,7 +1667,9 @@
       "sourceCol": "来源",
       "matchViolations": "违规",
       "matchDialogClose": "关闭",
-      "deleteTitle": "删除记录"
+      "deleteTitle": "删除记录",
+      "deleteNoteTitle": "删除备注",
+      "deleteNoteBody": "删除这条备注？"
     }
   }
 }

@@ -162,7 +162,9 @@ function FieldSetPanel({
   const [legendOpen, setLegendOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [violationsOpen, setViolationsOpen] = useState(false);
+  // The match the Violations dialog was opened for: kept, so a match that
+  // starts while the admin is recording doesn't take the entries.
+  const [violationsMatchId, setViolationsMatchId] = useState<number | null>(null);
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(TIMEOUT_SECONDS.default));
 
   const fieldIds = fields.filter((f) => f.field_set_id === fieldSet.id).map((f) => f.id);
@@ -170,6 +172,7 @@ function FieldSetPanel({
   const next = nextMatchForFieldSet(matches, fieldIds, fieldSet.queued_match_id);
   const current = latestStartedMatchForFieldSet(matches, fieldIds);
   const running = current !== null && current.phase !== "ended" ? current : null;
+  const violationsMatch = violationsMatchId === null ? null : matches.find((m) => m.id === violationsMatchId) ?? null;
   const saved = lastScoredMatch(matches, scores, fieldIds);
   const unstarted = sortMatches(
     matches.filter((m) => onFields(fieldIds)(m) && m.phase === "not_started" && m.status !== "completed" && m.status !== "not_played")
@@ -335,7 +338,7 @@ function FieldSetPanel({
                   <Kbd>S</Kbd>
                 </Link>
               )}
-              <button className="btn" type="button" onClick={() => setViolationsOpen(true)}>
+              <button className="btn" type="button" onClick={() => setViolationsMatchId(current.id)}>
                 {t("violations.page.matchViolations")}
               </button>
               {session && liveOn !== null && (
@@ -482,7 +485,7 @@ function FieldSetPanel({
         )}
       </section>
 
-      {violationsOpen && current && <MatchViolationsDialog match={current} onClose={() => setViolationsOpen(false)} />}
+      {violationsMatch && <MatchViolationsDialog match={violationsMatch} onClose={() => setViolationsMatchId(null)} />}
       {confirmEnd && current && (
         <ConfirmDialog
           heading={t("matchControl.endHeading")}

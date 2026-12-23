@@ -70,6 +70,11 @@ export function useViolationsAdmin() {
     onSuccess: changed,
   });
   const deleteEntry = useMutation({ mutationFn: (id: number) => api.remove(id), onSuccess: changed });
+  const updateNote = useMutation({
+    mutationFn: ({ id, text }: { id: number; text: string }) => api.updateNote(id, { text }),
+    onSuccess: changed,
+  });
+  const deleteNote = useMutation({ mutationFn: (id: number) => api.removeNote(id), onSuccess: changed });
   const patchType = useMutation({
     mutationFn: ({ id, body }: { id: number; body: { label?: string; threshold?: number; archived?: boolean } }) =>
       apiRequest<ViolationType>(`/api/violation-types/${id}`, { method: "PATCH", body }),
@@ -86,6 +91,8 @@ export function useViolationsAdmin() {
     failed: entries.isError || types.isError || teams.isError,
     updateEntry,
     deleteEntry,
+    updateNote,
+    deleteNote,
     patchType,
   };
 }

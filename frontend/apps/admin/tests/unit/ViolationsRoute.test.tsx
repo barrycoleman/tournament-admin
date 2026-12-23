@@ -49,6 +49,17 @@ function stub() {
       return undefined as never;
     }
     if (path.startsWith("/api/violations")) return entries as never;
+    if (path.startsWith("/api/team-notes/") && method === "PATCH") {
+      const id = Number(path.split("/").pop());
+      const text = (options?.body as { text: string }).text;
+      notes = Object.fromEntries(Object.entries(notes).map(([k, list]) => [k, list.map((n) => (n.id === id ? { ...n, text } : n))]));
+      return { id, text } as never;
+    }
+    if (path.startsWith("/api/team-notes/") && method === "DELETE") {
+      const id = Number(path.split("/").pop());
+      notes = Object.fromEntries(Object.entries(notes).map(([k, list]) => [k, list.filter((n) => n.id !== id)]));
+      return undefined as never;
+    }
     const noteMatch = /^\/api\/teams\/(\d+)\/notes$/.exec(path);
     if (noteMatch) return (notes[Number(noteMatch[1])] ?? []) as never;
     throw new Error(`unexpected ${method} ${path}`);
@@ -164,6 +175,36 @@ describe("Violations page", () => {
         body: { level: "major", type_id: 11, note: "New note" },
       })
     );
+  });
+});
+
+describe("Violations page team notes", () => {
+  const notesList = () => screen.getByRole("list", { name: "Team notes" });
+
+  it("edits a note's text", async () => {
+    renderPage();
+    await screen.findByText("Arm is loose");
+    const item = within(notesList()).getByText("Arm is loose").closest("li")!;
+    fireEvent.click(within(item).getByRole("button", { name: "Edit" }));
+    const input = within(notesList()).getByLabelText("Note");
+    fireEvent.change(input, { target: { value: "Arm fixed" } });
+    fireEvent.click(within(notesList()).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(vi.mocked(apiRequest)).toHaveBeenCalledWith("/api/team-notes/7", { method: "PATCH", body: { text: "Arm fixed" } })
+    );
+    expect(await within(notesList()).findByText("Arm fixed")).toBeInTheDocument();
+  });
+
+  it("deletes a note after confirming", async () => {
+    renderPage();
+    await screen.findByText("Arm is loose");
+    const item = within(notesList()).getByText("Arm is loose").closest("li")!;
+    fireEvent.click(within(item).getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Delete note");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(vi.mocked(apiRequest)).toHaveBeenCalledWith("/api/team-notes/7", { method: "DELETE" }));
+    expect(await screen.findByText("No notes.")).toBeInTheDocument();
   });
 });
 

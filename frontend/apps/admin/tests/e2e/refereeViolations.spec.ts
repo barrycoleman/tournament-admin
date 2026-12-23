@@ -43,7 +43,8 @@ test.describe.serial("referee violations on the tablets", () => {
   }
 
   const openMatchView = async (page: Page) => {
-    await page.getByTestId("match-row-Q1").locator("..").getByRole("button", { name: "Violations", exact: true }).click();
+    // The button's name carries the match's count, e.g. "Violations (2)".
+    await page.getByTestId("match-row-Q1").locator("..").getByRole("button", { name: /^Violations/ }).click();
     await expect(page.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
   };
 
@@ -227,6 +228,20 @@ test.describe.serial("referee violations on the tablets", () => {
     await typesTable.getByRole("row").filter({ hasText: "Holding" }).getByRole("button", { name: "Archive" }).click();
     await expect(admin.getByRole("table", { name: "Archived types" }).getByText("Holding")).toBeVisible();
     await referee.getByRole("button", { name: "Close", exact: true }).click();
+
+    // The referee's team note can be corrected, then deleted, from here.
+    const notes = admin.getByRole("list", { name: "Team notes" });
+    const note = notes.getByRole("listitem").filter({ hasText: "Arm loose last match" });
+    await note.getByRole("button", { name: "Edit" }).click();
+    await notes.getByLabel("Note").fill("Arm tightened");
+    await notes.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(notes.getByText("Arm tightened")).toBeVisible();
+    await expect(notes.getByText("Arm loose last match")).toHaveCount(0);
+    await notes.getByRole("listitem").filter({ hasText: "Arm tightened" }).getByRole("button", { name: "Delete" }).click();
+    const confirm = admin.getByRole("alertdialog");
+    await expect(confirm.getByRole("heading", { name: "Delete note" })).toBeVisible();
+    await confirm.getByRole("button", { name: "Yes, delete" }).click();
+    await expect(admin.getByText("Arm tightened")).toHaveCount(0);
   });
 
   test("the scoring page's Violations button opens the match view with record rights", async ({ browser }) => {

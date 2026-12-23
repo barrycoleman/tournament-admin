@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ViolationEntry, ViolationLevel, ViolationType } from "@tournament-admin/shared";
+import type { TeamNote, ViolationEntry, ViolationLevel, ViolationType } from "@tournament-admin/shared";
 import { apiErrorMessage } from "../apiErrorMessage";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useViolationsAdmin } from "./useViolationsAdmin";
@@ -19,6 +19,8 @@ export function ViolationsRoute() {
   const [sessionId, setSessionId] = useState("");
   const [deleting, setDeleting] = useState<ViolationEntry | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [editingNote, setEditingNote] = useState<number | null>(null);
+  const [deletingNote, setDeletingNote] = useState<TeamNote | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const teamById = useMemo(() => new Map((data.teams ?? []).map((row) => [row.id, row])), [data.teams]);
@@ -52,6 +54,16 @@ export function ViolationsRoute() {
     try {
       await data.updateEntry.mutateAsync({ id: entry.id, body });
       setEditing(null);
+    } catch (err) {
+      setError(apiErrorMessage(err, t("violations.page.notSaved")));
+    }
+  }
+
+  async function saveNote(note: TeamNote, text: string) {
+    setError(null);
+    try {
+      await data.updateNote.mutateAsync({ id: note.id, text });
+      setEditingNote(null);
     } catch (err) {
       setError(apiErrorMessage(err, t("violations.page.notSaved")));
     }
@@ -193,13 +205,31 @@ export function ViolationsRoute() {
         {notes.length === 0 ? (
           <p>{t("violations.page.noNotes")}</p>
         ) : (
-          <ul>
-            {notes.map((note) => (
-              <li key={note.id}>
-                <strong>{label(note.team_id)}</strong> {note.text}{" "}
-                <small>{t("violations.form.recordedBy", { by: note.recorded_by, time: formatTime(note.recorded_at) })}</small>
-              </li>
-            ))}
+          <ul className="violations-page__notes" aria-label={t("violations.page.notes")}>
+            {notes.map((note) =>
+              editingNote === note.id ? (
+                <li key={note.id}>
+                  <NoteEditRow
+                    note={note}
+                    teamLabel={label(note.team_id)}
+                    pending={data.updateNote.isPending}
+                    onSave={(text) => void saveNote(note, text)}
+                    onCancel={() => setEditingNote(null)}
+                  />
+                </li>
+              ) : (
+                <li key={note.id}>
+                  <strong>{label(note.team_id)}</strong> {note.text}{" "}
+                  <small>{t("violations.form.recordedBy", { by: note.recorded_by, time: formatTime(note.recorded_at) })}</small>{" "}
+                  <button type="button" className="btn btn-small" onClick={() => setEditingNote(note.id)}>
+                    {t("violations.form.edit")}
+                  </button>{" "}
+                  <button type="button" className="btn btn-small btn-danger" onClick={() => setDeletingNote(note)}>
+                    {t("violations.form.delete")}
+                  </button>
+                </li>
+              )
+            )}
           </ul>
         )}
       </section>
@@ -221,6 +251,56 @@ export function ViolationsRoute() {
           }}
         />
       )}
+      {deletingNote && (
+        <ConfirmDialog
+          heading={t("violations.page.deleteNoteTitle")}
+          body={t("violations.page.deleteNoteBody")}
+          confirmLabel={t("violations.form.deleteYes")}
+          cancelLabel={t("violations.form.keep")}
+          isPending={data.deleteNote.isPending}
+          error={data.deleteNote.isError ? apiErrorMessage(data.deleteNote.error, t("violations.page.notSaved")) : null}
+          onConfirm={() => data.deleteNote.mutate(deletingNote.id, { onSuccess: () => setDeletingNote(null) })}
+          onCancel={() => {
+            data.deleteNote.reset();
+            setDeletingNote(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function NoteEditRow({
+  note,
+  teamLabel,
+  pending,
+  onSave,
+  onCancel,
+}: {
+  note: TeamNote;
+  teamLabel: string;
+  pending: boolean;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(note.text);
+  const clean = text.trim();
+  return (
+    <div className="form-actions">
+      <strong>{teamLabel}</strong>
+      <textarea
+        className="input"
+        aria-label={t("violations.form.note")}
+        maxLength={1000}
+        rows={2}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button type="button" className="btn btn-small btn-primary" disabled={pending || clean === ""} onClick={() => onSave(clean)}>
+        {t("violations.form.save")}
+      </button>{" "}
+      <button type="button" className="btn btn-small" onClick={onCancel}>{t("violations.form.cancel")}</button>
     </div>
   );
 }

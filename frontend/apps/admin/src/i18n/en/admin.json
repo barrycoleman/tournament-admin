@@ -1670,7 +1670,9 @@
       "sourceCol": "Source",
       "matchViolations": "Violations",
       "matchDialogClose": "Close",
-      "deleteTitle": "Delete entry"
+      "deleteTitle": "Delete entry",
+      "deleteNoteTitle": "Delete note",
+      "deleteNoteBody": "Delete this note?"
     }
   }
 }
