@@ -52,7 +52,13 @@ function WorkspaceModal({
   }
 
   return (
-    <Modal labelledBy={headingId} onCancel={stepBack} className="dialog--violations">
+    <Modal
+      labelledBy={headingId}
+      onCancel={stepBack}
+      className="dialog--violations"
+      // A step back puts focus on the panel heading; keep it there if the browser reopened the dialog.
+      focusAfterReopen={(dialog) => dialog.querySelector<HTMLElement>(".violations-panel__title")}
+    >
       <h2 id={headingId} className="visually-hidden">{t("violations.page.title")}</h2>
       <div className="admin-violations">
         {!source || !teams ? (

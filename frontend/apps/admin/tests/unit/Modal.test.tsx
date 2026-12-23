@@ -64,19 +64,80 @@ describe("Modal", () => {
     expect(opener).toHaveFocus();
   });
 
-  it("opens itself again when the browser closes it anyway while it is still mounted", () => {
-    // A second Escape with no click between gets an uncancellable cancel: the browser closes the dialog.
+  it("handles Escape on its keydown and cancels the browser's close request", () => {
+    const onCancel = vi.fn();
+    render(<Harness onCancel={onCancel} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const notCancelled = fireEvent.keyDown(screen.getByRole("button", { name: "Delete" }), { key: "Escape" });
+    expect(notCancelled).toBe(false);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("leaves an Escape alone when a nested dialog or a control inside already handled it", () => {
+    const onCancel = vi.fn();
+    render(
+      <Modal labelledBy="x" onCancel={onCancel}>
+        <h2 id="x">Outer</h2>
+        <button onKeyDown={(event) => event.key === "Escape" && event.preventDefault()}>Menu</button>
+        <dialog open>
+          <button>Stay</button>
+        </dialog>
+      </Modal>
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Stay" }), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), { key: "Escape" });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it("opens itself again when the browser closes it while mounted, keeps the intended focus and raises a nested dialog", () => {
+    // An uncancellable cancel (no click since the last close request) closes the dialog in the browser.
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    render(
+      <Modal labelledBy="x" onCancel={() => {}} focusAfterReopen={(dialog) => dialog.querySelector<HTMLElement>("#heading")}>
+        <h2 id="x">Still here</h2>
+        <button>First</button>
+        <h3 id="heading" tabIndex={-1}>Panel</h3>
+        <dialog className="nested" open>
+          <button>Keep as minor</button>
+        </dialog>
+      </Modal>
+    );
+    const outer = document.querySelector("dialog.dialog") as HTMLDialogElement;
+    const nested = document.querySelector("dialog.nested") as HTMLDialogElement;
+    showModal.mockClear();
+    act(() => {
+      outer.dispatchEvent(new Event("cancel", { cancelable: false }));
+      outer.removeAttribute("open");
+      outer.dispatchEvent(new Event("close"));
+    });
+    expect(outer).toHaveAttribute("open");
+    expect(nested).toHaveAttribute("open");
+    // The outer went back first, then the nested one above it.
+    expect(showModal.mock.contexts).toEqual([outer, nested]);
+    expect(screen.getByRole("heading", { name: "Panel" })).toHaveFocus();
+    showModal.mockRestore();
+  });
+
+  it("without a focusAfterReopen, puts focus back on what had it at the cancel", () => {
     render(
       <Modal labelledBy="x" onCancel={() => {}}>
         <h2 id="x">Still here</h2>
+        <button>First</button>
+        <button>Second</button>
       </Modal>
     );
-    const dialog = screen.getByRole("alertdialog") as HTMLDialogElement;
+    const outer = document.querySelector("dialog.dialog") as HTMLDialogElement;
+    const first = screen.getByRole("button", { name: "First" });
+    const second = screen.getByRole("button", { name: "Second" });
+    second.focus();
     act(() => {
-      dialog.dispatchEvent(new Event("cancel", { cancelable: false }));
-      dialog.removeAttribute("open");
-      dialog.dispatchEvent(new Event("close"));
+      outer.dispatchEvent(new Event("cancel", { cancelable: false }));
+      outer.removeAttribute("open");
+      // What showModal()'s focusing steps do on reopen.
+      first.focus();
+      outer.dispatchEvent(new Event("close"));
     });
-    expect(dialog).toHaveAttribute("open");
+    expect(second).toHaveFocus();
   });
 });

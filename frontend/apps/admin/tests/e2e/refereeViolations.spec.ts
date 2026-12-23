@@ -495,7 +495,46 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(dialog.getByText("Left wheel is loose")).toHaveCount(0);
     await expect(dialog.getByTestId("violation-type-button").first()).toBeVisible();
 
+    // Two step-back Escapes in a row, with no click between: each leaves focus on the panel heading.
+    await dialog.getByRole("button", { name: /^104D Violation Team 104D/ }).click();
+    const heading104 = dialog.getByRole("heading", { name: "104D Violation Team 104D", level: 2 });
+    await dialog.getByRole("list", { name: "History" }).getByRole("button").first().click();
+    await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(dialog.getByRole("combobox", { name: "Level" })).toBeVisible();
     await admin.keyboard.press("Escape");
+    await expect(dialog.getByRole("combobox", { name: "Level" })).toHaveCount(0);
+    await expect(heading104).toBeFocused();
+    await admin.keyboard.press("Escape");
+    await expect(dialog.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+    await expect(heading104).toBeFocused();
+    await expect(dialog).toBeVisible();
+
+    await admin.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // An open question, Major… then two Escapes: the leave question shows on top and takes the tap.
+    await admin.getByRole("button", { name: "Violations", exact: true }).click();
+    await dialog.getByRole("button", { name: /^102B Violation Team 102B/ }).click();
+    await dialog.getByRole("button", { name: /^Pinning 0 of 2$/ }).click();
+    await expect(dialog.getByRole("button", { name: /^Pinning 1 of 2$/ })).toBeEnabled();
+    await dialog.getByRole("button", { name: /^Pinning 1 of 2$/ }).click();
+    const dialogBar = dialog.locator(".violations-bar");
+    await expect(dialogBar).toContainText("Make it a major?");
+    await dialog.getByRole("button", { name: "Major…" }).click();
+    await expect(dialog.getByText("Tap the type for a major")).toBeVisible();
+    await admin.keyboard.press("Escape");
+    await expect(dialog.getByRole("button", { name: "Major…" })).toBeVisible();
+    await admin.keyboard.press("Escape");
+    const leave = admin.locator("dialog.violations-leave");
+    await expect(leave).toContainText("Pinning for 102B is at 2/2. Make it a major?");
+    const keep = leave.getByRole("button", { name: "Keep as minor" });
+    const box = (await keep.boundingBox())!;
+    const topmost = await admin.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.textContent ?? null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    );
+    expect(topmost).toBe("Keep as minor");
+    await keep.click();
     await expect(dialog).toHaveCount(0);
   });
 });

@@ -147,6 +147,48 @@ describe("MatchViolationsDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("Escape keys step back too: the form, then major mode, with focus on the panel heading each time", async () => {
+    const onClose = renderDialog();
+    await openTeam("103C");
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.keyDown(screen.getByLabelText("Note"), { key: "Escape" });
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    const heading = screen.getByRole("heading", { name: "103C Team 103" });
+    expect(heading).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Major…" }));
+    heading.focus();
+    fireEvent.keyDown(heading, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Major…" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("if the browser closes the dialog on a step back, it reopens with focus on the panel heading", async () => {
+    const onClose = renderDialog();
+    await openTeam("103C");
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    const dialog = document.querySelector("dialog.dialog") as HTMLDialogElement;
+    act(() => {
+      dialog.dispatchEvent(new Event("cancel", { cancelable: false }));
+      dialog.removeAttribute("open");
+    });
+    // Like a browser, showModal() on reopen focuses the first control (the back button).
+    const native = HTMLDialogElement.prototype.showModal;
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      native.call(this);
+      this.querySelector<HTMLElement>("button")?.focus();
+    });
+    act(() => {
+      dialog.dispatchEvent(new Event("close"));
+    });
+    showModal.mockRestore();
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    expect(screen.getByRole("heading", { name: "103C Team 103" })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("the back button closes the dialog", async () => {
     const onClose = renderDialog();
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));

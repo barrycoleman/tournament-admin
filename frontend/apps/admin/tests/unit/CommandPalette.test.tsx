@@ -58,9 +58,8 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const input = await screen.findByRole("combobox");
     expect(input).toHaveFocus();
+    // Modal handles Escape on its keydown (and cancels the browser's own close request).
     fireEvent.keyDown(input, { key: "Escape" });
-    // The native dialog's cancel event is what Escape fires in a browser.
-    fireEvent(screen.getByRole("alertdialog", { hidden: true }), new Event("cancel", { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
     expect(opener).toHaveFocus();
   });
