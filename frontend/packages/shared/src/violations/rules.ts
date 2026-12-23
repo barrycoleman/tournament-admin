@@ -1,0 +1,63 @@
+import type { MarkerSummary, TeamSummary, ViolationType } from "./types";
+
+export interface Chip {
+  kind: "minor" | "major" | "yellow";
+  typeId: number | null;
+  label: string;
+  count: number;
+  threshold: number | null;
+  /** A minor chip at or past its threshold: the next one escalates. */
+  warn: boolean;
+}
+
+/** The chips a team shows for one match: current minors, then majors, then
+ * one yellow-card chip. Zero counts are hidden. */
+export function matchChips(summary: TeamSummary): Chip[] {
+  const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+  const minors: Chip[] = summary.minors
+    .filter((m) => m.count > 0)
+    .sort(byLabel)
+    .map((m) => ({
+      kind: "minor",
+      typeId: m.type_id,
+      label: m.label,
+      count: m.count,
+      threshold: m.threshold,
+      warn: m.count >= m.threshold,
+    }));
+  const majors: Chip[] = summary.majors
+    .filter((m) => m.count > 0)
+    .sort(byLabel)
+    .map((m) => ({ kind: "major", typeId: m.type_id, label: m.label, count: m.count, threshold: null, warn: false }));
+  const yellow: Chip[] =
+    summary.yellow_cards > 0
+      ? [{ kind: "yellow", typeId: null, label: "", count: summary.yellow_cards, threshold: null, warn: false }]
+      : [];
+  return [...minors, ...majors, ...yellow];
+}
+
+/** The number a marker shows: current minors plus majors (yellow cards have their own glyph). */
+export function markerCount(row: MarkerSummary): number {
+  return row.current_minors + row.majors;
+}
+
+/** Active types, most used first (by the server's `use_count`), then by label. */
+export function orderTypesByUseCount(types: ViolationType[]): ViolationType[] {
+  return types
+    .filter((type) => !type.archived)
+    .sort((a, b) => b.use_count - a.use_count || a.label.localeCompare(b.label));
+}
+
+/** The order held while a sheet is open so a button never moves under a finger:
+ * previous ids stay in place, archived or missing ones drop out, new ones go last. */
+export function keepNewOrder(previous: number[], types: ViolationType[]): ViolationType[] {
+  const active = types.filter((type) => !type.archived);
+  const byId = new Map(active.map((type) => [type.id, type]));
+  const kept = previous.flatMap((id) => {
+    const type = byId.get(id);
+    return type ? [type] : [];
+  });
+  const keptIds = new Set(kept.map((type) => type.id));
+  const added = active.filter((type) => !keptIds.has(type.id)).sort((a, b) => a.label.localeCompare(b.label));
+  return [...kept, ...added];
+}

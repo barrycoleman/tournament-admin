@@ -4,6 +4,7 @@ import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
 import { InspectionReadOnly } from "./InspectionReadOnly";
 import { currentCounts, orderTypesByUse, ordinalSuffix } from "./order";
+import { keepNewOrder } from "./rules";
 import type {
   Escalation,
   InspectionReadOnlyDetail,
@@ -64,14 +65,7 @@ function detailOf(error: unknown): string | null {
  * under the referee's finger. Archived types drop out and new ones go last. */
 function nextOrder(previous: number[] | null, types: ViolationType[], entries: ViolationEntry[]): number[] {
   if (previous === null) return orderTypesByUse(types, entries).map((type) => type.id);
-  const active = types.filter((type) => !type.archived);
-  const activeIds = new Set(active.map((type) => type.id));
-  const kept = previous.filter((id) => activeIds.has(id));
-  const added = active
-    .filter((type) => !kept.includes(type.id))
-    .sort((a, b) => a.label.localeCompare(b.label))
-    .map((type) => type.id);
-  return [...kept, ...added];
+  return keepNewOrder(previous, types).map((type) => type.id);
 }
 
 function existingTypeOf(error: unknown): ViolationType | null {

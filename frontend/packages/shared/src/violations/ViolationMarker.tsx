@@ -1,4 +1,5 @@
 import type { ScoresheetTranslate } from "../scoresheet";
+import { markerCount } from "./rules";
 import type { MarkerSummary } from "./types";
 
 interface Props {
@@ -19,7 +20,7 @@ export function ViolationMarker({ summary, t, showCount = false }: Props) {
       </span>
     );
   }
-  const n = summary.majors + summary.current_minors;
+  const n = markerCount(summary);
   if (n === 0) return null;
   return (
     <span
