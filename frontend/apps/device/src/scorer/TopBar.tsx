@@ -11,6 +11,7 @@ export function TopBar({
   fieldLabel,
   onChangeField,
   onSkills = null,
+  onTeams = null,
   unreachable,
 }: {
   device: DeviceSelf;
@@ -20,6 +21,8 @@ export function TopBar({
   onChangeField: (() => void) | null;
   /** Asks for a skills field only; absent on a skills field or with none in the session. */
   onSkills?: (() => void) | null;
+  /** Opens the searchable team list for violations; absent without a session. */
+  onTeams?: (() => void) | null;
   unreachable: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -108,6 +111,18 @@ export function TopBar({
             }}
           >
             {t("scorer.skillsEntry")}
+          </button>
+        )}
+        {onTeams && (
+          <button
+            type="button"
+            className="scorer-menu__item"
+            onClick={() => {
+              setOpen(false);
+              onTeams();
+            }}
+          >
+            {t("scorer.teamsMenu")}
           </button>
         )}
         <div className="scorer-menu__group" role="group" aria-label={t("scorer.language")}>

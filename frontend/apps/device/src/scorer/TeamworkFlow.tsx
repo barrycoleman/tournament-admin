@@ -5,10 +5,12 @@ import { useFields, useScores, useTeamsById } from "../display/api";
 import { useLiveEvents } from "../display/events";
 import { MatchList } from "./MatchList";
 import { nextMatch } from "./nextMatch";
+import { MatchViolationsScreen } from "./MatchViolationsScreen";
 import { SavedNext, type SavedResult } from "./SavedNext";
 import { TeamworkScoring } from "./TeamworkScoring";
 import { scoringStatusKey, useScorerMatches, useScoringFormat, useScoringStatus, type ScorerMatch } from "./useTeamworkData";
 import type { ScorerField } from "./useScorerField";
+import { useViolationSummaries } from "./useViolations";
 
 export interface FlowProps {
   sessionId: number;
@@ -25,9 +27,16 @@ export interface FlowProps {
   deviceName: string;
   /** The live socket is open. */
   connected: boolean;
+  /** Referee tablets record violations; scorers see them read-only. */
+  canRecord?: boolean;
 }
 
-export type TeamworkState = { screen: "list" } | { screen: "check" | "score"; matchId: number } | { screen: "saved"; matchId: number };
+export type TeamworkState =
+  | { screen: "list" }
+  | { screen: "check" | "score"; matchId: number }
+  | { screen: "saved"; matchId: number; stay?: boolean }
+  /** The match's violations, opened from `from`; closing returns there. */
+  | { screen: "violations"; matchId: number; from: "list" | "check" | "saved" };
 
 /** Events after which the list reads who is scoring what again. */
 const STATUS_EVENTS = ["score_saved", "match_submitted", "match_viewers_changed", "match_phase_changed", "match_reset"];
@@ -36,7 +45,7 @@ const STATUS_EVENTS = ["score_saved", "match_submitted", "match_viewers_changed"
  * Teamwork scoring on the tablet (scorer app spec §3.2–§3.6): match list →
  * check teams → scoring → review → submit → saved and next.
  */
-export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, deviceId, deviceName, connected }: FlowProps) {
+export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, deviceId, deviceName, connected, canRecord = false }: FlowProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<TeamworkState>({ screen: "list" });
@@ -49,6 +58,7 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   const fieldNames = useMemo(() => new Map((fields ?? []).map((entry) => [entry.id, entry.name])), [fields]);
   const fieldId = field?.id ?? null;
   const scores = useScores(sessionId);
+  const totals = useViolationSummaries(sessionId);
   const format = useScoringFormat();
   const savedMatchId = state.screen === "saved" ? state.matchId : null;
   // The cached scores may predate the submit: read them again when the saved screen opens.
@@ -56,7 +66,8 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
     if (savedMatchId !== null) void queryClient.invalidateQueries({ queryKey: ["scores", sessionId] });
   }, [savedMatchId, sessionId, queryClient]);
 
-  const idle = state.screen === "list" || state.screen === "saved";
+  // Violations opened from check teams keep that match open underneath.
+  const idle = state.screen === "list" || state.screen === "saved" || (state.screen === "violations" && state.from !== "check");
   useEffect(() => onIdleChange(idle), [idle, onIdleChange]);
 
   const refetchStatus = () => void queryClient.invalidateQueries({ queryKey: scoringStatusKey(sessionId) });
@@ -73,18 +84,29 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
     setState({ screen: match.status === "completed" ? "score" : "check", matchId: match.id });
   };
 
-  if (state.screen === "check" || state.screen === "score") {
-    const match = matches?.find((entry) => entry.id === state.matchId);
+  if (state.screen === "violations" && state.from !== "check") {
+    const from = state.from;
+    const close = () => setState(from === "saved" ? { screen: "saved", matchId: state.matchId, stay: true } : { screen: "list" });
+    return <MatchViolationsScreen sessionId={sessionId} matchId={state.matchId} canRecord={canRecord} onClose={close} />;
+  }
+
+  // From check teams the scoring screen stays mounted (hidden) under the
+  // violations view, so its drafts and send queue are kept.
+  if (state.screen === "check" || state.screen === "score" || state.screen === "violations") {
+    const openId = state.matchId;
+    const showing = state.screen === "violations" ? "check" : state.screen;
+    const match = matches?.find((entry) => entry.id === openId);
     const matchField = match?.field_id != null ? fieldNames.get(match.field_id) ?? null : null;
-    return (
+    const scoring = (
       <TeamworkScoring
-        key={state.matchId}
+        key={openId}
         sessionId={sessionId}
-        matchId={state.matchId}
-        screen={state.screen}
-        onScreen={(screen) => setState({ screen, matchId: state.matchId })}
+        matchId={openId}
+        screen={showing}
+        onScreen={(screen) => setState({ screen, matchId: openId })}
         onBack={toList}
-        onSubmitted={() => setState({ screen: "saved", matchId: state.matchId })}
+        onViolations={() => setState({ screen: "violations", matchId: openId, from: "check" })}
+        onSubmitted={() => setState({ screen: "saved", matchId: openId })}
         onGone={() => {
           setGoneNotice(true);
           toList();
@@ -94,6 +116,18 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
         deviceName={deviceName}
         connected={connected}
       />
+    );
+    if (state.screen !== "violations") return scoring;
+    return (
+      <>
+        <div hidden>{scoring}</div>
+        <MatchViolationsScreen
+          sessionId={sessionId}
+          matchId={openId}
+          canRecord={canRecord}
+          onClose={() => setState({ screen: "check", matchId: openId })}
+        />
+      </>
     );
   }
 
@@ -135,6 +169,8 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
             setState({ screen: "check", matchId });
           }}
           onList={toList}
+          stayed={state.stay}
+          onViolations={() => setState({ screen: "violations", matchId: state.matchId, from: "saved" })}
         />
       </section>
     );
@@ -156,6 +192,8 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
         teamsById={teams}
         myDeviceId={deviceId}
         onOpen={open}
+        totals={totals}
+        onViolations={(match) => setState({ screen: "violations", matchId: match.id, from: "list" })}
       />
     </section>
   );

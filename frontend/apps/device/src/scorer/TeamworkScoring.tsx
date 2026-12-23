@@ -18,6 +18,7 @@ import { useInspections, useScores, useTeamsById } from "../display/api";
 import { CheckTeams } from "./CheckTeams";
 import { LeaveConfirm } from "./LeaveConfirm";
 import { useScorerApi, useScoringRequest } from "./scorerApi";
+import { useViolationSummaries } from "./useViolations";
 import {
   useScorerMatches,
   useScorerT,
@@ -47,6 +48,8 @@ export interface TeamworkScoringProps {
   fieldName: string | null;
   deviceName: string;
   connected: boolean;
+  /** Opens the match's violations view (from check teams). */
+  onViolations?: () => void;
 }
 
 /**
@@ -199,6 +202,7 @@ function LiveTeamwork({
   onView,
   onReviewingChange,
   onSubmittedChange,
+  onViolations,
   deviceName,
   connected,
   match,
@@ -230,6 +234,7 @@ function LiveTeamwork({
   const live = useLiveDraft({ matchId, sessionId, myDeviceName: deviceName, socketEvents, request, defaults, cooperative, matchItems });
   const scorerApi = useScorerApi();
   const inspection = statusByTeam(useInspections(sessionId).data);
+  const totals = useViolationSummaries(sessionId);
   // The broadcast refreshes every tablet; this one reads its own change at once.
   const refreshInspections = () => void queryClient.invalidateQueries({ queryKey: ["inspections", sessionId] });
   useGoneOnce(live.gone || match.status === "not_played", onGone);
@@ -261,6 +266,8 @@ function LiveTeamwork({
         onView={onView}
         onContinue={() => onScreen("score")}
         inspection={inspection}
+        totals={totals}
+        onViolations={onViolations}
         onFieldFail={async (teamId, reason) => {
           await scorerApi.fieldFail(sessionId, teamId, reason);
           refreshInspections();

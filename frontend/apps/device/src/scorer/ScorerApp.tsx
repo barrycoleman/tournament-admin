@@ -7,6 +7,7 @@ import { useLiveRefresh } from "../display/useLiveRefresh";
 import { PickingScreen } from "./PickingScreen";
 import { ScorerHome } from "./ScorerHome";
 import { useSelectingFinals } from "./useActiveFinals";
+import { useViolationsLive } from "./useViolations";
 
 const RETRY_MS = 5_000;
 const SAFETY_REFETCH_MS = 60_000;
@@ -55,6 +56,7 @@ export function ScorerApp({
 function ScorerScreens({ device, unreachable }: { device: DeviceSelf; unreachable: boolean }) {
   const queryClient = useQueryClient();
   useLiveRefresh();
+  useViolationsLive();
   // The event read carries the active session, which the display refresh map
   // leaves alone.
   useLiveEvents(["active_session_changed"], () => void queryClient.invalidateQueries({ queryKey: ["event"] }));

@@ -4,6 +4,7 @@ import type { DeviceSelf } from "../deviceApi";
 import { FieldQuestion } from "./FieldQuestion";
 import { LeaveConfirm } from "./LeaveConfirm";
 import { SkillsFlow } from "./SkillsFlow";
+import { TeamsViolations } from "./TeamsViolations";
 import { TeamworkFlow } from "./TeamworkFlow";
 import { TopBar } from "./TopBar";
 import { useScorerField, type ScorerField, type ScorerFieldState } from "./useScorerField";
@@ -42,6 +43,8 @@ export function ScorerHome({
   // The open match has changes not sent yet: a field change asks first.
   const [unsaved, setUnsaved] = useState(false);
   const [askLeave, setAskLeave] = useState<(() => void) | null>(null);
+  const [teamsOpen, setTeamsOpen] = useState(false);
+  const canRecord = device.role === "referee";
   // Once everything is sent there is nothing left to ask about.
   if (askLeave && !unsaved) setAskLeave(null);
   const live: View = { state: scorer.state, sessionId: scorer.sessionId, field: scorer.field };
@@ -114,6 +117,7 @@ export function ScorerHome({
         deviceId={device.id}
         deviceName={device.name}
         connected={!unreachable}
+        canRecord={canRecord}
       />
     );
   }
@@ -125,12 +129,14 @@ export function ScorerHome({
         fieldLabel={inFlow ? fieldLabel : null}
         onChangeField={view.sessionId !== null && view.state !== "loading" ? changeField : null}
         onSkills={canAskSkills ? askSkills : null}
+        onTeams={view.sessionId !== null && view.state !== "loading" ? () => setTeamsOpen(true) : null}
         unreachable={unreachable}
       />
       <div className="scorer-body">
         {askLeave && !override && <LeaveConfirm onStay={() => setAskLeave(null)} onLeave={askLeave} />}
         {body}
       </div>
+      {teamsOpen && <TeamsViolations sessionId={view.sessionId} canRecord={canRecord} onClose={() => setTeamsOpen(false)} />}
     </>
   );
 }

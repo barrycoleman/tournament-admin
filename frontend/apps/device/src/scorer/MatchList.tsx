@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ViolationMarker, type TeamTotals } from "@tournament-admin/shared";
 import type { Team } from "../display/api";
 import { isFinished, nextMatch, scheduleOrder, viewedByOther, type MatchStatus } from "./nextMatch";
-import type { ScorerMatch } from "./useTeamworkData";
+import { useScorerT, type ScorerMatch } from "./useTeamworkData";
 
 export interface MatchListProps {
   matches: ScorerMatch[];
@@ -13,6 +14,10 @@ export interface MatchListProps {
   teamsById: Map<number, Team>;
   myDeviceId: number;
   onOpen: (match: ScorerMatch) => void;
+  /** Each team's violation totals, for the markers; absent while loading. */
+  totals?: Map<number, TeamTotals>;
+  /** Opens the match's violations view. */
+  onViolations?: (match: ScorerMatch) => void;
 }
 
 type RowState = "done" | "beingScored" | "started" | "notStarted";
@@ -30,8 +35,9 @@ function rowState(match: ScorerMatch, status: MatchStatus | undefined, myDeviceI
  * one: every match not done, with its field, and "Show done" for the rest.
  * Matches marked not played are never listed.
  */
-export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myDeviceId, onOpen }: MatchListProps) {
+export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myDeviceId, onOpen, totals, onViolations }: MatchListProps) {
   const { t } = useTranslation();
+  const sharedT = useScorerT();
   const [showOthers, setShowOthers] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const listed = matches.filter((match) => match.status !== "not_played").sort(scheduleOrder);
@@ -43,7 +49,7 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
     const side = (station: string) => match.alliances.find((alliance) => alliance.station === station)?.team_ids ?? [];
     const numbers = (ids: number[]) => ids.map((id) => teamsById.get(id)?.number ?? String(id));
     return (
-      <li key={match.id}>
+      <li key={match.id} className="match-list__item">
         <button
           type="button"
           className={`match-row match-row--${state}${isNext ? " match-row--next" : ""}`}
@@ -66,6 +72,17 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
             {t(`scorer.${state}`)}
           </span>
         </button>
+        {onViolations && (
+          <button type="button" className="scorer-button match-row__violations" aria-label={t("scorer.violations")} onClick={() => onViolations(match)}>
+            {match.alliances
+              .flatMap((alliance) => alliance.team_ids)
+              .map((id) => {
+                const row = totals?.get(id);
+                return row ? <ViolationMarker key={id} summary={row} t={sharedT} /> : null;
+              })}
+            {t("scorer.violations")}
+          </button>
+        )}
       </li>
     );
   };

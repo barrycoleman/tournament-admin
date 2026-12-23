@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { InspectionBadge, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
+import { InspectionBadge, ViolationMarker, type TeamTotals, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
 import { Unreachable } from "../deviceApi";
 import { useScorerT, type ScorerView } from "./useTeamworkData";
 
@@ -17,6 +17,10 @@ export interface CheckTeamsProps {
   inspection: Map<number, InspectionStatus> | null;
   onFieldFail: (teamId: number, reason: string) => Promise<void>;
   onClearFieldFail: (teamId: number) => Promise<void>;
+  /** Each team's violation totals; a marker shows beside a team with any. */
+  totals?: Map<number, TeamTotals>;
+  /** Opens the match's violations view. */
+  onViolations?: () => void;
 }
 
 const VIEWS: { view: ScorerView; key: string }[] = [
@@ -42,6 +46,8 @@ export function CheckTeams({
   inspection,
   onFieldFail,
   onClearFieldFail,
+  totals,
+  onViolations,
 }: CheckTeamsProps) {
   const { t } = useTranslation();
   const sharedT = useScorerT();
@@ -95,6 +101,11 @@ export function CheckTeams({
                   <li key={team.id} role="group" aria-label={`${team.number} ${team.name}`} className="check-teams__team">
                     <span className="check-teams__number">{team.number}</span>
                     <span className="check-teams__name">{team.name}</span>
+                    {totals?.get(team.id) && onViolations && (
+                      <button type="button" className="check-teams__marker" aria-label={t("scorer.violations")} onClick={onViolations}>
+                        <ViolationMarker summary={totals.get(team.id)!} t={sharedT} />
+                      </button>
+                    )}
                     {status && status !== "passed" && <InspectionBadge status={status} t={sharedT} />}
                     {status === "passed" && (
                       <button type="button" className="scorer-button check-teams__field-fail" onClick={() => setFailing(team)}>
@@ -142,6 +153,11 @@ export function CheckTeams({
             </button>
           ))}
         </div>
+      )}
+      {onViolations && (
+        <button type="button" className="scorer-button check-teams__violations" onClick={onViolations}>
+          {t("scorer.violations")}
+        </button>
       )}
       <button type="button" className="scorer-button scorer-button--primary check-teams__go" onClick={onContinue}>
         {t("scorer.teamsCorrect")}

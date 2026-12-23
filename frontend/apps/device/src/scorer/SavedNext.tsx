@@ -20,6 +20,10 @@ export interface SavedNextProps {
   onList: () => void;
   /** The final score, or null while the score rows load. */
   result: SavedResult | null;
+  /** Opens the just-scored match's violations; opening it cancels the jump. */
+  onViolations?: () => void;
+  /** Returning from the violations screen: no countdown, as after "Stay here". */
+  stayed?: boolean;
 }
 
 /**
@@ -27,15 +31,15 @@ export interface SavedNextProps {
  * next match's check teams screen, or the match list when there is no next
  * match. "Stay here" cancels the jump and stays on this screen.
  */
-export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result }: SavedNextProps) {
+export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result, onViolations, stayed: alreadyStayed = false }: SavedNextProps) {
   const { t } = useTranslation();
   // The jump goes wherever "next" points when the time is up (the list may refresh meanwhile).
   const latest = useRef({ next, onNext, onList });
   latest.current = { next, onNext, onList };
-  const [counting, setCounting] = useState(true);
+  const [counting, setCounting] = useState(!alreadyStayed);
   const nextRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLButtonElement>(null);
-  const stayed = useRef(false);
+  const stayed = useRef(alreadyStayed);
 
   // "Stay here" removes itself, so focus moves to the next button that is left.
   useEffect(() => {
@@ -119,6 +123,18 @@ export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result 
         {next && (
           <button ref={nextRef} type="button" className="scorer-button" onClick={goNext}>
             {t("scorer.nextMatch")}
+          </button>
+        )}
+        {onViolations && (
+          <button
+            type="button"
+            className="scorer-button"
+            onClick={() => {
+              setCounting(false);
+              onViolations();
+            }}
+          >
+            {t("scorer.violations")}
           </button>
         )}
         {!counting && (

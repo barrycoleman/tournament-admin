@@ -1,0 +1,150 @@
+import fs from "node:fs";
+import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { buildExampleGamePluginZip } from "./fixtures/buildPluginZip";
+import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
+
+const PASSWORD = "referee-violations-e2e-pw";
+const SCREENSHOTS = "/tmp/claude-1000/s/397199649897/scratchpad";
+
+/** Referee violations on the tablets (referee violations spec): a referee
+ * tablet and a scorer tablet paired in the device app, one field, one match,
+ * the example game's two violation types and its inspection checklist. */
+test.describe.serial("referee violations on the tablets", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  let server: IsolatedServer;
+  let token = "";
+  let session = 0;
+  const teams: Record<string, number> = {};
+  let referee: Page;
+  let scorer: Page;
+  const api = (route: string) => `${server.apiUrl}${route}`;
+
+  async function call(request: APIRequestContext, method: "get" | "post" | "put" | "patch" | "delete", route: string, data?: unknown) {
+    const response = await request[method](api(route), { headers: { Authorization: `Bearer ${token}` }, data });
+    const text = await response.text();
+    expect(response.ok(), `${method.toUpperCase()} ${route}: ${text}`).toBeTruthy();
+    return text ? JSON.parse(text) : null;
+  }
+
+  /** A tablet-sized browser on the device app, paired through the API. */
+  async function pairTablet(browser: Browser, request: APIRequestContext, role: string, name: string) {
+    const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+    await page.goto(`${server.baseUrl}/pair`);
+    const code = (await page.getByTestId("pairing-code").textContent())!.replace(" ", "");
+    await call(request, "post", "/api/devices/pair", { code, role, name });
+    const question = page.getByTestId("field-question");
+    await expect(question.getByRole("heading", { name: "Which field are you on?" })).toBeVisible({ timeout: 20_000 });
+    await question.getByRole("button", { name: "Field 1", exact: true }).click();
+    await expect(page.getByTestId("scorer-field-button")).toHaveText("Field 1 ▾");
+    return page;
+  }
+
+  const openMatchView = async (page: Page) => {
+    await page.getByTestId("match-row-Q1").locator("..").getByRole("button", { name: "Violations", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
+  };
+
+  test.beforeAll(async ({ request, browser }) => {
+    server = await startIsolatedServer({ backendPort: 8323, frontendPort: 5384, devicePort: 5385 });
+    expect((await request.post(api("/api/event"), { data: { name: "Violations League", password: PASSWORD } })).status()).toBe(201);
+    token = (await (await request.post(api("/api/auth/login"), { data: { role: "admin", password: PASSWORD } })).json()).access_token;
+    const uploaded = await request.post(api("/api/plugins/games"), {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { file: { name: "plugin.zip", mimeType: "application/zip", buffer: fs.readFileSync(await buildExampleGamePluginZip()) } },
+    });
+    expect(uploaded.status()).toBe(201);
+    await call(request, "post", "/api/event/game-plugin", { name: "example-game" });
+    session = (await call(request, "post", "/api/sessions", { label: "Saturday" })).id;
+    await call(request, "post", "/api/event/active-session", { session_id: session });
+    const set = (await call(request, "post", "/api/field-sets", { session_id: session, name: "Main Fields" })).id;
+    const field = (await call(request, "post", "/api/fields", { session_id: session, field_set_id: set, name: "Field 1" })).id;
+    for (const number of ["881V", "882V", "883V", "884V"]) {
+      teams[number] = (await call(request, "post", "/api/teams", { number, name: `Violation Team ${number}` })).id;
+      await call(request, "post", `/api/sessions/${session}/participants`, { team_id: teams[number], checked_in: true });
+    }
+    await call(request, "post", "/api/matches", {
+      session_id: session,
+      round_type: "qualification",
+      match_number: 1,
+      field_id: field,
+      alliances: [
+        { station: "red", team_ids: [teams["881V"], teams["882V"]] },
+        { station: "blue", team_ids: [teams["883V"], teams["884V"]] },
+      ],
+    });
+    // The example game has an inspection checklist, so inspection is on.
+    await call(request, "put", `/api/sessions/${session}/inspections/${teams["881V"]}`, {
+      action: "partial",
+      checked_keys: ["size"],
+      notes: "Left wheel is loose",
+    });
+    referee = await pairTablet(browser, request, "referee", "Referee Tablet");
+    scorer = await pairTablet(browser, request, "scorer", "Scorer Tablet");
+  });
+
+  test.afterAll(() => server?.stop());
+
+  test("a referee records two minors, the third asks, and Make it a major shows on the match view", async () => {
+    await openMatchView(referee);
+    await referee.getByRole("button", { name: "Record for 881V" }).click();
+    await expect(referee.getByRole("heading", { name: "881V Violation Team 881V" })).toBeVisible();
+    await referee.getByRole("button", { name: "Crossing the line 0/3" }).click();
+    await expect(referee.getByRole("status")).toContainText("Recorded Crossing the line.");
+    await referee.getByRole("button", { name: "Crossing the line 1/3" }).click();
+    await expect(referee.getByRole("button", { name: "Crossing the line 2/3" })).toBeVisible();
+    await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
+    await referee.getByRole("button", { name: "Crossing the line 2/3" }).click();
+    await expect(referee.getByText("3rd Crossing the line for", { exact: false })).toBeVisible();
+    await referee.screenshot({ path: `${SCREENSHOTS}/referee-sheet.png` });
+    await referee.getByRole("button", { name: "Make it a major" }).click();
+    await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
+    await referee.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(referee.getByText("Major Crossing the line x1")).toBeVisible();
+    await referee.screenshot({ path: `${SCREENSHOTS}/referee-match-view.png` });
+  });
+
+  test("a type added by the referee reaches the scorer tablet's view live, read-only", async () => {
+    await openMatchView(scorer);
+    await expect(scorer.getByText("Major Crossing the line x1")).toBeVisible();
+    await expect(scorer.getByRole("button", { name: /^Record for/ })).toHaveCount(0);
+    await expect(scorer.getByText(/Holding/)).toHaveCount(0);
+
+    await referee.getByRole("button", { name: "Record for 882V" }).click();
+    await referee.getByRole("button", { name: "New type" }).click();
+    await referee.getByLabel("Label").fill("Holding");
+    await referee.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(referee.getByRole("status")).toContainText("Recorded Holding.");
+
+    await expect(scorer.getByText("Holding 1/3")).toBeVisible({ timeout: 10_000 });
+    await expect(scorer.getByRole("button", { name: /^Record for/ })).toHaveCount(0);
+    await scorer.screenshot({ path: `${SCREENSHOTS}/scorer-match-view.png` });
+    // The scorer can still open history, which has no record buttons.
+    await scorer.getByRole("button", { name: "History" }).first().click();
+    await expect(scorer.getByRole("button", { name: "Add note" })).toHaveCount(0);
+    await expect(scorer.getByRole("heading", { name: "History" })).toBeVisible();
+  });
+
+  test("the referee reads the team's inspection comment from the sheet", async () => {
+    await referee.getByRole("button", { name: "Close", exact: true }).click();
+    await referee.getByRole("button", { name: "Record for 881V" }).click();
+    await referee.getByRole("button", { name: "Inspection", exact: true }).click();
+    await expect(referee.getByText("Left wheel is loose")).toBeVisible();
+    await expect(referee.getByText("Robot fits inside the sizing box")).toBeVisible();
+  });
+
+  test("Teams… opens a team's sheet outside any match", async () => {
+    await referee.reload();
+    await referee.getByRole("button", { name: "Settings" }).click();
+    await referee.getByRole("button", { name: "Teams…" }).click();
+    const teamsList = referee.getByRole("dialog", { name: "Teams…" });
+    await teamsList.getByRole("searchbox").fill("884");
+    await expect(teamsList.getByRole("button", { name: /883V/ })).toHaveCount(0);
+    await teamsList.getByRole("button", { name: /884V/ }).click();
+    await expect(referee.getByRole("heading", { name: "884V Violation Team 884V" })).toBeVisible();
+    await referee.getByRole("button", { name: "Add note" }).click();
+    await referee.getByRole("textbox").fill("Arm loose last match");
+    await referee.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(referee.getByText("Arm loose last match")).toBeVisible();
+  });
+});
