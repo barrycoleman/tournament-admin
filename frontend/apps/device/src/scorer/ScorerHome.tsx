@@ -135,11 +135,20 @@ export function ScorerHome({
         onTeams={view.sessionId !== null && view.state !== "loading" ? () => setTeamsOpen(true) : null}
         unreachable={unreachable}
       />
-      <div className="scorer-body">
+      {/* Teams… covers the flow: hidden (but laid out, so nothing re-measures), its
+          feedback bar can't sit over the Teams bar. */}
+      <div className={`scorer-body${teamsOpen ? " scorer-body--covered" : ""}`}>
         {askLeave && !override && <LeaveConfirm onStay={() => setAskLeave(null)} onLeave={askLeave} />}
         {body}
       </div>
-      {teamsOpen && <TeamsViolations sessionId={view.sessionId} canRecord={canRecord} onClose={() => setTeamsOpen(false)} />}
+      {teamsOpen && (
+        <TeamsViolations
+          sessionId={view.sessionId}
+          canRecord={canRecord}
+          connected={!unreachable}
+          onClose={() => setTeamsOpen(false)}
+        />
+      )}
     </ViolationsLeaveContext.Provider>
   );
 }

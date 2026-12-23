@@ -575,6 +575,7 @@
 }
 .scorer .violations-team-row__title { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scorer .violations-team-row__chips { display: flex; gap: var(--space-1); flex-wrap: nowrap; overflow: hidden; align-items: center; }
+.scorer .violations-panel__counts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-height: 48px; color: var(--device-muted); }
 .scorer .violations-team-row__note { color: var(--device-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scorer .violations-chip { flex: none; padding: 0 var(--space-2); line-height: 1.6rem; border-radius: 999px; border: 1px solid var(--color-border-strong); font-size: var(--text-sm); white-space: nowrap; }
 .scorer .violations-chip--warn { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); font-weight: 700; }
@@ -635,7 +636,10 @@ button.violations-history__row { cursor: pointer; }
 .scorer .violations-bar__question { font-weight: 700; }
 .scorer .violations-bar__sub { font-size: var(--text-sm); color: var(--device-muted); }
 .scorer .violations-bar__text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.scorer .violations-bar__sub { -webkit-line-clamp: 1; }
+.scorer .violations-bar__text > .violations-bar__sub { -webkit-line-clamp: 1; }
+/* One column: the question's text takes the first line (beside its icon), so its three
+   buttons share one line under it and never wrap out of the bar. */
+.scorer .violations-workspace--narrow .violations-bar--question .violations-bar__text { flex: 1 1 calc(100% - 3rem); }
 .scorer .violations-bar__icon { font-size: var(--text-xl); }
 .scorer .violations-bar__btn { flex: none; }
 .scorer .violations-bar--hint { color: var(--device-muted); }

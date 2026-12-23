@@ -37,10 +37,11 @@ export function useViolationsChanged(): () => void {
   return useCallback(() => void queryClient.invalidateQueries({ queryKey: ROOT }), [queryClient]);
 }
 
-/** Refetches on the server's violation events from the active-session channel. */
-export function useViolationsLive(): void {
+/** Refetches on the server's violation events from the active-session channel;
+ * returns whether that channel is connected. */
+export function useViolationsLive(): { connected: boolean } {
   const changed = useViolationsChanged();
-  useRealtimeChannel({
+  return useRealtimeChannel({
     path: "/ws/active-session",
     onEvent: (event: RealtimeEvent) => {
       if (event.event === "violations_changed" || event.event === "violation_types_changed") changed();

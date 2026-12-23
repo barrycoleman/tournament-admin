@@ -21,6 +21,8 @@ export interface BarState {
 export type BarAction =
   | { type: "show"; message: BarMessage }
   | { type: "expire"; entryId: number }
+  /** Clears this exact message if it is still the one showing (its own timer ran out). */
+  | { type: "dismiss"; message: BarMessage }
   | { type: "ask"; question: Question }
   | { type: "answer" }
   | { type: "clearError" };
@@ -38,6 +40,8 @@ export function barReducer(state: BarState, action: BarAction): BarState {
       }
       return state;
     }
+    case "dismiss":
+      return state.transient === action.message ? { ...state, transient: null } : state;
     case "ask":
       return { ...state, question: action.question };
     case "answer":

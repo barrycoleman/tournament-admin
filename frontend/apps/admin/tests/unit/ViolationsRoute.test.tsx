@@ -185,6 +185,8 @@ describe("Violations page", () => {
     openTab("Teams");
     const totals = await screen.findByRole("table", { name: "Team totals" });
     expect(screen.getByText("Arm is loose")).toBeInTheDocument();
+    // The minors column counts every minor ever, unlike the markers' current counts.
+    expect(within(totals).getByRole("columnheader", { name: "Minors (all time)" })).toBeInTheDocument();
     fireEvent.click(within(totals).getByRole("button", { name: "103C" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(await within(dialog).findByRole("heading", { name: "103C Torque Squad", level: 2 })).toBeInTheDocument();

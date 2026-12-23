@@ -1666,7 +1666,7 @@
       "totals": "Team totals",
       "yellowCards": "Yellow cards",
       "majors": "Majors",
-      "minors": "Minors",
+      "minors": "Minors (all time)",
       "notes": "Team notes",
       "noNotes": "No notes.",
       "types": "Violation types",
@@ -1706,6 +1706,8 @@
       "majorCaption": "Tap the type for a major"
     },
     "panel": {
+      "counts": "Current counts",
+      "noCounts": "No violations to warn about.",
       "major": "Major…",
       "yellowCard": "Yellow card…",
       "newType": "New type",

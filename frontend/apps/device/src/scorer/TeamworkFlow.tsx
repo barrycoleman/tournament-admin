@@ -124,6 +124,7 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
         sessionId={sessionId}
         matchId={state.matchId}
         canRecord={canRecord}
+        connected={connected}
         from={from}
         initialTeamId={state.teamId}
         onClose={close}
@@ -178,6 +179,7 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
           sessionId={sessionId}
           matchId={state.matchId}
           canRecord={canRecord}
+          connected={connected}
           from="check"
           initialTeamId={state.teamId}
           onClose={() => {

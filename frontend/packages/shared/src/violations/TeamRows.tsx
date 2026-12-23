@@ -40,6 +40,27 @@ export function chipText(chip: Chip, t: ScoresheetTranslate): string {
   return t("violations.workspace.chip.minor", { label: chip.label, count: chip.count, threshold: chip.threshold });
 }
 
+/** A team's chips: current minors (warning style at the threshold), majors, a yellow card. */
+export function ChipList({ chips, t }: { chips: Chip[]; t: ScoresheetTranslate }) {
+  return (
+    <>
+      {chips.map((chip) => (
+        <span
+          key={`${chip.kind}${chip.typeId ?? ""}`}
+          className={`violations-chip violations-chip--${chip.kind}${chip.warn ? " violations-chip--warn" : ""}`}
+        >
+          {chip.warn ? (
+            <span className="violations-chip__warn" aria-hidden="true">
+              {"\u26A0 "}
+            </span>
+          ) : null}
+          {chipText(chip, t)}
+        </span>
+      ))}
+    </>
+  );
+}
+
 function teamTitle(team: ViolationTeam, t: ScoresheetTranslate): string {
   return t("violations.sheet.title", { number: team.number, name: team.name }).trim();
 }
@@ -69,19 +90,7 @@ export function TeamRows({ source, teams, selectedId, onSelect, afterSelected, t
         >
           <span className="violations-team-row__title">{teamTitle(team, t)}</span>
           <span className="violations-team-row__chips">
-            {chips.map((chip) => (
-              <span
-                key={`${chip.kind}${chip.typeId ?? ""}`}
-                className={`violations-chip violations-chip--${chip.kind}${chip.warn ? " violations-chip--warn" : ""}`}
-              >
-                {chip.warn ? (
-                  <span className="violations-chip__warn" aria-hidden="true">
-                    {"\u26A0 "}
-                  </span>
-                ) : null}
-                {chipText(chip, t)}
-              </span>
-            ))}
+            <ChipList chips={chips} t={t} />
           </span>
           {/* Always one line, so a note never changes the row's shape. */}
           <span className="violations-team-row__note">{note ?? "\u00A0"}</span>

@@ -10,7 +10,18 @@ import { useWorkspaceLeaveRef } from "./violationsLeave";
 /** The ⚙ menu's "Teams…": the shared workspace over every team (a search box and
  * the list with markers), so entries made here have no match. It sits under the
  * top bar, so the offline banner stays in view. */
-export function TeamsViolations({ sessionId, canRecord, onClose }: { sessionId: number | null; canRecord: boolean; onClose: () => void }) {
+export function TeamsViolations({
+  sessionId,
+  canRecord,
+  connected,
+  onClose,
+}: {
+  sessionId: number | null;
+  canRecord: boolean;
+  /** The tablet reaches the server; a reconnect clears a failed save's message. */
+  connected?: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const sharedT = useScorerT();
   const api = useViolationsApi();
@@ -49,6 +60,7 @@ export function TeamsViolations({ sessionId, canRecord, onClose }: { sessionId: 
             backLabel={t("violations.workspace.back.teams")}
             onBack={onClose}
             onChanged={onChanged}
+            connected={connected}
           />
         )}
       </div>

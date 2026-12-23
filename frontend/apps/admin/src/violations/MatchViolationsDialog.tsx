@@ -39,7 +39,7 @@ function WorkspaceModal({
   const api = useViolationsApi();
   const onChanged = useViolationsChanged();
   const formatTime = useViolationTimeFormat();
-  useViolationsLive();
+  const { connected } = useViolationsLive();
   const headingId = useId();
   const workspace = useRef<ViolationsWorkspaceHandle>(null);
   const teams = useTeamsById().byId;
@@ -79,6 +79,7 @@ function WorkspaceModal({
             backLabel={t("violations.page.matchDialogClose")}
             onBack={onClose}
             onChanged={onChanged}
+            connected={connected}
           />
         )}
       </div>

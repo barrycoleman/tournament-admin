@@ -1663,7 +1663,7 @@
       "totals": "队伍合计",
       "yellowCards": "黄牌",
       "majors": "重大违规",
-      "minors": "轻微违规",
+      "minors": "轻微违规（累计）",
       "notes": "队伍备注",
       "noNotes": "没有备注。",
       "types": "违规类型",
@@ -1703,6 +1703,8 @@
       "majorCaption": "点按类型记为重大违规"
     },
     "panel": {
+      "counts": "当前计数",
+      "noCounts": "没有需要提醒的违规。",
       "major": "重大违规…",
       "yellowCard": "黄牌…",
       "newType": "新类型",

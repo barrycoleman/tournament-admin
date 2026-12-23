@@ -5,10 +5,13 @@ import type { ViolationsApi } from "./api";
 import { isKeptMinor, type BarAction, type Question } from "./feedback";
 import { InspectionReadOnly } from "./InspectionReadOnly";
 import { currentCounts } from "./order";
+import { matchChips } from "./rules";
+import { ChipList } from "./TeamRows";
 import { TypePad } from "./TypePad";
 import type {
   InspectionReadOnlyDetail,
   TeamNote,
+  TeamSummary,
   ViolationCreate,
   ViolationEntry,
   ViolationLevel,
@@ -39,6 +42,8 @@ export interface TeamPanelProps {
   onChanged(): void;
   /** Bumped by the workspace after a write it made (an Undo, a major from the bar): reloads this team. */
   refreshKey?: number;
+  /** Changes when the host's live data for this team changes (another device's write): reloads this team. */
+  liveKey?: string;
   /** Bumped by the workspace to open the note form (the bar's "Add note"). */
   openNoteKey?: number;
   /** Types and pad order held by the caller (the workspace), so the order stays fixed
@@ -107,6 +112,7 @@ export function TeamPanel({
   onEscalation,
   onChanged,
   refreshKey,
+  liveKey,
   openNoteKey,
   typeState,
   backRef,
@@ -173,6 +179,13 @@ export function TeamPanel({
     void reload();
     void reloadTypes();
   });
+  // A team switch reads the new team anyway: only a change for the same team reloads.
+  const lastLive = useRef({ teamId: team.id, liveKey });
+  useEffect(() => {
+    const last = lastLive.current;
+    lastLive.current = { teamId: team.id, liveKey };
+    if (last.teamId === team.id && last.liveKey !== liveKey) void reload();
+  }, [team.id, liveKey, reload]);
   useOnChange(openNoteKey, () => {
     if (!canRecord) return;
     setView("main");
@@ -195,6 +208,24 @@ export function TeamPanel({
     }
     return result;
   }, [entries]);
+  // The scorer's summary: the same chips as the team's row, from this panel's own entries.
+  const chips = useMemo(() => {
+    const byId = new Map((types ?? []).map((type) => [type.id, type]));
+    const labelOf = (typeId: number) =>
+      byId.get(typeId)?.label ?? (entries ?? []).find((e) => e.type_id === typeId)?.type_label ?? "";
+    const summary: TeamSummary = {
+      team_id: team.id,
+      minors: [...counts].flatMap(([typeId, count]) => {
+        const type = byId.get(typeId);
+        return type ? [{ type_id: typeId, label: type.label, count, total: count, threshold: type.threshold }] : [];
+      }),
+      majors: [...majors].map(([typeId, count]) => ({ type_id: typeId, label: labelOf(typeId), count })),
+      yellow_cards: (entries ?? []).filter((e) => e.level === "yellow_card").length,
+      latest_note: null,
+      note_count: 0,
+    };
+    return matchChips(summary);
+  }, [types, entries, counts, majors, team.id]);
   const sortedNotes = useMemo(
     () => [...(notes ?? [])].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at) || b.id - a.id),
     [notes],
@@ -534,6 +565,12 @@ export function TeamPanel({
         </p>
       ) : null}
       {!loaded && !failed ? <p className="violations-panel__loading">{t("violations.sheet.loading")}</p> : null}
+
+      {!canRecord && loaded ? (
+        <div className="violations-panel__counts" role="group" aria-label={t("violations.panel.counts")}>
+          {chips.length > 0 ? <ChipList chips={chips} t={t} /> : t("violations.panel.noCounts")}
+        </div>
+      ) : null}
 
       {canRecord && loaded ? (
         <div className="violations-panel__record">

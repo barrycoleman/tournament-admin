@@ -31,6 +31,7 @@ export function MatchViolationsScreen({
   canRecord,
   from,
   initialTeamId = null,
+  connected,
   onClose,
 }: {
   sessionId: number;
@@ -39,6 +40,8 @@ export function MatchViolationsScreen({
   from: ViolationsFrom;
   /** Opens with this team selected (a check teams marker). */
   initialTeamId?: number | null;
+  /** The tablet reaches the server; a reconnect clears a failed save's message. */
+  connected?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -82,6 +85,7 @@ export function MatchViolationsScreen({
         backLabel={t(BACK_KEYS[from])}
         onBack={onClose}
         onChanged={onChanged}
+        connected={connected}
       />
     </section>
   );

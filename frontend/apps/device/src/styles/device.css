@@ -106,6 +106,8 @@ body {
 .scorer-menu__device-name { font-weight: 700; font-size: 1.25rem; }
 .scorer-menu__device-role { color: var(--device-muted); }
 .scorer-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: var(--scorer-pad-y) var(--scorer-pad-x); }
+/* Under Teams…: kept in layout (so open views keep their width) but not shown or tappable. */
+.scorer-body--covered { visibility: hidden; }
 .scorer-waiting { margin: 0; font-size: clamp(1.5rem, 4vw, 2.5rem); color: var(--device-muted); }
 .field-question { display: flex; flex-direction: column; gap: 1.5rem; width: 100%; max-width: 64rem; text-align: left; }
 .field-question__title { margin: 0; text-align: center; font-size: clamp(1.75rem, 4vw, 2.75rem); }

@@ -409,6 +409,8 @@
       "majorCaption": "Tap the type for a major"
     },
     "panel": {
+      "counts": "Current counts",
+      "noCounts": "No violations to warn about.",
       "major": "Major…",
       "yellowCard": "Yellow card…",
       "newType": "New type",

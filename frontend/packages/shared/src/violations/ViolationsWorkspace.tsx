@@ -50,6 +50,8 @@ export interface ViolationsWorkspaceProps {
   onBack(): void;
   /** Called after every successful write so the host can refresh its queries. */
   onChanged(): void;
+  /** The host's live connection; going from false to true clears a save error. */
+  connected?: boolean;
   /** For tests only: use this width instead of measuring the element (jsdom has no layout). */
   widthOverride?: number;
 }
@@ -78,6 +80,15 @@ function sourceHas(source: WorkspaceSource, teamId: number): boolean {
     : source.teams.some((team) => team.id === teamId);
 }
 
+/** The selected team's row in the host's data, as a string that changes only when the data does. */
+function liveKeyOf(source: WorkspaceSource, teamId: number): string {
+  const data =
+    source.kind === "match"
+      ? source.summary.teams.find((row) => row.team_id === teamId)?.summary
+      : source.totals.get(teamId);
+  return JSON.stringify(data ?? null);
+}
+
 /** One screen for a match (or for every team): the teams, the selected team's panel,
  * and a fixed feedback bar for messages, the escalation question and errors. */
 export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, ViolationsWorkspaceProps>(
@@ -96,6 +107,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       backLabel,
       onBack,
       onChanged,
+      connected,
       widthOverride,
     },
     ref,
@@ -128,14 +140,25 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const matchId = source.kind === "match" ? source.matchId : null;
     const view = barView(bar);
 
-    // A recorded or major message expires after MESSAGE_MS; a newer message cancels its timer.
+    // A recorded, major or "already" message expires after MESSAGE_MS; a newer message
+    // cancels its timer. "Already" has no entry: the message object itself is its token.
     const transient = bar.transient;
     useEffect(() => {
-      if (!transient || (transient.kind !== "recorded" && transient.kind !== "major")) return;
-      const entryId = transient.entryId;
-      const timer = setTimeout(() => dispatch({ type: "expire", entryId }), MESSAGE_MS);
+      if (!transient || transient.kind === "hint" || transient.kind === "error") return;
+      const action: BarAction =
+        transient.kind === "already"
+          ? { type: "dismiss", message: transient }
+          : { type: "expire", entryId: transient.entryId };
+      const timer = setTimeout(() => dispatch(action), MESSAGE_MS);
       return () => clearTimeout(timer);
     }, [transient]);
+
+    // A reconnect clears a failed save's message (the entry can be recorded again).
+    const wasConnected = useRef(connected);
+    useEffect(() => {
+      if (connected && wasConnected.current === false) dispatch({ type: "clearError" });
+      wasConnected.current = connected;
+    }, [connected]);
 
     // Selecting a team moves focus to its panel's heading.
     useLayoutEffect(() => {
@@ -169,6 +192,11 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const onFeedback = useCallback((action: BarAction) => {
       if (action.type === "show" && action.message.kind === "recorded") lastRecorded.current = action.message.entryId;
       dispatch(action);
+      // The minor that raised the question was deleted (from the history): the question goes too.
+      if (action.type === "expire" && questionEntry.current === action.entryId) {
+        questionEntry.current = null;
+        dispatch({ type: "answer" });
+      }
     }, []);
 
     const onEscalation = useCallback((question: Question) => {
@@ -290,6 +318,9 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     }, [bar.question]);
 
     const selectedTeam = selectedId === null ? null : teamOf(teams, selectedId);
+    // What the host's live data says about the selected team: when another device's
+    // write changes it, the panel reads that team again.
+    const liveKey = selectedId === null ? undefined : liveKeyOf(source, selectedId);
     const hint = !canRecord
       ? t("violations.workspace.hint.view")
       : selectedTeam
@@ -313,6 +344,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
             onEscalation={onEscalation}
             onChanged={onChanged}
             refreshKey={refreshKey}
+            liveKey={liveKey}
             openNoteKey={openNoteKey}
             typeState={canRecord ? typeState : undefined}
             backRef={panelBack}

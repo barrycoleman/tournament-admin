@@ -122,33 +122,44 @@ interface Extra {
   source?: WorkspaceSource;
   onBack?: () => void;
   onChanged?: () => void;
+  connected?: boolean;
 }
 
 async function workspace(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
   const ref = createRef<ViolationsWorkspaceHandle>();
-  let utils!: ReturnType<typeof render>;
-  await act(async () => {
-    utils = render(
+  const element = (props: Extra) => (
     <ViolationsWorkspace
       ref={ref}
-      source={extra.source ?? MATCH}
+      source={props.source ?? MATCH}
       teams={TEAM_MAP}
       sessionId={1}
-      canRecord={extra.canRecord ?? true}
+      canRecord={props.canRecord ?? true}
       api={stub as unknown as ViolationsApi}
       t={t}
       formatTime={() => "10:03"}
       matchLabels={{ 4: "Q4" }}
       inspection={null}
-      initialTeamId={extra.initialTeamId}
+      initialTeamId={props.initialTeamId}
       backLabel="← Matches"
-      onBack={extra.onBack ?? vi.fn()}
-      onChanged={extra.onChanged ?? vi.fn()}
-      widthOverride={extra.width === null ? undefined : (extra.width ?? 1024)}
-      />,
-    );
+      onBack={props.onBack ?? vi.fn()}
+      onChanged={props.onChanged ?? vi.fn()}
+      connected={props.connected}
+      widthOverride={props.width === null ? undefined : (props.width ?? 1024)}
+    />
+  );
+  let utils!: ReturnType<typeof render>;
+  await act(async () => {
+    utils = render(element(extra));
   });
-  return { ...utils, ref };
+  let current = extra;
+  /** Renders again with some props changed, as the host does when its data or socket changes. */
+  async function update(changes: Extra) {
+    current = { ...current, ...changes };
+    await act(async () => {
+      utils.rerender(element(current));
+    });
+  }
+  return { ...utils, ref, update };
 }
 
 function row(number: string) {
@@ -488,5 +499,145 @@ describe("ViolationsWorkspace", () => {
     await click(row("103C"));
     await tapType(/^Crossing the line 2 of 3$/);
     await waitFor(() => expect(api.record).toHaveBeenCalledWith({ team_id: 103, level: "minor", type_id: 1, match_id: null }));
+  });
+  it("reloads the selected team when the host's live data for it changes, with no write of its own", async () => {
+    const api = stubApi();
+    const { update } = await workspace(api, { initialTeamId: 103 });
+    await screen.findByRole("button", { name: "Crossing the line 2 of 3" });
+    // Another referee records a third minor: the host's summary refetches, and so does the panel.
+    api.listViolations.mockImplementation(async ({ team_id }: { team_id: number }) =>
+      team_id === 103
+        ? [entry({ id: 10 }), entry({ id: 11, recorded_at: "2026-12-23T10:04:00Z" }), entry({ id: 12, recorded_at: "2026-12-23T10:05:00Z" })]
+        : [],
+    );
+    const reads = api.listViolations.mock.calls.length;
+    // A refetch that changes another team only reads nothing for this one.
+    const other = { ...SUMMARY, teams: SUMMARY.teams.map((r) => (r.team_id === 101 ? { ...r, summary: { ...r.summary, yellow_cards: 1 } } : r)) };
+    await update({ source: { ...MATCH, summary: other } as WorkspaceSource });
+    expect(api.listViolations.mock.calls.length).toBe(reads);
+    const live = {
+      ...other,
+      teams: other.teams.map((r) =>
+        r.team_id === 103
+          ? { ...r, summary: { ...r.summary, minors: [{ type_id: 1, label: "Crossing the line", count: 3, total: 3, threshold: 3 }] } }
+          : r,
+      ),
+    };
+    await update({ source: { ...MATCH, summary: live } as WorkspaceSource });
+    expect(await screen.findByRole("button", { name: "Crossing the line 3 of 3" })).toBeInTheDocument();
+    expect(api.record).not.toHaveBeenCalled();
+  });
+
+  it("lets Already made a major expire after 5 s, bringing back the open question", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = stubApi();
+    api.listViolations.mockImplementation(async ({ team_id }: { team_id: number }) =>
+      team_id === 103
+        ? [entry({ id: 10 }), entry({ id: 11, recorded_at: "2026-12-23T10:04:00Z" })]
+        : team_id === 102
+          ? [entry({ id: 20, team_id: 102 })]
+          : [],
+    );
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    // A major for 102B that another referee already made.
+    await click(row("102B"));
+    await screen.findByRole("button", { name: "Crossing the line 1 of 3" });
+    await click(screen.getByRole("button", { name: "Major…" }));
+    api.record.mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }));
+    await tapType(/^Crossing the line 1 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Already made a major."));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(bar()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?");
+  });
+
+  it("deleting the question's minor from the history closes the question", async () => {
+    const api = stubApi();
+    let saved = false;
+    api.listViolations.mockImplementation(async ({ team_id }: { team_id: number }) =>
+      team_id === 103
+        ? [
+            entry({ id: 10 }),
+            entry({ id: 11, recorded_at: "2026-12-23T10:04:00Z" }),
+            ...(saved ? [entry({ id: 60, recorded_at: "2026-12-23T10:05:00Z" })] : []),
+          ]
+        : [],
+    );
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => {
+      saved = true;
+      return { violation: entry({ id: 60, team_id: body.team_id, recorded_at: "2026-12-23T10:05:00Z" }), escalation: CROSSING_3 };
+    });
+    const leave = vi.fn();
+    const { ref } = await workspace(api, { initialTeamId: 103 });
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    await screen.findByRole("button", { name: "Crossing the line 3 of 3" });
+    act(() => ref.current?.requestLeave(leave));
+    await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stay" }));
+    const history = screen.getByRole("list", { name: "History" });
+    await click(within(history).getAllByRole("button")[0]);
+    await click(within(history).getByRole("button", { name: "Delete" }));
+    saved = false;
+    await click(within(history).getByRole("button", { name: "Yes, delete" }));
+    expect(api.remove).toHaveBeenCalledWith(60);
+    await waitFor(() => expect(bar()).toHaveTextContent("Tap a type to record a minor for 103C."));
+    expect(within(bar()).queryByRole("button", { name: "Make it a major" })).toBeNull();
+    // Nothing left to ask about on leaving.
+    act(() => ref.current?.requestLeave(leave));
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("clears a save error when the connection comes back", async () => {
+    const api = stubApi();
+    api.record.mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 0 }));
+    const { update } = await workspace(api, { connected: true, initialTeamId: 103 });
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Not saved: Crossing the line for 103C (no connection)."));
+    await update({ connected: false });
+    expect(bar()).toHaveTextContent("Not saved:");
+    await update({ connected: true });
+    expect(bar()).toHaveTextContent("Tap a type to record a minor for 103C.");
+    expect(within(bar()).queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("shows a scorer the selected team's current counts where the pad would be", async () => {
+    const api = stubApi();
+    api.listViolations.mockImplementation(async ({ team_id }: { team_id: number }) =>
+      team_id === 103
+        ? [
+            entry({ id: 10 }),
+            entry({ id: 11, recorded_at: "2026-12-23T10:04:00Z" }),
+            entry({ id: 12, type_id: 2, type_label: "Contact", level: "major", recorded_at: "2026-12-23T10:05:00Z" }),
+            entry({ id: 13, type_id: null, type_label: null, level: "yellow_card", recorded_at: "2026-12-23T10:06:00Z" }),
+          ]
+        : [],
+    );
+    const { container } = await workspace(api, { canRecord: false });
+    await click(row("103C"));
+    await screen.findByRole("heading", { level: 3, name: "History" });
+    const counts = container.querySelector(".violations-panel__counts") as HTMLElement;
+    expect(counts).not.toBeNull();
+    expect(counts).toHaveAccessibleName("Current counts");
+    expect(Array.from(counts.querySelectorAll(".violations-chip")).map((chip) => chip.textContent)).toEqual([
+      "Crossing the line 2/3",
+      "Major: Contact",
+      "Yellow card",
+    ]);
+    // Before the history, where the referee's pad sits.
+    expect(counts.compareDocumentPosition(screen.getByRole("heading", { level: 3, name: "History" }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await click(row("101A"));
+    await screen.findByRole("heading", { level: 3, name: "History" });
+    expect(container.querySelector(".violations-panel__counts")).toHaveTextContent("No violations to warn about.");
   });
 });

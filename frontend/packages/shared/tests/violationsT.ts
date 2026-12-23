@@ -45,6 +45,8 @@ const EN: Record<string, string> = {
   "violations.panel.newType": "New type",
   "violations.panel.note": "Note",
   "violations.panel.cancel": "Cancel",
+  "violations.panel.counts": "Current counts",
+  "violations.panel.noCounts": "No violations to warn about.",
   "violations.panel.inspection": "Inspection: {{status}} ›",
   "violations.panel.inspectionNoStatus": "Inspection ›",
   "violations.panel.back": "← {{team}}",
