@@ -103,7 +103,8 @@ function stubApi() {
 }
 
 interface Extra {
-  width?: number;
+  /** null: no override, so the workspace measures itself. */
+  width?: number | null;
   canRecord?: boolean;
   initialTeamId?: number | null;
   source?: WorkspaceSource;
@@ -131,7 +132,7 @@ async function workspace(stub: ReturnType<typeof stubApi>, extra: Extra = {}) {
       backLabel="← Matches"
       onBack={extra.onBack ?? vi.fn()}
       onChanged={extra.onChanged ?? vi.fn()}
-      widthOverride={extra.width ?? 1024}
+      widthOverride={extra.width === null ? undefined : (extra.width ?? 1024)}
       />,
     );
   });
@@ -291,7 +292,8 @@ describe("ViolationsWorkspace", () => {
     });
     api.record.mockImplementationOnce(reply);
     const leave = vi.fn();
-    const { ref, unmount } = await workspace(api);
+    const onBack = vi.fn();
+    const { ref, unmount } = await workspace(api, { onBack });
     act(() => ref.current?.requestLeave(leave));
     expect(leave).toHaveBeenCalledTimes(1);
     leave.mockClear();
@@ -305,11 +307,15 @@ describe("ViolationsWorkspace", () => {
     await click(within(dialog).getByRole("button", { name: "Stay" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(leave).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "← Matches" })).toBeInTheDocument();
 
     // The header's back button goes through the same guard.
     await click(screen.getByRole("button", { name: "← Matches" }));
+    expect(onBack).not.toHaveBeenCalled();
     await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep as minor" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
     unmount();
 
     // The same escalation is not asked again on this tablet.
@@ -320,6 +326,67 @@ describe("ViolationsWorkspace", () => {
     await tapType(/^Crossing the line 2 of 3$/);
     await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 103C."));
     expect(within(bar()).queryByRole("button", { name: "Make it a major" })).toBeNull();
+  });
+
+  it("the question offers Undo for the minor that raised it", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    const onChanged = vi.fn();
+    await workspace(api, { onChanged });
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    expect(within(bar()).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Make it a major",
+      "Keep as minor",
+      "Undo",
+    ]);
+    const reads = api.listViolations.mock.calls.length;
+    await click(within(bar()).getByRole("button", { name: "Undo" }));
+    expect(api.remove).toHaveBeenCalledWith(60);
+    await waitFor(() => expect(bar()).toHaveTextContent("Tap a type to record a minor for 103C."));
+    expect(within(bar()).queryByRole("button", { name: "Make it a major" })).toBeNull();
+    expect(api.listViolations.mock.calls.length).toBeGreaterThan(reads);
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("disables Retry from the tap until the retried save answers", async () => {
+    const api = stubApi();
+    api.record.mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 0 }));
+    await workspace(api);
+    await click(row("103C"));
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(bar()).toHaveTextContent("Not saved: Crossing the line for 103C (no connection)."));
+    expect(bar()).toHaveAttribute("role", "alert");
+    let answer!: (value: ViolationRecorded) => void;
+    api.record.mockReturnValueOnce(new Promise<ViolationRecorded>((resolve) => (answer = resolve)));
+    const retry = within(bar()).getByRole("button", { name: "Retry" });
+    expect(retry).toBeEnabled();
+    await click(retry);
+    expect(retry).toBeDisabled();
+    await click(retry);
+    expect(api.record).toHaveBeenCalledTimes(2);
+    await act(async () => answer({ violation: entry({ id: 61 }), escalation: null }));
+    await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 103C."));
+  });
+
+  it("measures its width before mounting the panel, so a wide start reads the team once", async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, right: 1024, bottom: 768, width: 1024, height: 768, toJSON: () => ({}),
+    } as DOMRect);
+    try {
+      const api = stubApi();
+      const { container } = await workspace(api, { width: null, initialTeamId: 103 });
+      await screen.findByRole("button", { name: "Crossing the line 2 of 3" });
+      expect(container.firstChild).toHaveClass("violations-workspace--wide");
+      expect(api.listViolations).toHaveBeenCalledTimes(1);
+      expect(api.listNotes).toHaveBeenCalledTimes(1);
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it("the back button leaves at once with no open question", async () => {
@@ -344,6 +411,8 @@ describe("ViolationsWorkspace", () => {
     await click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make it a major" }));
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
     expect(api.record).toHaveBeenLastCalledWith(expect.objectContaining({ level: "major", escalated_from_count: 3 }));
+    // It left only after the major was posted.
+    expect(api.record.mock.invocationCallOrder[1]).toBeLessThan(leave.mock.invocationCallOrder[0]);
   });
 
   it("gives a scorer no type pad and the history hint", async () => {

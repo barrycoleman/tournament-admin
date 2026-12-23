@@ -100,8 +100,9 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const rootRef = useRef<HTMLDivElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const measured = useElementWidth(rootRef);
-    const width = widthOverride ?? measured ?? 0;
-    const layout = width >= WIDE_MIN_WIDTH ? "wide" : "narrow";
+    const width = widthOverride ?? measured;
+    // Until the width is known the body stays empty, so the panel mounts once, in its place.
+    const layout = width === null ? null : width >= WIDE_MIN_WIDTH ? "wide" : "narrow";
 
     const [selectedId, setSelectedId] = useState<number | null>(() =>
       initialTeamId != null && sourceHas(source, initialTeamId) ? initialTeamId : null,
@@ -202,9 +203,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       onChanged();
     }
 
-    function undo(entryId: number) {
-      const message = bar.transient;
-      const team = message && (message.kind === "recorded" || message.kind === "major") ? message.teamLabel : "";
+    function undo(entryId: number, team: string) {
       void attempt(t("violations.feedback.deleteWhat", { team }), async () => {
         await api.remove(entryId);
         dispatch({ type: "expire", entryId });
@@ -313,7 +312,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
         : t("violations.workspace.teamsTitle");
 
     return (
-      <div ref={rootRef} className={`violations-workspace violations-workspace--${layout}`}>
+      <div ref={rootRef} className={`violations-workspace${layout ? ` violations-workspace--${layout}` : ""}`}>
         <header className="violations-workspace__header">
           <button type="button" className="violations-btn violations-back" onClick={() => requestLeave(onBack)}>
             {backLabel}
@@ -321,22 +320,27 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
           <h2 className="violations-workspace__title">{title}</h2>
         </header>
         <div className="violations-workspace__body">
-          <div className="violations-workspace__teams">
-            <TeamRows
-              source={source}
-              teams={teams}
-              selectedId={selectedId}
-              onSelect={select}
-              afterSelected={layout === "narrow" && selectedTeam ? panel : null}
-              t={t}
-            />
-          </div>
-          {layout === "wide" ? panel : null}
+          {layout ? (
+            <>
+              <div className="violations-workspace__teams">
+                <TeamRows
+                  source={source}
+                  teams={teams}
+                  selectedId={selectedId}
+                  onSelect={select}
+                  afterSelected={layout === "narrow" && selectedTeam ? panel : null}
+                  t={t}
+                />
+              </div>
+              {layout === "wide" ? panel : null}
+            </>
+          ) : null}
         </div>
         <FeedbackBar
           view={view}
           hint={hint}
           busy={busy}
+          questionEntryId={bar.question ? questionEntry.current : null}
           t={t}
           onUndo={undo}
           onAddNote={addNote}

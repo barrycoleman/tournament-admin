@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { BarView, Question } from "./feedback";
 import { ordinalSuffix } from "./order";
@@ -8,8 +9,10 @@ interface Props {
   hint: string;
   /** A write of the bar's own (Undo, Make it a major) is in flight. */
   busy: boolean;
+  /** The minor that raised the open question, so the question can offer its Undo. */
+  questionEntryId: number | null;
   t: ScoresheetTranslate;
-  onUndo(entryId: number): void;
+  onUndo(entryId: number, teamLabel: string): void;
   onAddNote(teamId: number): void;
   onMakeMajor(question: Question): void;
   onKeepMinor(question: Question): void;
@@ -25,7 +28,10 @@ export function questionText(question: Question, t: ScoresheetTranslate): string
 }
 
 /** The fixed strip at the bottom of the workspace: one message at a time. */
-export function FeedbackBar({ view, hint, busy, t, onUndo, onAddNote, onMakeMajor, onKeepMinor }: Props) {
+export function FeedbackBar({ view, hint, busy, questionEntryId, t, onUndo, onAddNote, onMakeMajor, onKeepMinor }: Props) {
+  // A tapped Retry stays disabled until a new message replaces this one (a later
+  // failure brings a fresh error; a success clears it).
+  const [retried, setRetried] = useState<BarView | null>(null);
   const urgent = view.kind === "error" || view.kind === "question";
   let content;
   switch (view.kind) {
@@ -38,7 +44,7 @@ export function FeedbackBar({ view, hint, busy, t, onUndo, onAddNote, onMakeMajo
           <span className="violations-bar__text">
             {t("violations.workspace.bar.recorded", { type: view.typeLabel, team: view.teamLabel })}
           </span>
-          <button type="button" className="violations-btn violations-bar__btn" disabled={busy} onClick={() => onUndo(view.entryId)}>
+          <button type="button" className="violations-btn violations-bar__btn" disabled={busy} onClick={() => onUndo(view.entryId, view.teamLabel)}>
             {t("violations.workspace.bar.undo")}
           </button>
         </>
@@ -50,7 +56,7 @@ export function FeedbackBar({ view, hint, busy, t, onUndo, onAddNote, onMakeMajo
           <span className="violations-bar__text">
             {t("violations.workspace.bar.major", { type: view.typeLabel, team: view.teamLabel })}
           </span>
-          <button type="button" className="violations-btn violations-bar__btn" disabled={busy} onClick={() => onUndo(view.entryId)}>
+          <button type="button" className="violations-btn violations-bar__btn" disabled={busy} onClick={() => onUndo(view.entryId, view.teamLabel)}>
             {t("violations.workspace.bar.undo")}
           </button>
           <button type="button" className="violations-btn violations-bar__btn" onClick={() => onAddNote(view.teamId)}>
@@ -68,7 +74,15 @@ export function FeedbackBar({ view, hint, busy, t, onUndo, onAddNote, onMakeMajo
           <span className="violations-bar__text">
             {t("violations.workspace.bar.error", { what: view.what, reason: view.reason })}
           </span>
-          <button type="button" className="violations-btn violations-bar__btn" onClick={() => view.retry()}>
+          <button
+            type="button"
+            className="violations-btn violations-bar__btn"
+            disabled={busy || retried === view}
+            onClick={() => {
+              setRetried(view);
+              view.retry();
+            }}
+          >
             {t("violations.workspace.bar.retry")}
           </button>
         </>
@@ -95,6 +109,16 @@ export function FeedbackBar({ view, hint, busy, t, onUndo, onAddNote, onMakeMajo
           <button type="button" className="violations-btn violations-bar__btn" disabled={busy} onClick={() => onKeepMinor(view.question)}>
             {t("violations.escalation.keepMinor")}
           </button>
+          {questionEntryId !== null ? (
+            <button
+              type="button"
+              className="violations-btn violations-bar__btn"
+              disabled={busy}
+              onClick={() => onUndo(questionEntryId, view.question.teamLabel)}
+            >
+              {t("violations.workspace.bar.undo")}
+            </button>
+          ) : null}
         </>
       );
       break;
