@@ -38,6 +38,11 @@ describe("palette items", () => {
     expect(searchPalette(items, "alpha")[0].label).toBe("11A Alpha");
   });
 
+  it("has a Violations page entry", () => {
+    const item = searchPalette(buildPaletteItems(input()), "violations")[0];
+    expect(item.to).toBe("/violations");
+  });
+
   it("team goes to filtered matches", () => {
     const team = searchPalette(buildPaletteItems(input()), "11a")[0];
     expect(team.to).toBe("/sessions/1/matches?team=11A");

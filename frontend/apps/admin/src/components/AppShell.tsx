@@ -138,6 +138,9 @@ export function AppShell() {
             <NavLink to="/rankings" className={navLinkClassName}>
               {t("shell.seasonRankingsLink")}
             </NavLink>
+            <NavLink to="/violations" className={navLinkClassName}>
+              {t("shell.violationsLink")}
+            </NavLink>
             <h2 className="app-nav__group">{t("shell.groups.sessions")}</h2>
             <SessionNavList />
             <h2 className="app-nav__group">{t("shell.groups.settings")}</h2>

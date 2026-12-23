@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,7 @@ import {
 } from "@tournament-admin/shared";
 import { readScoringOrigin } from "../matchScoring/scoringLink";
 import { SubmittedScores } from "../matchScoring/SubmittedScores";
+import { MatchViolationsDialog } from "../violations/MatchViolationsDialog";
 import { useScoresheetT } from "../skills/useScoresheetT";
 import type { SessionRead, TeamSummary } from "../types";
 
@@ -41,6 +42,7 @@ export function MatchScoringRoute() {
   const matchId = Number(useParams().matchId);
   const origin = readScoringOrigin(useLocation().state);
   const queryClient = useQueryClient();
+  const [violationsOpen, setViolationsOpen] = useState(false);
   const hub = useMemo(createScoringHub, []);
   const { connected } = useRealtimeChannel({
     path: "/ws/active-session",
@@ -127,6 +129,12 @@ export function MatchScoringRoute() {
     <div className="match-scoring">
       {back}
       <h2>{t("matchScoring.heading", { match: match.data.label })}</h2>
+      <p>
+        <button type="button" className="btn" onClick={() => setViolationsOpen(true)}>
+          {t("violations.page.matchViolations")}
+        </button>
+      </p>
+      {violationsOpen && <MatchViolationsDialog match={match.data} onClose={() => setViolationsOpen(false)} />}
       {submitted ? (
         <SubmittedScores
           match={match.data}

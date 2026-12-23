@@ -40,6 +40,7 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
   page("teams", t("shell.teamsDivisionsLink"), "/teams");
   page("devices", t("shell.devicesDisplaysLink"), "/devices");
   page("season-rankings", t("shell.seasonRankingsLink"), "/rankings");
+  page("violations", t("shell.violationsLink"), "/violations");
   for (const session of sessions) page(`session-${session.id}`, session.label, `/sessions/${session.id}/today`);
   if (active) {
     page("match-control", t("shell.matchControlLink"), "/match-control");

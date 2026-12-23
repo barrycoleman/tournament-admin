@@ -56,7 +56,8 @@
     "manageSessionsLink": "管理场次",
     "activeSessionLink": "{{label}}（当前）",
     "activeSessionPill": "当前：{{label}}",
-    "noActiveSession": "没有当前场次"
+    "noActiveSession": "没有当前场次",
+    "violationsLink": "违规记录"
   },
   "picker": {
     "damagedHeading": "此比赛文件已损坏",
@@ -1626,6 +1627,47 @@
       "unticked": "未勾选",
       "noNotes": "没有备注。",
       "notStarted": "尚未开始。"
+    },
+    "page": {
+      "title": "违规记录",
+      "loading": "加载中...",
+      "loadFailed": "无法加载,请重试。",
+      "notSaved": "未保存,请重试。",
+      "filters": "筛选",
+      "team": "队伍",
+      "teamPlaceholder": "队伍编号或名称",
+      "type": "类型",
+      "level": "级别",
+      "session": "场次",
+      "all": "全部",
+      "entries": "记录",
+      "empty": "没有符合条件的违规记录。",
+      "time": "时间",
+      "noteCol": "备注",
+      "recordedBy": "记录人",
+      "actions": "操作",
+      "totals": "队伍合计",
+      "yellowCards": "黄牌",
+      "majors": "重大违规",
+      "minors": "轻微违规",
+      "notes": "队伍备注",
+      "noNotes": "没有备注。",
+      "types": "违规类型",
+      "archived": "已归档",
+      "archivedTypes": "已归档的类型",
+      "noTypes": "没有类型。",
+      "source": {
+        "game": "比赛规则",
+        "custom": "自定义"
+      },
+      "threshold": "阈值",
+      "rename": "重命名",
+      "archive": "归档",
+      "restore": "恢复",
+      "sourceCol": "来源",
+      "matchViolations": "违规",
+      "matchDialogClose": "关闭",
+      "deleteTitle": "删除记录"
     }
   }
 }

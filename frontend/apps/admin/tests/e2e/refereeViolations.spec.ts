@@ -185,4 +185,62 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(audienceTv.getByRole("img", { name: "Yellow card" })).toHaveCount(0);
     await expect(audienceTv.getByTestId(/^band-violation-/)).toHaveCount(0);
   });
+  async function adminPage(browser: Browser): Promise<Page> {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    await page.goto(`${server.baseUrl}/login`);
+    await page.getByLabel("Role").fill("admin");
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).not.toHaveURL(/\/login/);
+    return page;
+  }
+
+  test("the admin's Violations page shows the major, edits its note and deletes a minor, and the referee's count follows", async ({ browser }) => {
+    const admin = await adminPage(browser);
+    await admin.getByRole("link", { name: "Violations", exact: true }).click();
+    await expect(admin).toHaveURL(/\/violations$/);
+    const entries = admin.getByRole("table", { name: "Entries" });
+    const majorRow = entries.getByRole("row").filter({ hasText: "Major" }).filter({ hasText: "881V" });
+    await expect(majorRow).toHaveCount(1);
+
+    await majorRow.getByRole("button", { name: "Edit" }).click();
+    await entries.getByLabel("Note").fill("Pushed twice");
+    await entries.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(entries.getByRole("row").filter({ hasText: "Pushed twice" })).toHaveCount(1);
+
+    // The referee tablet shows 882V's Holding count; deleting that minor here updates it live.
+    await referee.reload();
+    await openMatchView(referee);
+    await expect(referee.getByText("Holding 1/3")).toBeVisible();
+    const holdingRow = entries.getByRole("row").filter({ hasText: "Holding" }).filter({ hasText: "882V" });
+    await expect(holdingRow).toHaveCount(1);
+    await holdingRow.getByRole("button", { name: "Delete" }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
+    await expect(holdingRow).toHaveCount(0);
+    await expect(referee.getByText("Holding 1/3")).toHaveCount(0, { timeout: 10_000 });
+
+    // Filtering by level narrows the list; the type table can archive.
+    await admin.getByLabel("Level").selectOption("yellow_card");
+    await expect(entries.getByRole("row")).toHaveCount(2);
+    await admin.getByLabel("Level").selectOption("");
+    const typesTable = admin.getByRole("table", { name: "Violation types" });
+    await typesTable.getByRole("row").filter({ hasText: "Holding" }).getByRole("button", { name: "Archive" }).click();
+    await expect(admin.getByRole("table", { name: "Archived types" }).getByText("Holding")).toBeVisible();
+    await referee.getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("the scoring page's Violations button opens the match view with record rights", async ({ browser }) => {
+    const admin = await adminPage(browser);
+    await admin.goto(`${server.baseUrl}/sessions/${session}/matches/${match}/score`);
+    await admin.getByRole("button", { name: "Violations", exact: true }).click();
+    const dialog = admin.getByRole("alertdialog");
+    await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
+    await expect(dialog.getByText("RED", { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Record for 883V" }).click();
+    await expect(dialog.getByRole("heading", { name: "883V Violation Team 883V" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
 });

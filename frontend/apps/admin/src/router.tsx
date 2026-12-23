@@ -35,6 +35,7 @@ import { SessionFinalsRoute } from "./routes/SessionFinalsRoute";
 import { JudgeLayout } from "./routes/JudgeLayout";
 import { JudgeAwardsRoute } from "./routes/JudgeAwardsRoute";
 import { FrontDeskCheckinRoute } from "./routes/FrontDeskCheckinRoute";
+import { ViolationsRoute } from "./violations/ViolationsRoute";
 
 async function isPickerMode(): Promise<boolean> {
   try {
@@ -148,6 +149,7 @@ export const routes: RouteObject[] = [
       { path: "sessions", element: <SessionsRoute /> },
       { path: "sessions/new", element: <SessionNewRoute /> },
       { path: "rankings", element: <RequiresGamePlugin><SeasonRankingsRoute /></RequiresGamePlugin> },
+      { path: "violations", element: <ViolationsRoute /> },
       { path: "checkin", element: <FrontDeskCheckinRoute /> },
       {
         path: "judge",

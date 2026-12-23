@@ -27,6 +27,7 @@ import type { DisplayGroupRead, FieldRead, FieldSetLiveRead } from "../displays/
 import { ShortcutLegend } from "../matchControl/ShortcutLegend";
 import { SCREEN_SHORTCUTS, useMatchControlShortcuts } from "../matchControl/useMatchControlShortcuts";
 import { UpNextList } from "../matchControl/UpNextList";
+import { MatchViolationsDialog } from "../violations/MatchViolationsDialog";
 import { upNextMatches } from "../matchControl/upNext";
 import { useMatchControlActions, useMatchControlData, type LiveScoresSwitch } from "../matchControl/useMatchControl";
 import type { DeviceRead } from "../devices/useDevices";
@@ -161,6 +162,7 @@ function FieldSetPanel({
   const [legendOpen, setLegendOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [violationsOpen, setViolationsOpen] = useState(false);
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(TIMEOUT_SECONDS.default));
 
   const fieldIds = fields.filter((f) => f.field_set_id === fieldSet.id).map((f) => f.id);
@@ -333,6 +335,9 @@ function FieldSetPanel({
                   <Kbd>S</Kbd>
                 </Link>
               )}
+              <button className="btn" type="button" onClick={() => setViolationsOpen(true)}>
+                {t("violations.page.matchViolations")}
+              </button>
               {session && liveOn !== null && (
                 <button
                   className="btn"
@@ -477,6 +482,7 @@ function FieldSetPanel({
         )}
       </section>
 
+      {violationsOpen && current && <MatchViolationsDialog match={current} onClose={() => setViolationsOpen(false)} />}
       {confirmEnd && current && (
         <ConfirmDialog
           heading={t("matchControl.endHeading")}

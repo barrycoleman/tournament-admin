@@ -56,7 +56,8 @@
     "manageSessionsLink": "Manage sessions",
     "activeSessionLink": "{{label}} (active)",
     "activeSessionPill": "Active: {{label}}",
-    "noActiveSession": "No active session"
+    "noActiveSession": "No active session",
+    "violationsLink": "Violations"
   },
   "picker": {
     "damagedHeading": "This tournament file is damaged",
@@ -1629,6 +1630,47 @@
       "unticked": "Not ticked",
       "noNotes": "No notes.",
       "notStarted": "Not started yet."
+    },
+    "page": {
+      "title": "Violations",
+      "loading": "Loading...",
+      "loadFailed": "Could not load. Try again.",
+      "notSaved": "Not saved. Try again.",
+      "filters": "Filters",
+      "team": "Team",
+      "teamPlaceholder": "Team number or name",
+      "type": "Type",
+      "level": "Level",
+      "session": "Session",
+      "all": "All",
+      "entries": "Entries",
+      "empty": "No violations match.",
+      "time": "Time",
+      "noteCol": "Note",
+      "recordedBy": "Recorded by",
+      "actions": "Actions",
+      "totals": "Team totals",
+      "yellowCards": "Yellow cards",
+      "majors": "Majors",
+      "minors": "Minors",
+      "notes": "Team notes",
+      "noNotes": "No notes.",
+      "types": "Violation types",
+      "archived": "Archived",
+      "archivedTypes": "Archived types",
+      "noTypes": "No types.",
+      "source": {
+        "game": "Game",
+        "custom": "Custom"
+      },
+      "threshold": "Threshold",
+      "rename": "Rename",
+      "archive": "Archive",
+      "restore": "Restore",
+      "sourceCol": "Source",
+      "matchViolations": "Violations",
+      "matchDialogClose": "Close",
+      "deleteTitle": "Delete entry"
     }
   }
 }
