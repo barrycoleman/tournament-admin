@@ -48,8 +48,10 @@ export interface TeamworkScoringProps {
   fieldName: string | null;
   deviceName: string;
   connected: boolean;
-  /** Opens the match's violations view (from check teams). */
-  onViolations?: () => void;
+  /** Opens the match's violations view (from check teams), with a team selected when given. */
+  onViolations?: (teamId?: number) => void;
+  /** The just-submitted match's "Violations for Q1" link, while it lasts. */
+  recentViolations?: { matchLabel: string; onOpen: () => void } | null;
 }
 
 /**
@@ -203,6 +205,7 @@ function LiveTeamwork({
   onReviewingChange,
   onSubmittedChange,
   onViolations,
+  recentViolations,
   deviceName,
   connected,
   match,
@@ -268,6 +271,7 @@ function LiveTeamwork({
         inspection={inspection}
         totals={totals}
         onViolations={onViolations}
+        recentViolations={recentViolations}
         onFieldFail={async (teamId, reason) => {
           await scorerApi.fieldFail(sessionId, teamId, reason);
           refreshInspections();

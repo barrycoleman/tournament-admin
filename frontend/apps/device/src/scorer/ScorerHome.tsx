@@ -7,6 +7,7 @@ import { SkillsFlow } from "./SkillsFlow";
 import { TeamsViolations } from "./TeamsViolations";
 import { TeamworkFlow } from "./TeamworkFlow";
 import { TopBar } from "./TopBar";
+import { ViolationsLeaveContext, useViolationsLeaveGuard } from "./violationsLeave";
 import { useScorerField, type ScorerField, type ScorerFieldState } from "./useScorerField";
 
 interface View {
@@ -44,6 +45,8 @@ export function ScorerHome({
   const [unsaved, setUnsaved] = useState(false);
   const [askLeave, setAskLeave] = useState<(() => void) | null>(null);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  // An open violations view asks about an unanswered escalation before the field changes.
+  const leaveGuard = useViolationsLeaveGuard();
   const canRecord = device.role === "referee";
   // Once everything is sent there is nothing left to ask about.
   if (askLeave && !unsaved) setAskLeave(null);
@@ -76,12 +79,12 @@ export function ScorerHome({
     [change]
   );
   const changeField = useCallback(
-    () => (unsaved ? setAskLeave(() => () => leaveFor(false)) : leaveFor(false)),
-    [unsaved, leaveFor]
+    () => leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(false)) : leaveFor(false))),
+    [unsaved, leaveFor, leaveGuard]
   );
   const askSkills = useCallback(
-    () => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true)),
-    [unsaved, leaveFor]
+    () => leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true))),
+    [unsaved, leaveFor, leaveGuard]
   );
   const asking = view.state === "ask";
   useEffect(() => {
@@ -123,7 +126,7 @@ export function ScorerHome({
   }
 
   return (
-    <>
+    <ViolationsLeaveContext.Provider value={leaveGuard}>
       <TopBar
         device={device}
         fieldLabel={inFlow ? fieldLabel : null}
@@ -137,6 +140,6 @@ export function ScorerHome({
         {body}
       </div>
       {teamsOpen && <TeamsViolations sessionId={view.sessionId} canRecord={canRecord} onClose={() => setTeamsOpen(false)} />}
-    </>
+    </ViolationsLeaveContext.Provider>
   );
 }

@@ -134,7 +134,7 @@ export function SavedNext({ matchLabel, fieldName, next, onNext, onList, result,
               onViolations();
             }}
           >
-            {t("scorer.violations")}
+            {t("violations.workspace.savedLink", { match: matchLabel })}
           </button>
         )}
         {!counting && (

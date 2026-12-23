@@ -529,13 +529,148 @@
 /* Referee violations on the tablet. */
 .match-list__item { display: flex; gap: var(--space-2); align-items: stretch; }
 .match-list__item > .match-row { flex: 1 1 auto; }
-.match-row__violations { display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+/* Fixed width, so a list of rows lines up whatever the counts; the markers sit by their teams. */
+.match-row__violations { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 9.5rem; width: 9.5rem; }
+.scorer .match-row__team { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
+.scorer .match-row__team .violation-marker { color: var(--color-text); font-size: 0.8em; }
+.scorer .check-teams__name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.scorer .check-teams__violations { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.scorer .scorer-recent-violations { align-self: flex-start; }
 .check-teams__marker { background: none; border: 0; padding: var(--space-2); min-width: 48px; min-height: 48px; cursor: pointer; }
-.teams-violations { position: fixed; inset: 0; z-index: 50; background: var(--color-bg, #fff); overflow-y: auto; }
-.teams-violations__panel { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); max-width: 48rem; margin: 0 auto; }
+/* Under the top bar, so its offline banner stays in view. */
+.teams-violations { position: fixed; inset: var(--scorer-topbar-height, 65px) 0 0 0; z-index: 9; background: var(--device-bg); overflow-y: auto; }
+.teams-violations__panel { padding: var(--space-4); max-width: 72rem; margin: 0 auto; }
 .teams-violations__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .teams-violations__header h2 { margin: 0; }
 .teams-violations__search { min-height: 56px; font: inherit; padding: 0 var(--space-3); }
 .teams-violations__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .teams-violations__team { width: 100%; text-align: left; }
 .violations-match__alliance-label { font-weight: 800; letter-spacing: 0.05em; list-style: none; }
+
+/* The violations workspace (violations record flow spec): the match's teams, the
+ * selected team's panel, and a feedback bar of fixed height at the bottom of the
+ * screen. Nothing in the pad changes size after a tap: the caption, the latest
+ * note, the chips and the counts each keep one line. */
+.scorer { --violations-bar-h: 8.5rem; }
+/* One column: the question's buttons go under its text. */
+.scorer .violations-workspace--narrow { --violations-bar-h: 10rem; }
+.scorer .violations-workspace { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--violations-bar-h); text-align: left; }
+.scorer .violations-workspace__header { display: flex; align-items: center; gap: var(--space-4); }
+.scorer .violations-workspace__title { margin: 0; font-size: var(--text-xl); }
+.scorer .violations-btn {
+  min-height: 48px; min-width: 48px; padding: var(--space-2) var(--space-4); border: 2px solid var(--color-border-strong); border-radius: var(--radius);
+  background: var(--color-bg-elevated); color: var(--color-text); font: inherit; font-size: var(--text-base); font-weight: 600; cursor: pointer;
+}
+.scorer .violations-btn--danger { border-color: var(--color-danger); color: var(--color-danger); }
+.scorer .violations-btn--primary { background: var(--device-accent); border-color: var(--device-accent); color: var(--color-accent-contrast); }
+.scorer .violations-back { border-color: transparent; padding-inline: var(--space-2); font-size: var(--text-lg); }
+.scorer .violations-link { min-height: 48px; padding: 0 var(--space-2); border: 0; background: none; color: var(--device-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.scorer .violations-workspace__body { display: flex; flex-direction: column; gap: var(--space-4); }
+.scorer .violations-workspace--wide .violations-workspace__body { display: grid; grid-template-columns: minmax(18rem, 2fr) 3fr; align-items: start; }
+.scorer .violations-workspace--wide .violations-workspace__teams { position: sticky; top: calc(var(--scorer-topbar-height, 65px) + var(--space-3)); }
+.scorer .violations-workspace__panel { min-width: 0; }
+.scorer .violations-workspace--narrow .violations-workspace__panel { margin: 0 0 var(--space-2) var(--space-5); padding-left: var(--space-4); border-left: 4px solid var(--device-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .scorer .violations-workspace--narrow .violations-workspace__panel { animation: violations-open 160ms ease-out; }
+}
+@keyframes violations-open { from { opacity: 0; } to { opacity: 1; } }
+.scorer .violations-workspace__empty { margin: 0; padding: var(--space-5); border: 2px dashed var(--color-border-strong); border-radius: var(--radius); color: var(--device-muted); font-size: var(--text-lg); }
+
+/* Team rows: alliance bands in red and blue, one fixed-shape button per team. */
+.scorer .violations-rows { display: flex; flex-direction: column; gap: var(--space-3); }
+.scorer .violations-alliance { border-left: 8px solid var(--color-border-strong); border-radius: var(--radius); background: var(--color-bg-elevated); overflow: hidden; }
+.scorer .violations-alliance--red { border-left-color: var(--color-red); }
+.scorer .violations-alliance--blue { border-left-color: var(--color-blue); }
+.scorer .violations-alliance__heading { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-base); letter-spacing: 0.06em; text-transform: uppercase; background: var(--color-border-strong); color: var(--color-bg-elevated); }
+.scorer .violations-alliance--red .violations-alliance__heading { background: var(--color-red); }
+.scorer .violations-alliance--blue .violations-alliance__heading { background: var(--color-blue); }
+.scorer .violations-alliance__rows { display: flex; flex-direction: column; }
+.scorer .violations-rows--teams .violations-alliance__rows { gap: var(--space-2); }
+.scorer .violations-team-row {
+  position: relative; width: 100%; min-height: 48px; display: grid; grid-template-rows: auto 1.9rem auto; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3); border: 0; border-top: 1px solid var(--color-border); background: var(--color-bg-elevated);
+  color: var(--color-text); font: inherit; text-align: left; cursor: pointer;
+}
+.scorer .violations-rows--teams .violations-team-row { grid-template-rows: auto; grid-template-columns: 1fr auto; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius); }
+.scorer .violations-team-row--selected { background: color-mix(in srgb, var(--device-accent) 14%, var(--color-bg-elevated)); box-shadow: inset 4px 0 0 var(--device-accent); }
+.scorer .violations-workspace--wide .violations-team-row--selected::after {
+  content: ""; position: absolute; right: 0; top: 50%; translate: 0 -50%; border: 0.6rem solid transparent; border-right-color: var(--device-accent);
+}
+.scorer .violations-team-row__title { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scorer .violations-team-row__chips { display: flex; gap: var(--space-1); flex-wrap: nowrap; overflow: hidden; align-items: center; }
+.scorer .violations-team-row__note { color: var(--device-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scorer .violations-chip { flex: none; padding: 0 var(--space-2); line-height: 1.6rem; border-radius: 999px; border: 1px solid var(--color-border-strong); font-size: var(--text-sm); white-space: nowrap; }
+.scorer .violations-chip--warn { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); font-weight: 700; }
+.scorer .violations-chip--major { border-color: var(--color-danger); color: var(--color-danger); font-weight: 700; }
+.scorer .violations-chip--yellow { background: #f5c400; border-color: #8a6d00; color: #1b1b1f; font-weight: 700; }
+.scorer .violations-search { min-height: 56px; font: inherit; font-size: var(--text-lg); padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text); }
+.scorer .violations-search::placeholder { color: var(--device-muted); }
+.scorer .violations-rows__empty { margin: 0; color: var(--device-muted); }
+
+/* The selected team's panel. */
+.scorer .violations-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.scorer .violations-panel__header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.scorer .violations-panel__title { margin: 0; font-size: var(--text-xl); }
+.scorer .violations-panel__title:focus-visible { outline: 3px solid var(--device-accent); outline-offset: 2px; }
+.scorer .violations-panel__latest-note { margin: 0; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--device-muted); }
+.scorer .violations-panel__loading { margin: 0; color: var(--device-muted); }
+.scorer .violations-panel__record { display: flex; flex-direction: column; gap: var(--space-3); }
+.scorer .violations-pad__caption { margin: 0; min-height: 1.5em; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-danger); font-weight: 700; }
+.scorer .violations-pad__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-3); }
+.scorer .violations-type {
+  min-height: 80px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3); border: 3px solid var(--device-accent); border-radius: var(--radius);
+  background: var(--device-accent); color: var(--color-accent-contrast); font: inherit; text-align: center; cursor: pointer;
+}
+.scorer .violations-type:active { filter: brightness(0.92); }
+.scorer .violations-type:disabled { opacity: 0.6; cursor: progress; }
+.scorer .violations-type__label { font-size: var(--text-lg); font-weight: 700; overflow-wrap: anywhere; }
+.scorer .violations-type__count { font-size: var(--text-xl); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scorer .violations-type--warn { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); }
+.scorer .violations-pad--major .violations-type { background: var(--color-danger-bg); border-color: var(--color-danger); color: var(--color-danger); }
+.scorer .violations-secondary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.scorer .violations-secondary__btn { font-size: var(--text-base); font-weight: 600; }
+.scorer .violations-secondary__btn[aria-expanded="true"] { border-color: var(--device-accent); color: var(--device-accent); }
+.scorer .violations-panel__history-title { margin: var(--space-2) 0 0; font-size: var(--text-lg); }
+.scorer .violations-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.scorer .violations-history__row {
+  width: 100%; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text); font: inherit; text-align: left;
+}
+button.violations-history__row { cursor: pointer; }
+.scorer .violations-history__row--major { border-left: 6px solid var(--color-danger); }
+.scorer .violations-history__row--yellow_card { border-left: 6px solid #c9a000; }
+.scorer .violations-history__row--note { border-left: 6px solid var(--color-border-strong); }
+.scorer .violations-history__note { color: var(--device-muted); }
+.scorer .violations-history__actions { margin-top: var(--space-1); }
+.scorer .violations-form textarea, .scorer .violations-form input, .scorer .violations-form select {
+  font: inherit; font-size: var(--text-lg); padding: var(--space-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text);
+}
+
+/* The feedback bar: fixed to the bottom of the screen, always the same height. */
+.scorer .violations-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: var(--violations-bar-h); overflow: hidden;
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) max(var(--space-4), calc((100vw - 72rem) / 2)); border-top: 2px solid var(--color-border-strong);
+  background: var(--color-bg-elevated); color: var(--color-text); font-size: var(--text-lg); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.08);
+}
+.scorer .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.scorer .violations-bar__question { font-weight: 700; }
+.scorer .violations-bar__sub { font-size: var(--text-sm); color: var(--device-muted); }
+.scorer .violations-bar__text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.scorer .violations-bar__sub { -webkit-line-clamp: 1; }
+.scorer .violations-bar__icon { font-size: var(--text-xl); }
+.scorer .violations-bar__btn { flex: none; }
+.scorer .violations-bar--hint { color: var(--device-muted); }
+.scorer .violations-bar--question { border-top: 4px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
+.scorer .violations-bar--question .violations-bar__sub { color: var(--color-warning); }
+.scorer .violations-bar--major { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 700; }
+.scorer .violations-bar--error { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 600; }
+
+/* The leave question, over everything. */
+.scorer .violations-leave {
+  position: fixed; z-index: 60; left: 50%; top: 50%; translate: -50% -50%; width: min(36rem, calc(100vw - 2rem));
+  display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); border: 3px solid var(--color-warning); border-radius: var(--radius);
+  background: var(--color-bg-elevated); color: var(--color-text); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45);
+}
+.scorer .violations-leave__text { margin: 0; font-size: var(--text-lg); font-weight: 700; }

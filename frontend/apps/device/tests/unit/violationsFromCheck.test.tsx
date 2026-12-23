@@ -7,14 +7,25 @@ import { TokenContext } from "../../src/display/api";
 import { EventBusContext, createEventBus } from "../../src/display/events";
 import { TeamworkFlow } from "../../src/scorer/TeamworkFlow";
 
-// The scoring screen stands in as three buttons: open the violations view, and
-// the two transitions another tablet's submit or a deleted match cause.
+// The scoring screen stands in as buttons: open the violations view (for the
+// match, or with a team chosen), the two transitions another tablet's submit
+// or a deleted match cause, and the "Violations for Q2" link when it is offered.
 vi.mock("../../src/scorer/TeamworkScoring", () => ({
-  TeamworkScoring: (props: { onViolations: () => void; onSubmitted: () => void; onGone: () => void }) => (
-    <div>
-      <button type="button" data-testid="open-violations" onClick={props.onViolations}>open</button>
+  TeamworkScoring: (props: {
+    matchId: number;
+    onViolations: (teamId?: number) => void;
+    onSubmitted: () => void;
+    onGone: () => void;
+    recentViolations?: { matchLabel: string; onOpen: () => void } | null;
+  }) => (
+    <div data-testid={`scoring-${props.matchId}`}>
+      <button type="button" data-testid="open-violations" onClick={() => props.onViolations()}>open</button>
+      <button type="button" data-testid="open-violations-team" onClick={() => props.onViolations(3)}>open 1003</button>
       <button type="button" data-testid="fire-submitted" onClick={props.onSubmitted}>submitted</button>
       <button type="button" data-testid="fire-gone" onClick={props.onGone}>gone</button>
+      {props.recentViolations && (
+        <button type="button" onClick={props.recentViolations.onOpen}>{`Violations for ${props.recentViolations.matchLabel}`}</button>
+      )}
     </div>
   ),
 }));
@@ -63,16 +74,28 @@ function Providers({ children }: { children: ReactNode }) {
   );
 }
 
-async function openViolationsFromCheck() {
+function renderFlow(field: { id: number; name: string } | null = { id: 11, name: "Field 1" }) {
   render(
     <Providers>
-      <TeamworkFlow sessionId={1} field={{ id: 11, name: "Field 1", purpose: "teamwork" }} onIdleChange={() => {}} deviceId={7} deviceName="Tablet 1" connected canRecord />
+      <TeamworkFlow
+        sessionId={1}
+        field={field ? { ...field, purpose: "teamwork" } : null}
+        onIdleChange={() => {}}
+        deviceId={7}
+        deviceName="Tablet 1"
+        connected
+        canRecord
+      />
     </Providers>
   );
+}
+
+async function openViolationsFromCheck() {
+  renderFlow();
   fireEvent.click(await screen.findByTestId("match-row-Q2"));
   fireEvent.click(await screen.findByTestId("open-violations"));
-  fireEvent.click(await screen.findByRole("button", { name: "Record for 1001" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^1001 Team 1001/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Note" }));
   fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Pushed the wall" } });
 }
 
@@ -80,30 +103,73 @@ beforeEach(() => {
   localStorage.clear();
   serve();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("Violations opened from check teams", () => {
-  it("survives another tablet's submit and closes to the saved screen", async () => {
+  it("survives another tablet's submit and goes back to the saved screen", async () => {
     await openViolationsFromCheck();
     act(() => fireEvent.click(screen.getByTestId("fire-submitted")));
     expect(screen.getByLabelText("Note")).toHaveValue("Pushed the wall");
-    expect(screen.getByTestId("violations-sheet")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Violations" })).toBeInTheDocument());
+    expect(screen.getByTestId("violations-match")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "← Check teams" }));
+    await screen.findByTestId("saved-next");
+    expect(screen.getByRole("button", { name: "Violations for Q2" })).toBeInTheDocument();
     expect(screen.queryByTestId("open-violations")).toBeNull();
     expect(screen.queryByTestId("match-row-Q2")).toBeNull();
   });
 
-  it("survives the match going away and closes to the list with the notice", async () => {
+  it("survives the match going away and goes back to the list with the notice", async () => {
     await openViolationsFromCheck();
     act(() => fireEvent.click(screen.getByTestId("fire-gone")));
     expect(screen.getByLabelText("Note")).toHaveValue("Pushed the wall");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "← Check teams" }));
     await screen.findByTestId("match-row-Q2");
     expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("a team's marker opens the view with that team chosen, and back returns to check teams", async () => {
+    renderFlow();
+    fireEvent.click(await screen.findByTestId("match-row-Q2"));
+    fireEvent.click(await screen.findByTestId("open-violations-team"));
+    expect(await screen.findByRole("heading", { name: "1003 Team 1003" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^1003 Team 1003/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "← Check teams" }));
+    expect(await screen.findByTestId("scoring-2")).toBeVisible();
+  });
+});
+
+describe("Violations for the match just submitted", () => {
+  it("follows the submit to the next screen and goes away after two minutes", async () => {
+    renderFlow();
+    fireEvent.click(await screen.findByTestId("match-row-Q2"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => fireEvent.click(screen.getByTestId("fire-submitted")));
+    expect(await screen.findByRole("button", { name: "Violations for Q2" })).toBeInTheDocument();
+    // The saved screen jumps to the field's next match after 3 s; the link comes along.
+    act(() => vi.advanceTimersByTime(3000));
+    expect(await screen.findByTestId("scoring-3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Violations for Q2" }));
+    expect(await screen.findByRole("heading", { name: "Q2 · Field 1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "← Check teams" }));
+    expect(await screen.findByTestId("scoring-3")).toBeVisible();
+    act(() => vi.advanceTimersByTime(116_000));
+    expect(screen.getByRole("button", { name: "Violations for Q2" })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.queryByRole("button", { name: "Violations for Q2" })).toBeNull();
+  });
+
+  it("shows on the match list when there is no next match", async () => {
+    renderFlow(null);
+    fireEvent.click(await screen.findByTestId("match-row-Q2"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => fireEvent.click(screen.getByTestId("fire-submitted")));
+    await screen.findByTestId("saved-next");
+    act(() => vi.advanceTimersByTime(3000));
+    await screen.findByTestId("match-row-Q3");
+    fireEvent.click(screen.getByRole("button", { name: "Violations for Q2" }));
+    expect(await screen.findByRole("button", { name: "← Matches" })).toBeInTheDocument();
   });
 });

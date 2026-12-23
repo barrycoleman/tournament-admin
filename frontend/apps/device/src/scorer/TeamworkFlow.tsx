@@ -5,7 +5,7 @@ import { useFields, useScores, useTeamsById } from "../display/api";
 import { useLiveEvents } from "../display/events";
 import { MatchList } from "./MatchList";
 import { nextMatch } from "./nextMatch";
-import { MatchViolationsScreen } from "./MatchViolationsScreen";
+import { MatchViolationsScreen, type ViolationsFrom } from "./MatchViolationsScreen";
 import { SavedNext, type SavedResult } from "./SavedNext";
 import { TeamworkScoring } from "./TeamworkScoring";
 import { scoringStatusKey, useScorerMatches, useScoringFormat, useScoringStatus, type ScorerMatch } from "./useTeamworkData";
@@ -35,10 +35,16 @@ export type TeamworkState =
   | { screen: "list" }
   | { screen: "check" | "score"; matchId: number }
   | { screen: "saved"; matchId: number; stay?: boolean }
-  /** The match's violations, opened from `from`; closing returns there. From
-   * check teams, a submit or the match going away while it is open is kept
-   * in `then` and applied on close, so the view (and a typed note) stays. */
-  | { screen: "violations"; matchId: number; from: "list" | "check" | "saved"; then?: "saved" | "gone" };
+  /** A match's violations, opened from `from` (with `teamId` selected, from a
+   * check teams marker); closing returns there. From check teams, `checkId` is
+   * the match open underneath (the "Violations for Q1" link opens another
+   * match's view over it), and a submit or that match going away while the view
+   * is open is kept in `then` and applied on close, so the view (and a typed
+   * note) stays. */
+  | { screen: "violations"; matchId: number; from: ViolationsFrom; checkId?: number; teamId?: number; then?: "saved" | "gone" };
+
+/** How long the just-submitted match's "Violations for Q1" link stays after a submit. */
+export const RECENT_VIOLATIONS_MS = 120_000;
 
 /** Events after which the list reads who is scoring what again. */
 const STATUS_EVENTS = ["score_saved", "match_submitted", "match_viewers_changed", "match_phase_changed", "match_reset"];
@@ -55,6 +61,13 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   stateRef.current = state;
   // The open match was deleted or marked not played: back on the list with a notice (spec §7).
   const [goneNotice, setGoneNotice] = useState(false);
+  // The match just submitted, offered as "Violations for Q1" on the next screens for a while (memory only).
+  const [recent, setRecent] = useState<{ matchId: number } | null>(null);
+  useEffect(() => {
+    if (!recent) return;
+    const timer = setTimeout(() => setRecent(null), RECENT_VIOLATIONS_MS);
+    return () => clearTimeout(timer);
+  }, [recent]);
   const matches = useScorerMatches(sessionId);
   const status = useScoringStatus(sessionId);
   const teams = useTeamsById();
@@ -83,6 +96,20 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   });
 
   const toList = () => setState({ screen: "list" });
+  const recentMatch = recent ? matches?.find((entry) => entry.id === recent.matchId) : undefined;
+  /** The "Violations for Q1" link on a screen, unless that screen is already that match's. */
+  const recentLink = (from: ViolationsFrom, openId: number | null) =>
+    recentMatch && recentMatch.id !== openId
+      ? {
+          matchLabel: recentMatch.label,
+          onOpen: () =>
+            setState(
+              from === "check" && openId !== null
+                ? { screen: "violations", matchId: recentMatch.id, from, checkId: openId }
+                : { screen: "violations", matchId: recentMatch.id, from }
+            ),
+        }
+      : null;
   const open = (match: ScorerMatch) => {
     setGoneNotice(false);
     setState({ screen: match.status === "completed" ? "score" : "check", matchId: match.id });
@@ -91,13 +118,23 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
   if (state.screen === "violations" && state.from !== "check") {
     const from = state.from;
     const close = () => setState(from === "saved" ? { screen: "saved", matchId: state.matchId, stay: true } : { screen: "list" });
-    return <MatchViolationsScreen sessionId={sessionId} matchId={state.matchId} canRecord={canRecord} onClose={close} />;
+    return (
+      <MatchViolationsScreen
+        key={state.matchId}
+        sessionId={sessionId}
+        matchId={state.matchId}
+        canRecord={canRecord}
+        from={from}
+        initialTeamId={state.teamId}
+        onClose={close}
+      />
+    );
   }
 
   // From check teams the scoring screen stays mounted (hidden) under the
   // violations view, so its drafts and send queue are kept.
   if (state.screen === "check" || state.screen === "score" || state.screen === "violations") {
-    const openId = state.matchId;
+    const openId = state.screen === "violations" ? state.checkId ?? state.matchId : state.matchId;
     const showing = state.screen === "violations" ? "check" : state.screen;
     const match = matches?.find((entry) => entry.id === openId);
     const matchField = match?.field_id != null ? fieldNames.get(match.field_id) ?? null : null;
@@ -109,12 +146,14 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
         screen={showing}
         onScreen={(screen) => setState({ screen, matchId: openId })}
         onBack={toList}
-        onViolations={() => setState({ screen: "violations", matchId: openId, from: "check" })}
-        onSubmitted={() =>
+        onViolations={(teamId?: number) => setState({ screen: "violations", matchId: openId, from: "check", teamId })}
+        recentViolations={recentLink("check", openId)}
+        onSubmitted={() => {
+          setRecent({ matchId: openId });
           setState((current) =>
             current.screen === "violations" ? { ...current, then: "saved" } : { screen: "saved", matchId: openId }
-          )
-        }
+          );
+        }}
         onGone={() => {
           const current = stateRef.current;
           if (current.screen === "violations") {
@@ -135,9 +174,12 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
       <>
         <div hidden>{scoring}</div>
         <MatchViolationsScreen
+          key={state.matchId}
           sessionId={sessionId}
-          matchId={openId}
+          matchId={state.matchId}
           canRecord={canRecord}
+          from="check"
+          initialTeamId={state.teamId}
           onClose={() => {
             if (state.then === "saved") setState({ screen: "saved", matchId: openId, stay: true });
             else if (state.then === "gone") {
@@ -203,6 +245,14 @@ export function TeamworkFlow({ sessionId, field, onIdleChange, onUnsavedChange, 
           {t("scoring.gone")}
         </p>
       )}
+      {(() => {
+        const link = recentLink("list", null);
+        return link ? (
+          <button type="button" className="scorer-button scorer-recent-violations" onClick={link.onOpen}>
+            {t("violations.workspace.savedLink", { match: link.matchLabel })}
+          </button>
+        ) : null;
+      })()}
       <MatchList
         matches={matches}
         status={status}

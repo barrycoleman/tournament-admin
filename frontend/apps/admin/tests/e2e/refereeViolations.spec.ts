@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { buildExampleGamePluginZip } from "./fixtures/buildPluginZip";
 import { startIsolatedServer, type IsolatedServer } from "./fixtures/isolatedServer";
 
@@ -45,8 +45,34 @@ test.describe.serial("referee violations on the tablets", () => {
   const openMatchView = async (page: Page) => {
     // The button's name carries the match's count, e.g. "Violations (2)".
     await page.getByTestId("match-row-Q1").locator("..").getByRole("button", { name: /^Violations/ }).click();
-    await expect(page.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Q1 · Field 1" })).toBeVisible();
   };
+  const teamRow = (page: Page, number: string) => page.getByRole("button", { name: new RegExp(`^${number} Violation Team ${number}`) });
+  const bar = (page: Page) => page.locator(".violations-bar");
+
+  /** The type pad's buttons and the secondary row, as [x, y, width, height]. */
+  const controlBoxes = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="violation-type-button"], .violations-secondary')].map((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height];
+      })
+    );
+
+  /** Taps, waits until `settled`, and checks that no pad button or the secondary row moved by more than 1px. */
+  async function tapWithoutMove(page: Page, target: Locator, settled: () => Promise<void>) {
+    await expect(target).toBeEnabled();
+    // The panel has finished loading the team: the pad is in place.
+    await page.waitForTimeout(300);
+    const before = await controlBoxes(page);
+    await target.click();
+    await settled();
+    // Let the team's reload and the match summary's refetch land too.
+    await page.waitForTimeout(600);
+    const after = await controlBoxes(page);
+    expect(after.length).toBe(before.length);
+    before.forEach((box, i) => box.forEach((value, j) => expect(Math.abs(value - after[i][j]), `control ${i} edge ${j}`).toBeLessThanOrEqual(1)));
+  }
 
   test.beforeAll(async ({ request, browser }) => {
     server = await startIsolatedServer({ backendPort: 8323, frontendPort: 5384, devicePort: 5385 });
@@ -62,7 +88,7 @@ test.describe.serial("referee violations on the tablets", () => {
     await call(request, "post", "/api/event/active-session", { session_id: session });
     const set = (await call(request, "post", "/api/field-sets", { session_id: session, name: "Main Fields" })).id;
     const field = (await call(request, "post", "/api/fields", { session_id: session, field_set_id: set, name: "Field 1" })).id;
-    for (const number of ["881V", "882V", "883V", "884V"]) {
+    for (const number of ["101A", "102B", "103C", "104D"]) {
       teams[number] = (await call(request, "post", "/api/teams", { number, name: `Violation Team ${number}` })).id;
       await call(request, "post", `/api/sessions/${session}/participants`, { team_id: teams[number], checked_in: true });
     }
@@ -72,12 +98,12 @@ test.describe.serial("referee violations on the tablets", () => {
       match_number: 1,
       field_id: field,
       alliances: [
-        { station: "red", team_ids: [teams["881V"], teams["882V"]] },
-        { station: "blue", team_ids: [teams["883V"], teams["884V"]] },
+        { station: "red", team_ids: [teams["101A"], teams["102B"]] },
+        { station: "blue", team_ids: [teams["103C"], teams["104D"]] },
       ],
     })).id;
     // The example game has an inspection checklist, so inspection is on.
-    await call(request, "put", `/api/sessions/${session}/inspections/${teams["881V"]}`, {
+    await call(request, "put", `/api/sessions/${session}/inspections/${teams["101A"]}`, {
       action: "partial",
       checked_keys: ["size"],
       notes: "Left wheel is loose",
@@ -88,64 +114,167 @@ test.describe.serial("referee violations on the tablets", () => {
 
   test.afterAll(() => server?.stop());
 
-  test("a referee records two minors, the third asks, and Make it a major shows on the match view", async () => {
+  test("a referee records a minor in three taps, a second team in two, and makes the third a major; nothing moves", async ({}, testInfo) => {
+    // Tap 1: Violations on the match row. Tap 2: the team's row. Tap 3: the type.
     await openMatchView(referee);
-    await referee.getByRole("button", { name: "Record for 881V" }).click();
-    await expect(referee.getByRole("heading", { name: "881V Violation Team 881V" })).toBeVisible();
-    await referee.getByRole("button", { name: "Crossing the line 0/3" }).click();
-    await expect(referee.getByRole("status")).toContainText("Recorded Crossing the line.");
-    await referee.getByRole("button", { name: "Crossing the line 1/3" }).click();
-    await expect(referee.getByRole("button", { name: "Crossing the line 2/3" })).toBeVisible();
-    await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
-    await referee.getByRole("button", { name: "Crossing the line 2/3" }).click();
-    await expect(referee.getByText("3rd Crossing the line for", { exact: false })).toBeVisible();
-    await referee.getByRole("button", { name: "Make it a major" }).click();
-    await expect(referee.getByRole("button", { name: "Make it a major" })).toHaveCount(0);
-    await referee.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(referee.getByText("Major Crossing the line x1")).toBeVisible();
+    await expect(bar(referee)).toHaveText("Tap a team to record.");
+    await teamRow(referee, "103C").click();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 103C.");
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Crossing the line 0 of 3" }),
+      () => expect(bar(referee)).toContainText("Recorded Crossing the line for 103C.")
+    );
+    await expect(referee.getByRole("button", { name: "Crossing the line 1 of 3" })).toBeVisible();
+    await expect(teamRow(referee, "103C")).toHaveAccessibleName(/Crossing the line 1\/3/);
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Crossing the line 1 of 3" }),
+      () => expect(referee.getByRole("button", { name: "Crossing the line 2 of 3" })).toBeVisible()
+    );
+
+    // Another team: one row tap, one type tap.
+    await teamRow(referee, "101A").click();
+    await expect(referee.getByRole("heading", { name: "101A Violation Team 101A" })).toBeVisible();
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Crossing the line 0 of 3" }),
+      () => expect(bar(referee)).toContainText("Recorded Crossing the line for 101A.")
+    );
+
+    // The third minor asks in the bar, and the warning style appears without moving anything.
+    await teamRow(referee, "103C").click();
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Crossing the line 2 of 3" }),
+      () => expect(bar(referee)).toContainText("3rd Crossing the line for 103C. Make it a major?")
+    );
+    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" })).toHaveClass(/violations-type--warn/);
+    await expect(bar(referee)).toContainText("A major is for the head referee. It doesn't change scores.");
+    await referee.screenshot({ path: testInfo.outputPath("referee-1024-question.png") });
+    await tapWithoutMove(
+      referee,
+      bar(referee).getByRole("button", { name: "Make it a major" }),
+      () => expect(bar(referee)).toContainText("Major recorded: Crossing the line, 103C.")
+    );
+    await expect(referee.getByRole("button", { name: "Crossing the line 0 of 3" })).toContainText("0 / 3 · 1 major");
+    await expect(teamRow(referee, "103C")).toHaveAccessibleName(/Major: Crossing the line/);
   });
 
-  test("a type added by the referee reaches the scorer tablet's view live, read-only", async () => {
+  test("Major… then a type records a major in two taps", async () => {
+    await teamRow(referee, "103C").click();
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Major…" }),
+      () => expect(referee.getByText("Tap the type for a major")).toBeVisible()
+    );
+    await tapWithoutMove(
+      referee,
+      referee.getByRole("button", { name: "Pinning 0 of 2" }),
+      () => expect(bar(referee)).toContainText("Major recorded: Pinning, 103C.")
+    );
+    await expect(teamRow(referee, "103C").getByText("Major: Pinning", { exact: true })).toBeVisible();
+  });
+
+  test("on a 768px portrait tablet with eight types the panel opens under its row and the last type sits above the bar", async ({ request }, testInfo) => {
+    for (const label of [
+      "Arm outside the frame when the match starts",
+      "Blocking the goal",
+      "Damaging the field",
+      "Entanglement with another robot",
+      "Field element held past the line",
+      "Holding",
+    ]) {
+      await call(request, "post", "/api/violation-types", { label });
+    }
+    await referee.setViewportSize({ width: 768, height: 1024 });
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await openMatchView(referee);
+    await expect(referee.locator(".violations-workspace")).toHaveClass(/violations-workspace--narrow/);
+    await teamRow(referee, "102B").click();
+    const buttons = referee.getByTestId("violation-type-button");
+    await expect(buttons).toHaveCount(8);
+    // The panel sits between its own row and the next one.
+    const row = (await teamRow(referee, "102B").boundingBox())!;
+    const panel = (await referee.locator(".violations-workspace__panel").boundingBox())!;
+    const next = (await teamRow(referee, "103C").boundingBox())!;
+    expect(panel.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+    expect(next.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1);
+
+    await referee.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = buttons.last();
+    await expect(last).toHaveAccessibleName(/^Holding 0 of 3$/);
+    await referee.waitForTimeout(1000);
+    await referee.screenshot({ path: testInfo.outputPath("referee-768-scrolled.png") });
+    const lastBox = (await last.boundingBox())!;
+    const barBox = (await bar(referee).boundingBox())!;
+    expect(lastBox.y).toBeGreaterThanOrEqual(0);
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(barBox.y);
+    const history = (await referee.getByRole("heading", { name: "History" }).boundingBox())!;
+    expect(history.y + history.height).toBeLessThanOrEqual(barBox.y);
+    await last.click();
+    await expect(bar(referee)).toContainText("Recorded Holding for 102B.");
+    await referee.setViewportSize({ width: 1024, height: 768 });
+  });
+
+  test("a save that fails offline says so in the bar, and Retry sends it", async () => {
+    await referee.route("**/api/violations", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+    await teamRow(referee, "101A").click();
+    await referee.getByRole("button", { name: "Pinning 0 of 2" }).click();
+    await expect(bar(referee)).toContainText("Not saved: Pinning for 101A (no connection).");
+    await expect(referee.getByRole("button", { name: "Pinning 0 of 2" })).toBeVisible();
+    await referee.unroute("**/api/violations");
+    await bar(referee).getByRole("button", { name: "Retry" }).click();
+    await expect(bar(referee)).toContainText("Recorded Pinning for 101A.");
+    await expect(bar(referee)).not.toContainText("Not saved");
+    await expect(referee.getByRole("button", { name: "Pinning 1 of 2" })).toBeVisible();
+  });
+
+  test("the scorer tablet sees the match read-only, with a kept minor in the warning style", async ({}, testInfo) => {
+    // The referee keeps 101A's third Crossing the line as a minor.
+    await referee.getByRole("button", { name: "Crossing the line 1 of 3" }).click();
+    await expect(referee.getByRole("button", { name: "Crossing the line 2 of 3" })).toBeVisible();
+    await referee.getByRole("button", { name: "Crossing the line 2 of 3" }).click();
+    await expect(bar(referee)).toContainText("3rd Crossing the line for 101A. Make it a major?");
+    await bar(referee).getByRole("button", { name: "Keep as minor" }).click();
+    await expect(bar(referee)).not.toContainText("Make it a major?");
+    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" })).toHaveClass(/violations-type--warn/);
+
     await openMatchView(scorer);
-    await expect(scorer.getByText("Major Crossing the line x1")).toBeVisible();
-    await expect(scorer.getByRole("button", { name: /^Record for/ })).toHaveCount(0);
-    await expect(scorer.getByText(/Holding/)).toHaveCount(0);
-
-    await referee.getByRole("button", { name: "Record for 882V" }).click();
-    await referee.getByRole("button", { name: "New type" }).click();
-    await referee.getByLabel("Label").fill("Holding");
-    await referee.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(referee.getByRole("status")).toContainText("Recorded Holding.");
-
-    await expect(scorer.getByText("Holding 1/3")).toBeVisible({ timeout: 10_000 });
-    await expect(scorer.getByRole("button", { name: /^Record for/ })).toHaveCount(0);
-    // The scorer can still open history, which has no record buttons.
-    await scorer.getByRole("button", { name: "History" }).first().click();
-    await expect(scorer.getByRole("button", { name: "Add note" })).toHaveCount(0);
+    await expect(scorer.locator(".violations-bar")).toHaveText("Tap a team to see its history.");
+    const chip = teamRow(scorer, "101A").locator(".violations-chip--warn");
+    await expect(chip).toHaveText("⚠ Crossing the line 3/3", { timeout: 10_000 });
+    await teamRow(scorer, "101A").click();
     await expect(scorer.getByRole("heading", { name: "History" })).toBeVisible();
+    await expect(scorer.getByTestId("violation-type-button")).toHaveCount(0);
+    await scorer.screenshot({ path: testInfo.outputPath("scorer-1024.png") });
+    await expect(scorer.getByRole("button", { name: "Major…" })).toHaveCount(0);
   });
 
-  test("the referee reads the team's inspection comment from the sheet", async () => {
-    await referee.getByRole("button", { name: "Close", exact: true }).click();
-    await referee.getByRole("button", { name: "Record for 881V" }).click();
-    await referee.getByRole("button", { name: "Inspection", exact: true }).click();
+  test("the referee reads the team's inspection comment from the panel", async () => {
+    await teamRow(referee, "101A").click();
+    await referee.getByRole("button", { name: "Inspection: Partial ›" }).click();
     await expect(referee.getByText("Left wheel is loose")).toBeVisible();
     await expect(referee.getByText("Robot fits inside the sizing box")).toBeVisible();
+    await referee.getByRole("button", { name: "← 101A" }).click();
+    await expect(referee.getByRole("button", { name: "Crossing the line 3 of 3" })).toBeVisible();
   });
 
-  test("Teams… opens a team's sheet outside any match", async () => {
+  test("Teams… opens a team's panel outside any match", async () => {
     await referee.reload();
     await referee.getByRole("button", { name: "Settings" }).click();
     await referee.getByRole("button", { name: "Teams…" }).click();
     const teamsList = referee.getByRole("dialog", { name: "Teams…" });
-    await teamsList.getByRole("searchbox").fill("884");
-    await expect(teamsList.getByRole("button", { name: /883V/ })).toHaveCount(0);
-    await teamsList.getByRole("button", { name: /884V/ }).click();
-    await expect(referee.getByRole("heading", { name: "884V Violation Team 884V" })).toBeVisible();
-    await referee.getByRole("button", { name: "Add note" }).click();
-    await referee.getByRole("textbox").fill("Arm loose last match");
+    await teamsList.getByRole("searchbox").fill("104");
+    await expect(teamsList.getByRole("button", { name: /103C/ })).toHaveCount(0);
+    await teamsList.getByRole("button", { name: /104D/ }).click();
+    await expect(referee.getByRole("heading", { name: "104D Violation Team 104D" })).toBeVisible();
+    await referee.getByRole("button", { name: "Note", exact: true }).click();
+    await referee.getByRole("textbox", { name: "Note" }).fill("Arm loose last match");
     await referee.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(referee.getByText("Arm loose last match")).toBeVisible();
+    await expect(referee.getByText("Note: Arm loose last match")).toBeVisible();
+    await teamsList.getByRole("button", { name: "← Back" }).click();
+    await expect(teamsList).toHaveCount(0);
   });
 
   /** A 1280x720 display paired through the API and put in the field's field group or the audience group. */
@@ -162,25 +291,62 @@ test.describe.serial("referee violations on the tablets", () => {
     return page;
   }
 
-  test("a yellow card shows beside the team on the field TV's Next Match and In Match, and never on the audience TV", async ({ request, browser }) => {
+  /** The share of the marker's pixels that are not the band's colour, read from a screenshot of its box. */
+  async function markerContrast(page: Page, marker: string, band: string): Promise<number> {
+    const dot = page.locator(marker);
+    const png = (await dot.screenshot()).toString("base64");
+    const bandColour = await page.locator(band).evaluate((element) => getComputedStyle(element).backgroundColor);
+    return page.evaluate(
+      async ({ png, bandColour }) => {
+        const [r, g, b] = bandColour.match(/\d+/g)!.map(Number);
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        const data = context.getImageData(0, 0, image.width, image.height).data;
+        let other = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const distance = Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b);
+          if (distance > 60) other += 1;
+        }
+        return other / (data.length / 4);
+      },
+      { png, bandColour }
+    );
+  }
+
+  test("the field TV's marker is visible on its band; a yellow card shows the card, never on the audience TV", async ({ request, browser }, testInfo) => {
     fieldTv = await pairTv(browser, request, "Field TV", "field");
     audienceTv = await pairTv(browser, request, "Audience TV", "audience");
-    await expect(fieldTv.getByTestId(`band-number-${teams["881V"]}`)).toBeVisible({ timeout: 15_000 });
-    // The earlier tests left 881V with a major (a dot, no card) and 884V clean.
-    await expect(fieldTv.getByTestId(`band-violation-${teams["881V"]}`).getByRole("img", { name: /violations?$/ })).toBeVisible({ timeout: 15_000 });
+    await expect(fieldTv.getByTestId(`band-number-${teams["103C"]}`)).toBeVisible({ timeout: 15_000 });
+    // The earlier tests left 103C with two majors (a dot, no card) and 104D with only a note.
+    const marked = fieldTv.getByTestId(`band-violation-${teams["103C"]}`);
+    await expect(marked.getByRole("img", { name: /violations?$/ })).toBeVisible({ timeout: 15_000 });
     await expect(fieldTv.getByRole("img", { name: "Yellow card" })).toHaveCount(0);
-    await expect(fieldTv.getByTestId(`band-violation-${teams["884V"]}`)).toHaveCount(0);
+    await expect(fieldTv.getByTestId(`band-violation-${teams["104D"]}`)).toHaveCount(0);
 
-    await call(request, "post", "/api/violations", { team_id: teams["881V"], level: "yellow_card", match_id: match });
-    const marker = fieldTv.getByTestId(`band-violation-${teams["881V"]}`);
-    await expect(marker.getByRole("img", { name: "Yellow card" })).toBeVisible({ timeout: 15_000 });
+    const dotSelector = `[data-testid=band-violation-${teams["103C"]}] .violation-marker__dot`;
+    await fieldTv.screenshot({ path: testInfo.outputPath("field-tv-marker.png") });
+    const fill = await fieldTv.locator(dotSelector).evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+    expect(fill).not.toBe("transparent");
+    expect(await markerContrast(fieldTv, dotSelector, "[data-testid=band-blue]")).toBeGreaterThan(0.3);
+
+    await call(request, "post", "/api/violations", { team_id: teams["101A"], level: "yellow_card", match_id: match });
+    const card = fieldTv.getByTestId(`band-violation-${teams["101A"]}`);
+    await expect(card.getByRole("img", { name: "Yellow card" })).toBeVisible({ timeout: 15_000 });
     await expect(fieldTv.getByRole("img", { name: "Yellow card" })).toHaveCount(1);
-    await expect(fieldTv.getByTestId(`band-violation-${teams["884V"]}`)).toHaveCount(0);
+    expect(await markerContrast(fieldTv, `[data-testid=band-violation-${teams["101A"]}] .violation-marker__card`, "[data-testid=band-red]")).toBeGreaterThan(0.3);
+    await expect(fieldTv.getByTestId(`band-violation-${teams["104D"]}`)).toHaveCount(0);
 
     // Once the match is running, the field TV's In Match view keeps the marker; the audience's does not have one.
     await call(request, "post", `/api/matches/${match}/start`, {});
     await expect(fieldTv.getByTestId("clock")).toBeVisible({ timeout: 15_000 });
-    await expect(fieldTv.getByTestId(`band-violation-${teams["881V"]}`).getByRole("img", { name: "Yellow card" })).toBeVisible();
+    await expect(fieldTv.getByTestId(`band-violation-${teams["101A"]}`).getByRole("img", { name: "Yellow card" })).toBeVisible();
     await expect(audienceTv.getByTestId("clock")).toBeVisible({ timeout: 15_000 });
     await expect(audienceTv.getByTestId("band-red")).toBeVisible();
     await expect(audienceTv.getByRole("img", { name: "Yellow card" })).toHaveCount(0);
@@ -201,7 +367,7 @@ test.describe.serial("referee violations on the tablets", () => {
     await admin.getByRole("link", { name: "Violations", exact: true }).click();
     await expect(admin).toHaveURL(/\/violations$/);
     const entries = admin.getByRole("table", { name: "Entries" });
-    const majorRow = entries.getByRole("row").filter({ hasText: "Major" }).filter({ hasText: "881V" });
+    const majorRow = entries.getByRole("row").filter({ hasText: "Major" }).filter({ hasText: "103C" }).filter({ hasText: "Crossing the line" });
     await expect(majorRow).toHaveCount(1);
 
     await majorRow.getByRole("button", { name: "Edit" }).click();
@@ -209,11 +375,11 @@ test.describe.serial("referee violations on the tablets", () => {
     await entries.getByRole("button", { name: "Save", exact: true }).click();
     await expect(entries.getByRole("row").filter({ hasText: "Pushed twice" })).toHaveCount(1);
 
-    // The referee tablet shows 882V's Holding count; deleting that minor here updates it live.
+    // The referee tablet shows 102B's Holding count; deleting that minor here updates it live.
     await referee.reload();
     await openMatchView(referee);
     await expect(referee.getByText("Holding 1/3")).toBeVisible();
-    const holdingRow = entries.getByRole("row").filter({ hasText: "Holding" }).filter({ hasText: "882V" });
+    const holdingRow = entries.getByRole("row").filter({ hasText: "Holding" }).filter({ hasText: "102B" });
     await expect(holdingRow).toHaveCount(1);
     await holdingRow.getByRole("button", { name: "Delete" }).click();
     await admin.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
@@ -227,7 +393,7 @@ test.describe.serial("referee violations on the tablets", () => {
     const typesTable = admin.getByRole("table", { name: "Violation types" });
     await typesTable.getByRole("row").filter({ hasText: "Holding" }).getByRole("button", { name: "Archive" }).click();
     await expect(admin.getByRole("table", { name: "Archived types" }).getByText("Holding")).toBeVisible();
-    await referee.getByRole("button", { name: "Close", exact: true }).click();
+    await referee.getByRole("button", { name: "← Matches" }).click();
 
     // The referee's team note can be corrected, then deleted, from here.
     const notes = admin.getByRole("list", { name: "Team notes" });
@@ -251,8 +417,8 @@ test.describe.serial("referee violations on the tablets", () => {
     const dialog = admin.getByRole("alertdialog");
     await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
     await expect(dialog.getByText("RED", { exact: true })).toBeVisible();
-    await dialog.getByRole("button", { name: "Record for 883V" }).click();
-    await expect(dialog.getByRole("heading", { name: "883V Violation Team 883V" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Record for 103C" }).click();
+    await expect(dialog.getByRole("heading", { name: "103C Violation Team 103C" })).toBeVisible();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();

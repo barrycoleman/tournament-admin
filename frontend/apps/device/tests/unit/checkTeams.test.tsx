@@ -137,4 +137,23 @@ describe("CheckTeams violation markers", () => {
     expect(screen.getByRole("button", { name: "Violations (2)" })).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: "Violations (yellow card)" })).toBeInTheDocument();
   });
+
+  it("tapping a team's marker opens the violations view with that team; the marker follows the name", () => {
+    const totals = new Map([[13, { team_id: 13, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2 }]]);
+    const onViolations = vi.fn();
+    renderCheck({ totals, onViolations });
+    const marker = within(team("103C Comet")).getByRole("button", { name: "Violations (2)" });
+    const name = within(team("103C Comet")).getByText("Comet");
+    expect(name.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(name.parentElement).toBe(marker.parentElement);
+    fireEvent.click(marker);
+    expect(onViolations).toHaveBeenCalledWith(13);
+  });
+
+  it("offers the just-submitted match's violations while the link lasts", () => {
+    const onOpen = vi.fn();
+    renderCheck({ onViolations: () => {}, recentViolations: { matchLabel: "Q1", onOpen } });
+    fireEvent.click(screen.getByRole("button", { name: "Violations for Q1" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
 });

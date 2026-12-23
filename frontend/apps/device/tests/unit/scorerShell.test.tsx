@@ -10,9 +10,17 @@ import { applyStoredLanguage } from "../../src/language";
 // A stand-in teamwork flow that reports busy or idle on demand, so the shell's
 // "wait until idle" rule can be driven from the test, and counts its mounts.
 const flowMounts = vi.hoisted(() => ({ count: 0 }));
+// A stand-in open violations view: its handle holds the leave it was asked for.
+const heldLeave = vi.hoisted(() => ({ leave: null as (() => void) | null }));
 vi.mock("../../src/scorer/TeamworkFlow", async () => {
-  const { useEffect } = await import("react");
+  const { useEffect, useState } = await import("react");
+  const { useWorkspaceLeaveRef } = await import("../../src/scorer/violationsLeave");
   return { TeamworkFlow: FakeFlow };
+  function FakeWorkspace() {
+    const ref = useWorkspaceLeaveRef();
+    useEffect(() => ref({ requestLeave: (leave) => void (heldLeave.leave = leave) }) ?? undefined, [ref]);
+    return <p>violations open</p>;
+  }
   function FakeFlow({
     sessionId,
     field,
@@ -27,8 +35,13 @@ vi.mock("../../src/scorer/TeamworkFlow", async () => {
     useEffect(() => {
       flowMounts.count += 1;
     }, []);
+    const [violations, setViolations] = useState(false);
     return (
       <div data-testid="teamwork-flow">
+        <button type="button" onClick={() => setViolations(true)}>
+          violations
+        </button>
+        {violations && <FakeWorkspace />}
         <span data-testid="flow-session">{sessionId}</span>
         <span data-testid="flow-field">{field?.name ?? "roaming"}</span>
         <button type="button" onClick={() => onIdleChange(false)}>
@@ -421,6 +434,19 @@ describe("Scorer shell: the gear menu", () => {
     expect(await screen.findByTestId("field-question")).toBeInTheDocument();
     // The menu closes once an item is chosen.
     expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("asks an open violations view before changing field, and changes only once it lets go", async () => {
+    heldLeave.leave = null;
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "violations" }));
+    fireEvent.click(fieldButton());
+    expect(heldLeave.leave).not.toBeNull();
+    expect(screen.queryByTestId("field-question")).not.toBeInTheDocument();
+    act(() => heldLeave.leave!());
+    expect(await screen.findByTestId("field-question")).toBeInTheDocument();
   });
 
   it("asks before changing field while the open match has changes not sent yet", async () => {

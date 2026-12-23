@@ -54,6 +54,11 @@
 .team-band__cell { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0.5vw 1vw; position: relative; }
 /* The yellow card or dot beside a team number on a field TV; the shared marker is sized in em. */
 .team-band__violation { position: absolute; top: 1vw; right: 1.2vw; font-size: max(4vw, 28px); line-height: 1; }
+/* The marker's own colours: an amber fill in a dark ring reads on both the red and the blue band. */
+.display { --tv-marker-fill: #f2b600; --tv-marker-ring: #111; }
+.display .violation-marker { display: inline-flex; align-items: center; }
+.display .violation-marker__dot { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--tv-marker-fill); border: 0.25em solid var(--tv-marker-ring); box-sizing: border-box; }
+.display .violation-marker__card { display: inline-block; width: 0.8em; height: 1.1em; border-radius: 0.1em; background: var(--tv-marker-fill); border: 0.25em solid var(--tv-marker-ring); box-sizing: border-box; }
 
 .team-band--row .team-band__cell + .team-band__cell { border-left: 0.15vw solid rgb(255 255 255 / 0.35); }
 .team-band--fill .team-band__cell + .team-band__cell { border-top: 0.15vw solid rgb(255 255 255 / 0.35); }

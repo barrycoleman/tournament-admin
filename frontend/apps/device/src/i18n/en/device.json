@@ -392,7 +392,14 @@
       "leave": {
         "prompt": "{{type}} for {{team}} is at {{count}}/{{threshold}}. Make it a major?",
         "stay": "Stay"
-      }
+      },
+      "back": {
+        "matches": "← Matches",
+        "saved": "← Saved",
+        "check": "← Check teams",
+        "teams": "← Back"
+      },
+      "savedLink": "Violations for {{match}}"
     },
     "pad": {
       "count": "{{count}} / {{threshold}}",

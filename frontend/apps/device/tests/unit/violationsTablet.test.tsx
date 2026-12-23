@@ -102,7 +102,7 @@ describe("Saved screen", () => {
     render(
       <SavedNext matchLabel="Q2" fieldName="Field 1" next={{ id: 3, label: "Q3" }} onNext={onNext} onList={vi.fn()} result={null} onViolations={onViolations} />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Violations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Violations for Q2" }));
     expect(onViolations).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(5000));
     expect(onNext).not.toHaveBeenCalled();
@@ -116,23 +116,28 @@ describe("Match list markers and match view", () => {
     await waitFor(() => expect(screen.getByTestId("match-row-Q2")).toBeInTheDocument());
     await waitFor(() => expect(screen.getAllByRole("img", { name: /violation|yellow card/i, hidden: true }).length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByRole("button", { name: /^Violations/ })[0]);
-    await screen.findByText("Q2 on Field 1");
+    await screen.findByRole("heading", { name: "Q2 · Field 1" });
     expect(await screen.findByText("Crossing the line 2/3")).toBeInTheDocument();
-    expect(screen.getByText("RED")).toBeInTheDocument();
-    expect(screen.getByText("BLUE")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Record for/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "History" }).length).toBe(4);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("heading", { name: "Red" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Blue" })).toBeInTheDocument();
+    expect(screen.getByText("Tap a team to see its history.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^1001 Team 1001/ }));
+    await screen.findByRole("heading", { name: "History" });
+    expect(screen.queryByTestId("violation-type-button")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "← Matches" }));
     await screen.findByTestId("match-row-Q2");
   });
 
-  it("a referee gets a record button for each team, which opens the sheet once", async () => {
+  it("a referee taps a team row to get its type pad; the types are read once", async () => {
     serve();
     renderFlow(true);
     await waitFor(() => expect(screen.getByTestId("match-row-Q2")).toBeInTheDocument());
     fireEvent.click(screen.getAllByRole("button", { name: /^Violations/ })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Record for 1001" }));
-    await screen.findByRole("button", { name: /Crossing the line 0\/3/ });
+    expect(await screen.findByText("Tap a team to record.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^1001 Team 1001/ }));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    fireEvent.click(screen.getByRole("button", { name: /^1002 Team 1002/ }));
+    await screen.findByRole("heading", { name: "1002 Team 1002" });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(calls.filter((url) => url === "/api/violation-types").length).toBe(1);
   });
@@ -160,7 +165,9 @@ describe("Teams menu", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "1002" } });
     expect(screen.queryByRole("button", { name: /1003/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /1002/ }));
-    await screen.findByText("1002 Team 1002");
+    await screen.findByRole("heading", { name: "1002 Team 1002" });
+    // The yellow card from the summary shows on its row.
+    expect(screen.getByRole("img", { name: "Yellow card" })).toBeInTheDocument();
   });
 });
 
@@ -210,7 +217,8 @@ describe("Final review fixes", () => {
     serve();
     renderFlow(false);
     const [button] = await screen.findAllByRole("button", { name: "Violations (yellow card, 2)" });
-    expect(button).toHaveTextContent("2");
+    expect(button).toHaveTextContent(/^Violations$/);
+    expect(screen.getAllByText("1001")[0].closest(".match-row__team")).toHaveTextContent("10012");
   });
 
 });

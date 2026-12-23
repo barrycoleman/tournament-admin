@@ -35,6 +35,12 @@ describe("TeamBand", () => {
     expect(within(marked).getByRole("img", { name: "Yellow card" })).toBeInTheDocument();
     expect(screen.queryByTestId("band-violation-2")).not.toBeInTheDocument();
   });
+  it("shows the dot for a team with only a current minor", () => {
+    const violations = new Map([[1, { yellow_cards: 0, majors: 0, current_minors: 1 }]]);
+    render(<TeamBand side="blue" teamIds={[1]} teams={teams} orientation="row" violations={violations} />);
+    expect(screen.getByTestId("band-violation-1").querySelector(".violation-marker__dot")).not.toBeNull();
+  });
+
   it("shows no marker for an all-zero summary, or when no violations map is given", () => {
     const zero = new Map([[1, { yellow_cards: 0, majors: 0, current_minors: 0 }]]);
     const { rerender } = render(<TeamBand side="red" teamIds={[1]} teams={teams} orientation="row" violations={zero} />);

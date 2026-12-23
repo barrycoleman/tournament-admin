@@ -48,7 +48,18 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
     const state = rowState(match, status.get(match.id), myDeviceId);
     const isNext = match.id === next;
     const side = (station: string) => match.alliances.find((alliance) => alliance.station === station)?.team_ids ?? [];
-    const numbers = (ids: number[]) => ids.map((id) => teamsById.get(id)?.number ?? String(id));
+    // Each team number with its marker right after it, so a marker names its team.
+    const sideTeams = (ids: number[]) =>
+      ids.map((id, index) => {
+        const row = totals?.get(id);
+        return (
+          <span key={id} className="match-row__team">
+            {index > 0 ? " " : null}
+            <span className="match-row__number">{teamsById.get(id)?.number ?? String(id)}</span>
+            {row ? <ViolationMarker summary={row} t={sharedT} showCount /> : null}
+          </span>
+        );
+      });
     return (
       <li key={match.id} className="match-list__item">
         <button
@@ -60,8 +71,8 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
         >
           <span className="match-row__label">{match.label}</span>
           <span className="match-row__teams">
-            <span className="match-row__side match-row__side--red">{numbers(side("red")).join(" ")}</span>
-            <span className="match-row__side match-row__side--blue">{numbers(side("blue")).join(" ")}</span>
+            <span className="match-row__side match-row__side--red">{sideTeams(side("red"))}</span>
+            <span className="match-row__side match-row__side--blue">{sideTeams(side("blue"))}</span>
           </span>
           {withField && (
             <span className="match-row__field">
@@ -80,12 +91,6 @@ export function MatchList({ matches, status, fieldId, fieldNames, teamsById, myD
             aria-label={violationsLabel(t, match.alliances.flatMap((alliance) => alliance.team_ids).map((id) => totals?.get(id)))}
             onClick={() => onViolations(match)}
           >
-            {match.alliances
-              .flatMap((alliance) => alliance.team_ids)
-              .map((id) => {
-                const row = totals?.get(id);
-                return row ? <ViolationMarker key={id} summary={row} t={sharedT} showCount /> : null;
-              })}
             {t("scorer.violations")}
           </button>
         )}

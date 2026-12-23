@@ -392,7 +392,14 @@
       "leave": {
         "prompt": "{{team}} 的 {{type}} 已达 {{count}}/{{threshold}}。要记为重大违规吗？",
         "stay": "留下"
-      }
+      },
+      "back": {
+        "matches": "← 比赛",
+        "saved": "← 已保存",
+        "check": "← 核对队伍",
+        "teams": "← 返回"
+      },
+      "savedLink": "{{match}} 的违规"
     },
     "pad": {
       "count": "{{count}} / {{threshold}}",

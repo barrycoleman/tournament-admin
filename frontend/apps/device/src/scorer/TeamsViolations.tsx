@@ -1,76 +1,55 @@
-import { useCallback, useMemo, useState } from "react";
-import { TeamViolationsSheet } from "@tournament-admin/shared";
+import { useMemo } from "react";
+import { ViolationsWorkspace, statusByTeam, type TeamTotals, type WorkspaceSource } from "@tournament-admin/shared";
 import { useTranslation } from "react-i18next";
-import { useTeams, type Team } from "../display/api";
-import { useScorerT } from "./useTeamworkData";
-import { useViolationsApi, useViolationsChanged } from "./useViolations";
+import { useInspections, useTeams } from "../display/api";
+import { useViolationTimeFormat } from "./MatchViolationsScreen";
+import { useScorerMatches, useScorerT } from "./useTeamworkData";
+import { useViolationsApi, useViolationsChanged, useViolationSummaries } from "./useViolations";
+import { useWorkspaceLeaveRef } from "./violationsLeave";
 
-const formatTime = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-/** The ⚙ menu's "Teams…": a searchable team list that opens the team sheet
- * outside any match (entries made here have no match). */
+/** The ⚙ menu's "Teams…": the shared workspace over every team (a search box and
+ * the list with markers), so entries made here have no match. It sits under the
+ * top bar, so the offline banner stays in view. */
 export function TeamsViolations({ sessionId, canRecord, onClose }: { sessionId: number | null; canRecord: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const sharedT = useScorerT();
   const api = useViolationsApi();
   const onChanged = useViolationsChanged();
-  const teams = useTeams().data;
-  const [search, setSearch] = useState("");
-  const [team, setTeam] = useState<Team | null>(null);
-  const closeSheet = useCallback(() => setTeam(null), []);
-  const shown = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const all = [...(teams ?? [])].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-    return needle ? all.filter((entry) => `${entry.number} ${entry.name}`.toLowerCase().includes(needle)) : all;
-  }, [teams, search]);
+  const formatTime = useViolationTimeFormat();
+  const leaveRef = useWorkspaceLeaveRef();
+  const teamList = useTeams().data;
+  const totals = useViolationSummaries(sessionId ?? 0);
+  const matches = useScorerMatches(sessionId ?? 0);
+  const inspection = statusByTeam(useInspections(sessionId).data);
+  const teams = useMemo(() => new Map((teamList ?? []).map((team) => [team.id, team])), [teamList]);
+  const matchLabels = useMemo(() => Object.fromEntries((matches ?? []).map((entry) => [entry.id, entry.label])), [matches]);
+  const source = useMemo<WorkspaceSource | null>(() => {
+    if (!teamList) return null;
+    const sorted = [...teamList].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    return { kind: "teams", teams: sorted, totals: totals ?? new Map<number, TeamTotals>() };
+  }, [teamList, totals]);
 
   return (
     <div className="teams-violations" data-testid="teams-violations" role="dialog" aria-modal="true" aria-label={t("scorer.teamsMenu")}>
       <div className="teams-violations__panel">
-        {team ? (
-          <TeamViolationsSheet
-            team={{ id: team.id, number: team.number, name: team.name }}
-            matchId={null}
+        {!source ? (
+          <p>{t("scoring.loading")}</p>
+        ) : (
+          <ViolationsWorkspace
+            ref={leaveRef}
+            source={source}
+            teams={teams}
             sessionId={sessionId}
             canRecord={canRecord}
             api={api}
-            onChanged={onChanged}
-            onClose={closeSheet}
             t={sharedT}
             formatTime={formatTime}
+            matchLabels={matchLabels}
+            inspection={inspection}
+            backLabel={t("violations.workspace.back.teams")}
+            onBack={onClose}
+            onChanged={onChanged}
           />
-        ) : (
-          <>
-            <header className="teams-violations__header">
-              <h2>{t("scorer.teamsMenu")}</h2>
-              <button type="button" className="scorer-button" onClick={onClose}>
-                {t("violations.close")}
-              </button>
-            </header>
-            <input
-              type="search"
-              className="teams-violations__search"
-              placeholder={t("scorer.teamSearch")}
-              aria-label={t("scorer.teamSearch")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {!teams ? (
-              <p>{t("scoring.loading")}</p>
-            ) : shown.length === 0 ? (
-              <p>{t("scorer.noTeamsFound")}</p>
-            ) : (
-              <ul className="teams-violations__list">
-                {shown.map((entry) => (
-                  <li key={entry.id}>
-                    <button type="button" className="scorer-button teams-violations__team" onClick={() => setTeam(entry)}>
-                      <strong>{entry.number}</strong> {entry.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
         )}
       </div>
     </div>
