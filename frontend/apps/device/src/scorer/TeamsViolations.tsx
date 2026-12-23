@@ -1,5 +1,11 @@
-import { useMemo } from "react";
-import { ViolationsWorkspace, statusByTeam, type TeamTotals, type WorkspaceSource } from "@tournament-admin/shared";
+import { useCallback, useMemo, type MutableRefObject } from "react";
+import {
+  ViolationsWorkspace,
+  statusByTeam,
+  type TeamTotals,
+  type ViolationsWorkspaceHandle,
+  type WorkspaceSource,
+} from "@tournament-admin/shared";
 import { useTranslation } from "react-i18next";
 import { useInspections, useTeams } from "../display/api";
 import { useScorerMatches, useScorerT } from "./useTeamworkData";
@@ -14,12 +20,15 @@ export function TeamsViolations({
   sessionId,
   canRecord,
   connected,
+  handleRef,
   onClose,
 }: {
   sessionId: number;
   canRecord: boolean;
   /** The tablet reaches the server; a reconnect clears a failed save's message. */
   connected?: boolean;
+  /** Holds the workspace's handle while it is open, so the host can ask it to leave first. */
+  handleRef?: MutableRefObject<ViolationsWorkspaceHandle | null>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -28,6 +37,17 @@ export function TeamsViolations({
   const onChanged = useViolationsChanged();
   const formatTime = useViolationTimeFormat();
   const leaveRef = useWorkspaceLeaveRef();
+  const workspaceRef = useCallback(
+    (handle: ViolationsWorkspaceHandle | null) => {
+      if (handleRef) handleRef.current = handle;
+      const unregister = leaveRef(handle);
+      return () => {
+        if (handleRef) handleRef.current = null;
+        unregister?.();
+      };
+    },
+    [leaveRef, handleRef]
+  );
   const teamList = useTeams().data;
   const totals = useViolationSummaries(sessionId);
   const matches = useScorerMatches(sessionId);
@@ -48,7 +68,7 @@ export function TeamsViolations({
           <p>{t("scoring.loading")}</p>
         ) : (
           <ViolationsWorkspace
-            ref={leaveRef}
+            ref={workspaceRef}
             source={source}
             teams={teams}
             sessionId={sessionId}

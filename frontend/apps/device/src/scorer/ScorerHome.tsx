@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { ViolationsWorkspaceHandle } from "@tournament-admin/shared";
 import type { DeviceSelf } from "../deviceApi";
 import { FieldQuestion } from "./FieldQuestion";
 import { LeaveConfirm } from "./LeaveConfirm";
@@ -45,6 +46,28 @@ export function ScorerHome({
   const [unsaved, setUnsaved] = useState(false);
   const [askLeave, setAskLeave] = useState<(() => void) | null>(null);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  const teamsHandle = useRef<ViolationsWorkspaceHandle | null>(null);
+  // A field change waiting for Teams… to close: it runs once Teams… has gone, so the flow
+  // underneath is visible (not covered) when its leave question or LeaveConfirm is asked.
+  const [afterTeams, setAfterTeams] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (teamsOpen || !afterTeams) return;
+    setAfterTeams(null);
+    afterTeams();
+  }, [teamsOpen, afterTeams]);
+  /** Closes Teams… (asking about its own open question first), then runs `action`. */
+  const closeTeamsThen = useCallback(
+    (action: () => void) => {
+      if (!teamsOpen) return action();
+      const close = () => {
+        setTeamsOpen(false);
+        setAfterTeams(() => action);
+      };
+      if (teamsHandle.current) teamsHandle.current.requestLeave(close);
+      else close();
+    },
+    [teamsOpen]
+  );
   // An open violations view asks about an unanswered escalation before the field changes.
   const leaveGuard = useViolationsLeaveGuard();
   const canRecord = device.role === "referee";
@@ -79,12 +102,18 @@ export function ScorerHome({
     [change]
   );
   const changeField = useCallback(
-    () => leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(false)) : leaveFor(false))),
-    [unsaved, leaveFor, leaveGuard]
+    () =>
+      closeTeamsThen(() =>
+        leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(false)) : leaveFor(false)))
+      ),
+    [unsaved, leaveFor, leaveGuard, closeTeamsThen]
   );
   const askSkills = useCallback(
-    () => leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true))),
-    [unsaved, leaveFor, leaveGuard]
+    () =>
+      closeTeamsThen(() =>
+        leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true)))
+      ),
+    [unsaved, leaveFor, leaveGuard, closeTeamsThen]
   );
   // Teams… needs a session: it closes if the session goes away.
   if (teamsOpen && view.sessionId === null) setTeamsOpen(false);
@@ -148,6 +177,7 @@ export function ScorerHome({
           sessionId={view.sessionId}
           canRecord={canRecord}
           connected={!unreachable}
+          handleRef={teamsHandle}
           onClose={() => setTeamsOpen(false)}
         />
       )}

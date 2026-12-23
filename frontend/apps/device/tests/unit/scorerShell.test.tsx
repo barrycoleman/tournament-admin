@@ -18,8 +18,19 @@ vi.mock("../../src/scorer/TeamworkFlow", async () => {
   return { TeamworkFlow: FakeFlow };
   function FakeWorkspace() {
     const ref = useWorkspaceLeaveRef();
-    useEffect(() => ref({ requestLeave: (leave) => void (heldLeave.leave = leave), stepBack: () => false }) ?? undefined, [ref]);
-    return <p>violations open</p>;
+    const [asking, setAsking] = useState(false);
+    useEffect(
+      () =>
+        ref({
+          requestLeave: (leave) => {
+            heldLeave.leave = leave;
+            setAsking(true);
+          },
+          stepBack: () => false,
+        }) ?? undefined,
+      [ref]
+    );
+    return <p>{asking ? "leave question" : "violations open"}</p>;
   }
   function FakeFlow({
     sessionId,
@@ -447,6 +458,39 @@ describe("Scorer shell: the gear menu", () => {
     expect(screen.queryByTestId("field-question")).not.toBeInTheDocument();
     act(() => heldLeave.leave!());
     expect(await screen.findByTestId("field-question")).toBeInTheDocument();
+  });
+
+  it("a field change with Teams… open closes Teams… first, so the match view's leave question shows", async () => {
+    heldLeave.leave = null;
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const { container } = renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "violations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "Teams…" }));
+    await screen.findByTestId("teams-violations");
+    expect(container.querySelector(".scorer-body--covered")).not.toBeNull();
+    fireEvent.click(fieldButton());
+    expect(await screen.findByText("leave question")).toBeInTheDocument();
+    expect(screen.queryByTestId("teams-violations")).not.toBeInTheDocument();
+    expect(container.querySelector(".scorer-body--covered")).toBeNull();
+    act(() => heldLeave.leave!());
+    expect(await screen.findByTestId("field-question")).toBeInTheDocument();
+  });
+
+  it("with Teams… open, unsaved changes are asked about with Teams… closed", async () => {
+    serve({ binding: { field_id: 11, field_name: "Field 1" } });
+    const { container } = renderScorer();
+    await screen.findByTestId("teamwork-flow");
+    fireEvent.click(screen.getByRole("button", { name: "busy" }));
+    fireEvent.click(screen.getByRole("button", { name: "unsaved" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(screen.getByTestId("scorer-menu")).getByRole("button", { name: "Teams…" }));
+    await screen.findByTestId("teams-violations");
+    fireEvent.click(fieldButton());
+    expect(await screen.findByRole("alertdialog", { name: "Changes not saved yet — leave anyway?" })).toBeInTheDocument();
+    expect(screen.queryByTestId("teams-violations")).not.toBeInTheDocument();
+    expect(container.querySelector(".scorer-body--covered")).toBeNull();
   });
 
   it("asks before changing field while the open match has changes not sent yet", async () => {

@@ -373,6 +373,35 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
   });
 
+  test("a field change with Teams… open over a match view's question closes Teams… and asks that question where it can be answered", async () => {
+    await openMatchView(referee);
+    await teamRow(referee, "103C").click();
+    await referee.getByRole("button", { name: "Crossing the line 2 of 3" }).click();
+    await expect(bar(referee)).toContainText("3rd Crossing the line for 103C. Make it a major?");
+    await referee.getByRole("button", { name: "Settings" }).click();
+    await referee.getByRole("button", { name: "Teams…" }).click();
+    const teamsList = referee.getByRole("dialog", { name: "Teams…" });
+    await expect(teamsList).toBeVisible();
+    await referee.getByTestId("scorer-field-button").click();
+    await expect(teamsList).toHaveCount(0);
+    const leave = referee.locator("dialog.violations-leave");
+    await expect(leave).toBeVisible();
+    const keep = leave.getByRole("button", { name: "Keep as minor" });
+    const box = (await keep.boundingBox())!;
+    const topmost = await referee.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.textContent ?? null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    );
+    expect(topmost).toBe("Keep as minor");
+    await keep.click();
+    // The field change goes ahead once the question is answered.
+    const question = referee.getByTestId("field-question");
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Field 1", exact: true }).click();
+    await expect(referee.getByTestId("scorer-field-button")).toHaveText("Field 1 ▾");
+    await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
+  });
+
   test("a check teams marker opens the view with that team selected, and back returns to check teams", async () => {
     await referee.getByTestId("match-row-Q1").click();
     await expect(referee.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
