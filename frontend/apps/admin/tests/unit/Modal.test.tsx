@@ -63,4 +63,20 @@ describe("Modal", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+
+  it("opens itself again when the browser closes it anyway while it is still mounted", () => {
+    // A second Escape with no click between gets an uncancellable cancel: the browser closes the dialog.
+    render(
+      <Modal labelledBy="x" onCancel={() => {}}>
+        <h2 id="x">Still here</h2>
+      </Modal>
+    );
+    const dialog = screen.getByRole("alertdialog") as HTMLDialogElement;
+    act(() => {
+      dialog.dispatchEvent(new Event("cancel", { cancelable: false }));
+      dialog.removeAttribute("open");
+      dialog.dispatchEvent(new Event("close"));
+    });
+    expect(dialog).toHaveAttribute("open");
+  });
 });

@@ -31,8 +31,14 @@ function stub() {
       return [
         { id: 1, number: "101A", name: "Rockets", division_id: null },
         { id: 2, number: "202B", name: "Gears", division_id: null },
+        { id: 3, number: "103C", name: "Torque Squad", division_id: null },
       ] as never;
     }
+    if (path === "/api/event") return { name: "League", active_session_id: 4 } as never;
+    if (path === "/api/matches?session_id=4") return [{ id: 30, session_id: 4, label: "Q1" }] as never;
+    if (path === "/api/matches?session_id=5") return [{ id: 31, session_id: 5, label: "Q2" }] as never;
+    if (path === "/api/sessions/4/inspections") return { enabled: false, item_count: 0, teams: [], totals: {} } as never;
+    if (path === "/api/violation-types") return types.filter((row) => !row.archived) as never;
     if (path === "/api/sessions") return [{ id: 4, label: "Saturday" }, { id: 5, label: "Sunday" }] as never;
     if (path === "/api/violation-types?include_archived=true") return types as never;
     if (path.startsWith("/api/violation-types/") && method === "PATCH") {
@@ -48,7 +54,14 @@ function stub() {
       entries = entries.filter((row) => row.id !== id);
       return undefined as never;
     }
-    if (path.startsWith("/api/violations")) return entries as never;
+    if (path.startsWith("/api/violations")) {
+      const query = new URLSearchParams(path.split("?")[1] ?? "");
+      return entries.filter(
+        (row) =>
+          (!query.get("match_id") || row.match_id === Number(query.get("match_id"))) &&
+          (!query.get("team_id") || row.team_id === Number(query.get("team_id")))
+      ) as never;
+    }
     if (path.startsWith("/api/team-notes/") && method === "PATCH") {
       const id = Number(path.split("/").pop());
       const text = (options?.body as { text: string }).text;
@@ -90,7 +103,7 @@ beforeEach(() => {
     { id: 11, label: "Holding", threshold: 2, source: "custom", archived: false, use_count: 0 },
   ];
   entries = [
-    entry(1, {}),
+    entry(1, { match_id: 30 }),
     entry(2, { team_id: 2, level: "major", type_id: 11, type_label: "Holding", note: "Held a robot" }),
     entry(3, { level: "minor", type_id: 11, type_label: "Holding", session_id: 5 }),
   ];
@@ -99,15 +112,85 @@ beforeEach(() => {
 });
 
 const entriesTable = () => screen.getByRole("table", { name: "Entries" });
+const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+
+/** Opens a row's "⋯" menu and picks an item. */
+function rowAction(row: HTMLElement, item: "Edit" | "Delete") {
+  const buttons = within(row).getAllByRole("button");
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]);
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
 
 describe("Violations page", () => {
-  it("lists entries newest first with team notes", async () => {
+  it("has three tabs: Entries, Teams and Types", async () => {
+    renderPage();
+    const tablist = await screen.findByRole("tablist");
+    expect(within(tablist).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Entries", "Teams", "Types"]);
+    expect(screen.getByRole("tab", { name: "Entries" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toContainElement(await screen.findByRole("table", { name: "Entries" }));
+    openTab("Types");
+    expect(screen.getByRole("tab", { name: "Types" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("table", { name: "Entries" })).toBeNull();
+    expect(await screen.findByRole("table", { name: "Violation types" })).toBeInTheDocument();
+  });
+
+  it("lists entries newest first with a Match column and one row menu each", async () => {
     renderPage();
     await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(4));
     const rows = within(entriesTable()).getAllByRole("row");
+    expect(within(rows[0]).getByRole("columnheader", { name: "Match" })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent("Holding");
     expect(rows[1]).toHaveTextContent("101A");
+    await waitFor(() => expect(rows[3]).toHaveTextContent("Q1"));
+    for (const row of rows.slice(1)) {
+      expect(within(row).getAllByRole("button")).toHaveLength(1);
+      expect(within(row).queryByRole("button", { name: "Delete" })).toBeNull();
+    }
+  });
+
+  it("the row menu opens with Enter, moves with the arrow keys and closes with Escape", async () => {
+    renderPage();
+    await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(4));
+    const button = within(within(entriesTable()).getAllByRole("row")[1]).getByRole("button");
+    expect(button).toHaveAccessibleName("Actions for 101A");
+    expect(button).toHaveTextContent("⋯");
+    fireEvent.keyDown(button, { key: "Enter" });
+    const menu = screen.getByRole("menu");
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveFocus();
+    fireEvent.keyDown(button, { key: " " });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("the Match filter reads that match's entries from the server", async () => {
+    renderPage();
+    await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(4));
+    const select = screen.getByLabelText("Match");
+    await waitFor(() => expect(within(select).getByRole("option", { name: "Q1" })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: "30" } });
+    await waitFor(() => expect(vi.mocked(apiRequest)).toHaveBeenCalledWith("/api/violations?match_id=30", { method: "GET", body: undefined }));
+    await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(2));
+  });
+
+  it("the Teams tab lists totals and notes, and a team opens its panel in a dialog with record buttons", async () => {
+    renderPage();
+    await screen.findByRole("table", { name: "Entries" });
+    openTab("Teams");
+    const totals = await screen.findByRole("table", { name: "Team totals" });
     expect(screen.getByText("Arm is loose")).toBeInTheDocument();
+    fireEvent.click(within(totals).getByRole("button", { name: "103C" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByRole("heading", { name: "103C Torque Squad", level: 2 })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("button", { name: /^Crossing the line 0 of 3$/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("filters narrow the list by team, level, type and session", async () => {
@@ -128,6 +211,8 @@ describe("Violations page", () => {
 
   it("archiving a type moves it to Archived", async () => {
     renderPage();
+    await screen.findByRole("tab", { name: "Types" });
+    openTab("Types");
     const typesTable = await screen.findByRole("table", { name: "Violation types" });
     const row = within(typesTable).getByText("Holding").closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: "Archive" }));
@@ -140,6 +225,8 @@ describe("Violations page", () => {
 
   it("shows the server's detail when a rename is a duplicate", async () => {
     renderPage();
+    await screen.findByRole("tab", { name: "Types" });
+    openTab("Types");
     const typesTable = await screen.findByRole("table", { name: "Violation types" });
     const row = within(typesTable).getByText("Crossing the line").closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: "Rename" }));
@@ -153,7 +240,7 @@ describe("Violations page", () => {
     renderPage();
     await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(4));
     const row = within(entriesTable()).getAllByRole("row")[1];
-    fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    rowAction(row, "Delete");
     expect(vi.mocked(apiRequest).mock.calls.some(([, o]) => (o as { method?: string } | undefined)?.method === "DELETE")).toBe(false);
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Yes, delete" }));
@@ -165,8 +252,9 @@ describe("Violations page", () => {
     renderPage();
     await waitFor(() => expect(within(entriesTable()).getAllByRole("row")).toHaveLength(4));
     const row = within(entriesTable()).getAllByRole("row")[2];
-    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    rowAction(row, "Edit");
     const editRow = within(entriesTable()).getAllByRole("row")[2];
+    expect(editRow).toHaveTextContent("202B");
     fireEvent.change(within(editRow).getByLabelText("Note"), { target: { value: "New note" } });
     fireEvent.click(within(editRow).getByRole("button", { name: "Save" }));
     await waitFor(() =>
@@ -180,9 +268,12 @@ describe("Violations page", () => {
 
 describe("Violations page team notes", () => {
   const notesList = () => screen.getByRole("list", { name: "Team notes" });
+  beforeEach(async () => {
+    renderPage();
+    openTab(await screen.findByRole("tab", { name: "Teams" }).then(() => "Teams"));
+  });
 
   it("edits a note's text", async () => {
-    renderPage();
     await screen.findByText("Arm is loose");
     const item = within(notesList()).getByText("Arm is loose").closest("li")!;
     fireEvent.click(within(item).getByRole("button", { name: "Edit" }));
@@ -196,7 +287,6 @@ describe("Violations page team notes", () => {
   });
 
   it("deletes a note after confirming", async () => {
-    renderPage();
     await screen.findByText("Arm is loose");
     const item = within(notesList()).getByText("Arm is loose").closest("li")!;
     fireEvent.click(within(item).getByRole("button", { name: "Delete" }));

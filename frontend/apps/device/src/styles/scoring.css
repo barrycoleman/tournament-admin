@@ -481,10 +481,7 @@
   .scorer .inspector-team .inspection-badge { grid-column: 1 / -1; justify-self: start; }
 }
 
-/* Shared violations UI (match view, team sheet, marker, read-only inspection). */
-.violations-sheet, .violations-match { display: flex; flex-direction: column; gap: var(--space-3); max-width: 48rem; }
-.violations-sheet__header, .violations-match__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.violations-sheet h2, .violations-match h2, .violations-sheet h3 { margin: 0; }
+/* Shared violations UI outside the workspace's own rules (buttons, forms, marker, read-only inspection). */
 .violations-btn {
   min-height: 48px; min-width: 48px; padding: var(--space-2) var(--space-4); font: inherit; font-weight: 600; cursor: pointer;
   color: var(--color-text); background: var(--color-bg-elevated); border: 2px solid var(--color-border-strong); border-radius: var(--radius);
@@ -492,29 +489,15 @@
 .violations-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .violations-btn--primary { border-color: var(--color-text); }
 .violations-btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
-.violations-btn--type { flex: 1 1 10rem; }
-.violations-types, .violations-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.violations-record { display: flex; flex-direction: column; gap: var(--space-3); }
+.violations-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .violations-error { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius); color: var(--color-danger); background: var(--color-danger-bg); font-weight: 700; }
-.violations-prompt, .violations-toast {
-  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius);
-  border: 2px solid var(--color-warning); background: var(--color-warning-bg); font-weight: 600;
-}
-.violations-prompt p { margin: 0; }
-.violations-toast { flex-direction: row; align-items: center; justify-content: space-between; }
 .violations-form { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-form label { display: flex; flex-direction: column; gap: var(--space-1); font-weight: 600; }
 .violations-form select, .violations-form input, .violations-form textarea { min-height: 48px; font: inherit; }
-.violations-history, .violations-notes, .violations-match__alliance, .violations-inspection__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.violations-history__row, .violations-notes__row { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.violations-history, .violations-inspection__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.violations-history__row { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
 .violations-history__row--major { border-left: 6px solid var(--color-danger); }
 .violations-history__row--yellow_card { border-left: 6px solid var(--color-warning); }
-.violations-history__by { opacity: 0.7; }
-.violations-match__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
-.violations-match__number { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4rem; }
-.violations-match__counts { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: 1 1 auto; }
-.violations-match__note { flex-basis: 100%; }
-.violations-match__note-count { opacity: 0.7; }
 .violations-chip { padding: 2px var(--space-2); border-radius: var(--radius); border: 1px solid var(--color-border-strong); }
 .violations-chip--major { color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
 .violation-marker { display: inline-flex; align-items: center; }
@@ -540,12 +523,6 @@
 /* Under the top bar, so its offline banner stays in view. */
 .teams-violations { position: fixed; inset: var(--scorer-topbar-height, 65px) 0 0 0; z-index: 9; background: var(--device-bg); overflow-y: auto; }
 .teams-violations__panel { padding: var(--space-4); max-width: 72rem; margin: 0 auto; }
-.teams-violations__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.teams-violations__header h2 { margin: 0; }
-.teams-violations__search { min-height: 56px; font: inherit; padding: 0 var(--space-3); }
-.teams-violations__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.teams-violations__team { width: 100%; text-align: left; }
-.violations-match__alliance-label { font-weight: 800; letter-spacing: 0.05em; list-style: none; }
 
 /* The violations workspace (violations record flow spec): the match's teams, the
  * selected team's panel, and a feedback bar of fixed height at the bottom of the

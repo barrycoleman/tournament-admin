@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { InspectionItem, InspectionStatus } from "../inspection/types";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationsApi } from "./api";
@@ -44,6 +44,10 @@ export interface TeamPanelProps {
   /** Types and pad order held by the caller (the workspace), so the order stays fixed
    * across team switches; without it the panel reads and orders the types itself. */
   typeState?: ViolationTypesState;
+  /** Set by the panel to a function that closes its innermost open part (a form, an
+   * open history row, major mode, the inspection view) and returns false when nothing
+   * was open: Esc in the admin's dialog steps back with it. */
+  backRef?: { current: (() => boolean) | null };
 }
 
 type Form = "yellow" | "newType" | "note";
@@ -105,6 +109,7 @@ export function TeamPanel({
   refreshKey,
   openNoteKey,
   typeState,
+  backRef,
 }: TeamPanelProps) {
   const { entries, notes, loadFailed, addOptimistic, replace, drop, reload } = useTeamViolations(api, team.id);
   // The workspace holds the types and the pad order, so the order survives a team switch.
@@ -130,6 +135,39 @@ export function TeamPanel({
     setEditing(null);
     setConfirmDelete(null);
   }, [team.id]);
+
+  function stepBack(): boolean {
+    if (editing !== null || confirmDelete !== null) {
+      setEditing(null);
+      setConfirmDelete(null);
+      return true;
+    }
+    if (openRow !== null) {
+      setOpenRow(null);
+      return true;
+    }
+    if (form !== null) {
+      setForm(null);
+      return true;
+    }
+    if (mode === "major") {
+      setMode("minor");
+      return true;
+    }
+    if (view === "inspection") {
+      setView("main");
+      return true;
+    }
+    return false;
+  }
+  // Each render hands the current stepBack to the caller.
+  useLayoutEffect(() => {
+    if (!backRef) return;
+    backRef.current = stepBack;
+    return () => {
+      backRef.current = null;
+    };
+  });
 
   useOnChange(refreshKey, () => {
     void reload();

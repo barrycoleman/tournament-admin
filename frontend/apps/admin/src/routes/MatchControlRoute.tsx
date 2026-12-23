@@ -217,6 +217,7 @@ function FieldSetPanel({
     endEarly: running ? () => setConfirmEnd(true) : undefined,
     score: scoringPath ? () => navigate(scoringPath, { state: scoringLinkState({ pathname: "/match-control", kind: "matchControl" }) }) : undefined,
     changeNext: unstarted.length > 0 ? () => setChanging((v) => !v) : undefined,
+    violations: current ? () => setViolationsMatchId(current.id) : undefined,
     screen: audience ? (key) => actions.updateGroup.mutate({ groupId: audience.id, screen: key }) : undefined,
     toggleLegend: () => setLegendOpen((v) => !v),
   });
@@ -340,6 +341,7 @@ function FieldSetPanel({
               )}
               <button className="btn" type="button" onClick={() => setViolationsMatchId(current.id)}>
                 {t("violations.page.matchViolations")}
+                <Kbd>V</Kbd>
               </button>
               {session && liveOn !== null && (
                 <button

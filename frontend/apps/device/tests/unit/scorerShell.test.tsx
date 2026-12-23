@@ -18,7 +18,7 @@ vi.mock("../../src/scorer/TeamworkFlow", async () => {
   return { TeamworkFlow: FakeFlow };
   function FakeWorkspace() {
     const ref = useWorkspaceLeaveRef();
-    useEffect(() => ref({ requestLeave: (leave) => void (heldLeave.leave = leave) }) ?? undefined, [ref]);
+    useEffect(() => ref({ requestLeave: (leave) => void (heldLeave.leave = leave), stepBack: () => false }) ?? undefined, [ref]);
     return <p>violations open</p>;
   }
   function FakeFlow({

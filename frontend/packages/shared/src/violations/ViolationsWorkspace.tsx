@@ -57,6 +57,9 @@ export interface ViolationsWorkspaceProps {
 export interface ViolationsWorkspaceHandle {
   /** Leaves at once, or first asks about an open escalation question. */
   requestLeave(leave: () => void): void;
+  /** Closes the selected team's innermost open part (a form, an open history row, major
+   * mode, the inspection view); false when nothing was open. */
+  stepBack(): boolean;
 }
 
 function statusOf(error: unknown): number | null {
@@ -115,6 +118,8 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const busyRef = useRef(false);
     const [leaving, setLeaving] = useState<(() => void) | null>(null);
     const focusPanel = useRef(false);
+    const panelBack = useRef<(() => boolean) | null>(null);
+    const [steppedBack, setSteppedBack] = useState(0);
     // The entry whose "Recorded" message is newest, and the one that raised the open question.
     const lastRecorded = useRef<number | null>(null);
     const questionEntry = useRef<number | null>(null);
@@ -138,6 +143,12 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       focusPanel.current = false;
       panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
     }, [selectedId]);
+
+    // After a step back the closed part's focus is gone: put it on the panel heading.
+    useLayoutEffect(() => {
+      if (steppedBack === 0) return;
+      panelRef.current?.querySelector<HTMLElement>(".violations-panel__title")?.focus();
+    }, [steppedBack]);
 
     // "Add note" for another team: open the form once that team's panel is showing.
     useEffect(() => {
@@ -267,7 +278,12 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       },
       [bar.question],
     );
-    useImperativeHandle(ref, () => ({ requestLeave }), [requestLeave]);
+    const stepBack = useCallback(() => {
+      if (!panelBack.current?.()) return false;
+      setSteppedBack((n) => n + 1);
+      return true;
+    }, []);
+    useImperativeHandle(ref, () => ({ requestLeave, stepBack }), [requestLeave, stepBack]);
     // A question answered some other way (a 409, an Undo) closes a pending leave too.
     useEffect(() => {
       if (bar.question === null) setLeaving(null);
@@ -299,6 +315,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
             refreshKey={refreshKey}
             openNoteKey={openNoteKey}
             typeState={canRecord ? typeState : undefined}
+            backRef={panelBack}
           />
         ) : (
           <p className="violations-workspace__empty">{hint}</p>

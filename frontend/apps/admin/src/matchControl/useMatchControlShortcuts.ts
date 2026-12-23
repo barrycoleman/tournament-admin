@@ -7,6 +7,7 @@ export type ShortcutHandlers = {
   endEarly?: () => void;
   score?: () => void;
   changeNext?: () => void;
+  violations?: () => void;
   screen?: (key: ScreenKey) => void;
   toggleLegend: () => void;
 };
@@ -57,7 +58,16 @@ export function useMatchControlShortcuts(handlers: ShortcutHandlers): void {
         }
       } else {
         const letter = event.key.toLowerCase();
-        run = letter === "e" ? h.endEarly : letter === "s" ? h.score : letter === "n" ? h.changeNext : undefined;
+        run =
+          letter === "e"
+            ? h.endEarly
+            : letter === "s"
+              ? h.score
+              : letter === "n"
+                ? h.changeNext
+                : letter === "v"
+                  ? h.violations
+                  : undefined;
         handled = run !== undefined;
       }
       if (!handled) return;

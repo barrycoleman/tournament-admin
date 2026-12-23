@@ -458,4 +458,13 @@ describe("Match Control violations dialog", () => {
     await waitFor(() => expect(within(screen.getByRole("region", { name: "Timer" })).getByText("Driver control")).toBeInTheDocument());
     expect(screen.getByRole("dialog")).toHaveTextContent("Violations for Q1");
   });
+
+  it("V opens the current match's violations", async () => {
+    matches = [match({ id: 1, phase: "ended" }), match({ id: 2, field_id: 2 })];
+    stub();
+    renderRoute();
+    await screen.findByRole("button", { name: "Violations" });
+    fireEvent.keyDown(window, { key: "v" });
+    expect(screen.getByRole("dialog")).toHaveTextContent("Violations for Q1");
+  });
 });

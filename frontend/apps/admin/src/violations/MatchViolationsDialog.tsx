@@ -1,73 +1,133 @@
-import { useCallback, useId, useState } from "react";
+import { useId, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { MatchViolationsView, TeamViolationsSheet, apiRequest, type LiveMatch } from "@tournament-admin/shared";
+import {
+  ViolationsWorkspace,
+  apiRequest,
+  type LiveMatch,
+  type TeamTotals,
+  type ViolationsWorkspaceHandle,
+  type WorkspaceSource,
+} from "@tournament-admin/shared";
 import { Modal } from "../components/Modal";
 import { useScoresheetT } from "../skills/useScoresheetT";
-import type { TeamSummary } from "../types";
-import { useViolationsApi, useViolationsChanged, useViolationsLive } from "./useViolationsAdmin";
+import {
+  useSessionContext,
+  useTeamsById,
+  useViolationTimeFormat,
+  useViolationsApi,
+  useViolationsChanged,
+  useViolationsLive,
+} from "./useViolationsAdmin";
 
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-/** A match's violations in a dialog, with record rights: the shared match view, and a team's sheet one click away. */
-export function MatchViolationsDialog({ match, onClose }: { match: LiveMatch; onClose: () => void }) {
+/** The shared workspace in an admin modal, with record rights. Esc steps back one
+ * level: an open form (or row, or major mode), then the inspection view, then the
+ * dialog itself, asking first about an open escalation question. */
+function WorkspaceModal({
+  source,
+  sessionId,
+  initialTeamId = null,
+  onClose,
+}: {
+  source: WorkspaceSource | null;
+  sessionId: number | null;
+  initialTeamId?: number | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const sharedT = useScoresheetT();
   const api = useViolationsApi();
   const onChanged = useViolationsChanged();
+  const formatTime = useViolationTimeFormat();
   useViolationsLive();
   const headingId = useId();
-  const [teamId, setTeamId] = useState<number | null>(null);
-  const closeSheet = useCallback(() => setTeamId(null), []);
+  const workspace = useRef<ViolationsWorkspaceHandle>(null);
+  const teams = useTeamsById().byId;
+  const { matchLabels, inspection } = useSessionContext(sessionId);
 
+  function stepBack() {
+    const handle = workspace.current;
+    if (!handle) return onClose();
+    if (!handle.stepBack()) handle.requestLeave(onClose);
+  }
+
+  return (
+    <Modal labelledBy={headingId} onCancel={stepBack} className="dialog--violations">
+      <h2 id={headingId} className="visually-hidden">{t("violations.page.title")}</h2>
+      <div className="admin-violations">
+        {!source || !teams ? (
+          <p className="admin-violations__loading">{t("violations.page.loading")}</p>
+        ) : (
+          <ViolationsWorkspace
+            ref={workspace}
+            source={source}
+            teams={teams}
+            sessionId={sessionId}
+            canRecord
+            api={api}
+            t={sharedT}
+            formatTime={formatTime}
+            matchLabels={matchLabels}
+            inspection={inspection}
+            initialTeamId={initialTeamId}
+            backLabel={t("violations.page.matchDialogClose")}
+            onBack={onClose}
+            onChanged={onChanged}
+          />
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** A match's violations (scoring page, Match Control): its teams by alliance and the selected team's panel. */
+export function MatchViolationsDialog({ match, onClose }: { match: LiveMatch; onClose: () => void }) {
+  const api = useViolationsApi();
   const summary = useQuery({
     queryKey: ["violations", "match", match.id],
     queryFn: () => api.matchSummary(match.id),
   });
-  const teams = useQuery({ queryKey: ["teams"], queryFn: () => apiRequest<TeamSummary[]>("/api/teams") });
   const fields = useQuery({
     queryKey: ["fields", match.session_id],
     queryFn: () => apiRequest<{ id: number; name: string }[]>(`/api/fields?session_id=${match.session_id}`),
   });
 
-  const team = teamId === null ? undefined : teams.data?.find((row) => row.id === teamId);
-  const fieldName = fields.data?.find((field) => field.id === match.field_id)?.name ?? "";
-  const teamLabels = Object.fromEntries((teams.data ?? []).map((row) => [row.id, row.number]));
-  const allianceLabels = Object.fromEntries(
-    match.alliances.map((alliance) => [alliance.id, t(`scoring.station.${alliance.station}`, { defaultValue: alliance.station }).toUpperCase()])
-  );
+  const source = useMemo<WorkspaceSource | null>(() => {
+    if (!summary.data || !fields.data) return null;
+    return {
+      kind: "match",
+      matchId: match.id,
+      matchLabel: match.label,
+      fieldName: fields.data.find((field) => field.id === match.field_id)?.name ?? "",
+      summary: summary.data,
+      stations: Object.fromEntries(match.alliances.map((alliance) => [alliance.id, alliance.station])),
+    };
+  }, [summary.data, fields.data, match]);
 
-  return (
-    <Modal labelledBy={headingId} onCancel={onClose}>
-      <h2 id={headingId} className="visually-hidden">{t("violations.page.title")}</h2>
-      {!summary.data || !teams.data ? (
-        <p>{t("violations.page.loading")}</p>
-      ) : team ? (
-        <TeamViolationsSheet
-          team={{ id: team.id, number: team.number, name: team.name }}
-          matchId={match.id}
-          sessionId={match.session_id}
-          canRecord
-          api={api}
-          onChanged={onChanged}
-          onClose={closeSheet}
-          t={sharedT}
-          formatTime={formatTime}
-        />
-      ) : (
-        <MatchViolationsView
-          matchLabel={match.label}
-          fieldName={fieldName}
-          data={summary.data}
-          teamLabels={teamLabels}
-          allianceLabels={allianceLabels}
-          canRecord
-          onOpenTeam={setTeamId}
-          onClose={onClose}
-          t={sharedT}
-        />
-      )}
-    </Modal>
-  );
+  return <WorkspaceModal source={source} sessionId={match.session_id} onClose={onClose} />;
+}
+
+/** Every team, opened on one of them (the Violations page's Teams tab): entries recorded here have no match. */
+export function TeamsViolationsDialog({
+  teamId,
+  sessionId,
+  totals,
+  onClose,
+}: {
+  teamId: number;
+  /** The active session, for the inspection link; null hides it. */
+  sessionId: number | null;
+  totals: TeamTotals[] | undefined;
+  onClose: () => void;
+}) {
+  const teamList = useTeamsById().list;
+  const source = useMemo<WorkspaceSource | null>(() => {
+    if (!teamList) return null;
+    const sorted = [...teamList]
+      .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
+      .map((team) => ({ id: team.id, number: team.number, name: team.name }));
+    return { kind: "teams", teams: sorted, totals: new Map((totals ?? []).map((row) => [row.team_id, row])) };
+  }, [teamList, totals]);
+
+  return <WorkspaceModal source={source} sessionId={sessionId} initialTeamId={teamId} onClose={onClose} />;
 }

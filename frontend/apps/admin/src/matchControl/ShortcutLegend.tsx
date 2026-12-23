@@ -6,6 +6,7 @@ const ROWS: { keys: string[]; label: string }[] = [
   { keys: ["E"], label: "endEarly" },
   { keys: ["S"], label: "score" },
   { keys: ["N"], label: "change" },
+  { keys: ["V"], label: "violations" },
   { keys: ["1", "2", "3", "4"], label: "screens" },
   { keys: ["?"], label: "legend" },
 ];

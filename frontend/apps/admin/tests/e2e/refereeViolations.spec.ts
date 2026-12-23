@@ -386,17 +386,30 @@ test.describe.serial("referee violations on the tablets", () => {
     return page;
   }
 
-  test("the admin's Violations page shows the major, edits its note and deletes a minor, and the referee's count follows", async ({ browser }) => {
+  /** Opens an entry row's "⋯" menu and picks Edit or Delete. */
+  async function rowAction(page: Page, row: Locator, item: "Edit" | "Delete") {
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: item }).click();
+  }
+
+  test("the admin's Violations page: tabs, a Match column, ⋯ then Delete, and recording from the Teams tab", async ({ browser }) => {
     const admin = await adminPage(browser);
     await admin.getByRole("link", { name: "Violations", exact: true }).click();
     await expect(admin).toHaveURL(/\/violations$/);
+    await expect(admin.getByRole("tablist").getByRole("tab")).toHaveText(["Entries", "Teams", "Types"]);
     const entries = admin.getByRole("table", { name: "Entries" });
+    await expect(entries.getByRole("columnheader", { name: "Match" })).toBeVisible();
     const majorRow = entries.getByRole("row").filter({ hasText: "Major" }).filter({ hasText: "103C" }).filter({ hasText: "Crossing the line" });
     await expect(majorRow).toHaveCount(1);
+    await expect(majorRow.getByRole("cell", { name: "Q1", exact: true })).toBeVisible();
+    // One "⋯" per row; no inline Delete buttons.
+    await expect(entries.getByRole("button", { name: "Delete" })).toHaveCount(0);
 
-    await majorRow.getByRole("button", { name: "Edit" }).click();
-    await entries.getByLabel("Note").fill("Pushed twice");
-    await entries.getByRole("button", { name: "Save", exact: true }).click();
+    await rowAction(admin, majorRow, "Edit");
+    const editRow = entries.getByRole("row").filter({ has: admin.getByLabel("Note") });
+    await expect(editRow.getByRole("cell", { name: "103C", exact: true })).toBeVisible();
+    await editRow.getByLabel("Note").fill("Pushed twice");
+    await editRow.getByRole("button", { name: "Save", exact: true }).click();
     await expect(entries.getByRole("row").filter({ hasText: "Pushed twice" })).toHaveCount(1);
 
     // The referee tablet shows 102B's Holding count; deleting that minor here updates it live.
@@ -405,21 +418,28 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByText("Holding 1/3")).toBeVisible();
     const holdingRow = entries.getByRole("row").filter({ hasText: "Holding" }).filter({ hasText: "102B" });
     await expect(holdingRow).toHaveCount(1);
-    await holdingRow.getByRole("button", { name: "Delete" }).click();
+    await rowAction(admin, holdingRow, "Delete");
     await admin.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
     await expect(holdingRow).toHaveCount(0);
     await expect(referee.getByText("Holding 1/3")).toHaveCount(0, { timeout: 10_000 });
+    await referee.getByRole("button", { name: "← Matches" }).click();
 
-    // Filtering by level narrows the list; the type table can archive.
-    await admin.getByLabel("Level").selectOption("yellow_card");
+    // The Match filter asks the server for Q1's entries; the Level filter narrows them.
+    await admin.getByRole("combobox", { name: /^Match/ }).selectOption({ label: "Q1" });
+    await expect(entries.getByRole("row").filter({ hasText: "Pushed twice" })).toHaveCount(1);
+    await admin.getByRole("combobox", { name: /^Level/ }).selectOption("yellow_card");
     await expect(entries.getByRole("row")).toHaveCount(2);
-    await admin.getByLabel("Level").selectOption("");
+    await admin.getByRole("combobox", { name: /^Level/ }).selectOption("");
+    await admin.getByRole("combobox", { name: /^Match/ }).selectOption("");
+
+    // Types: archive a type.
+    await admin.getByRole("tab", { name: "Types" }).click();
     const typesTable = admin.getByRole("table", { name: "Violation types" });
     await typesTable.getByRole("row").filter({ hasText: "Holding" }).getByRole("button", { name: "Archive" }).click();
     await expect(admin.getByRole("table", { name: "Archived types" }).getByText("Holding")).toBeVisible();
-    await referee.getByRole("button", { name: "← Matches" }).click();
 
-    // The referee's team note can be corrected, then deleted, from here.
+    // Teams: the referee's team note can be corrected, then deleted.
+    await admin.getByRole("tab", { name: "Teams" }).click();
     const notes = admin.getByRole("list", { name: "Team notes" });
     const note = notes.getByRole("listitem").filter({ hasText: "Arm loose last match" });
     await note.getByRole("button", { name: "Edit" }).click();
@@ -432,20 +452,50 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(confirm.getByRole("heading", { name: "Delete note" })).toBeVisible();
     await confirm.getByRole("button", { name: "Yes, delete" }).click();
     await expect(admin.getByText("Arm tightened")).toHaveCount(0);
+
+    // A team in the Teams tab opens its panel in a dialog: the admin records outside a match.
+    await admin.getByRole("table", { name: "Team totals" }).getByRole("button", { name: "104D", exact: true }).click();
+    const dialog = admin.getByRole("alertdialog");
+    await expect(dialog.getByRole("heading", { name: "104D Violation Team 104D", level: 2 })).toBeVisible();
+    await dialog.getByRole("button", { name: /^Crossing the line 0 of 3$/ }).click();
+    await expect(dialog.locator(".violations-bar")).toContainText("Recorded Crossing the line for 104D.");
+    // The bar sits at the dialog's bottom edge, inside it.
+    const [dialogBox, barBox] = [await dialog.boundingBox(), await dialog.locator(".violations-bar").boundingBox()];
+    expect(Math.abs(dialogBox!.y + dialogBox!.height - (barBox!.y + barBox!.height))).toBeLessThanOrEqual(2);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await admin.getByRole("tab", { name: "Entries" }).click();
+    const outside = entries.getByRole("row").filter({ hasText: "104D" }).filter({ hasText: "Crossing the line" });
+    await expect(outside).toHaveCount(1);
+    await expect(outside).toContainText("Admin");
   });
 
-  test("the scoring page's Violations button opens the match view with record rights", async ({ browser }) => {
+  test("the scoring page's Violations button opens the workspace with record rights, and Esc steps back", async ({ browser }) => {
     const admin = await adminPage(browser);
     await admin.goto(`${server.baseUrl}/sessions/${session}/matches/${match}/score`);
     await admin.getByRole("button", { name: "Violations", exact: true }).click();
     const dialog = admin.getByRole("alertdialog");
-    await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
-    await expect(dialog.getByText("RED", { exact: true })).toBeVisible();
-    await dialog.getByRole("button", { name: "Record for 103C" }).click();
-    await expect(dialog.getByRole("heading", { name: "103C Violation Team 103C" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog.getByRole("heading", { name: "Q1 on Field 1" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog.getByRole("heading", { name: "Q1 · Field 1" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Red", exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: /^103C Violation Team 103C/ }).click();
+    await expect(dialog.getByRole("heading", { name: "103C Violation Team 103C", level: 2 })).toBeVisible();
+    await expect(dialog.getByTestId("violation-type-button").first()).toBeVisible();
+
+    // Esc: the open form first, then the inspection view, then the dialog.
+    await dialog.getByRole("button", { name: "Note", exact: true }).click();
+    await expect(dialog.getByRole("textbox", { name: "Note" })).toBeFocused();
+    await admin.keyboard.press("Escape");
+    await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole("button", { name: /^101A Violation Team 101A/ }).click();
+    await dialog.getByRole("button", { name: "Inspection: Partial ›" }).click();
+    await expect(dialog.getByText("Left wheel is loose")).toBeVisible();
+    await admin.keyboard.press("Escape");
+    await expect(dialog.getByText("Left wheel is loose")).toHaveCount(0);
+    await expect(dialog.getByTestId("violation-type-button").first()).toBeVisible();
+
+    await admin.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   });
 });

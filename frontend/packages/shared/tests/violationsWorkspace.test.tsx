@@ -437,6 +437,23 @@ describe("ViolationsWorkspace", () => {
     expect(api.record.mock.invocationCallOrder[1]).toBeLessThan(leave.mock.invocationCallOrder[0]);
   });
 
+  it("stepBack closes the panel's open form and focuses its heading; false when nothing is open", async () => {
+    const { ref } = await workspace(stubApi());
+    expect(ref.current?.stepBack()).toBe(false);
+    await click(row("103C"));
+    await screen.findByRole("button", { name: /^Crossing the line 2 of 3$/ });
+    await click(screen.getByRole("button", { name: "Note" }));
+    expect(screen.getByLabelText("Note")).toHaveFocus();
+    let stepped = false;
+    act(() => {
+      stepped = ref.current!.stepBack();
+    });
+    expect(stepped).toBe(true);
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "103C Torque Squad" })).toHaveFocus();
+    expect(ref.current?.stepBack()).toBe(false);
+  });
+
   it("gives a scorer no type pad and the history hint", async () => {
     await workspace(stubApi(), { canRecord: false });
     expect(bar()).toHaveTextContent("Tap a team to see its history.");

@@ -1090,7 +1090,9 @@
 
 .badge-success {
   background: var(--color-success-bg);
-  color: var(--color-success);
+  /* Plain --color-success is 4.4:1 on its own background (the header's session pill);
+     a step toward the text colour clears 4.5:1 in both themes. */
+  color: color-mix(in srgb, var(--color-success) 85%, var(--color-text));
 }
 
 .alert-warning {
@@ -1836,10 +1838,7 @@
   color: var(--color-text-secondary);
 }
 
-/* Shared violations UI (match view, team sheet, marker, read-only inspection). */
-.violations-sheet, .violations-match { display: flex; flex-direction: column; gap: var(--space-3); max-width: 48rem; }
-.violations-sheet__header, .violations-match__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.violations-sheet h2, .violations-match h2, .violations-sheet h3 { margin: 0; }
+/* Shared violations UI outside the workspace's own rules (buttons, forms, marker, read-only inspection). */
 .violations-btn {
   min-height: 48px; min-width: 48px; padding: var(--space-2) var(--space-4); font: inherit; font-weight: 600; cursor: pointer;
   color: var(--color-text); background: var(--color-bg-elevated); border: 2px solid var(--color-border-strong); border-radius: var(--radius);
@@ -1847,36 +1846,172 @@
 .violations-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .violations-btn--primary { border-color: var(--color-text); }
 .violations-btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
-.violations-btn--type { flex: 1 1 10rem; }
-.violations-types, .violations-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.violations-record { display: flex; flex-direction: column; gap: var(--space-3); }
+.violations-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .violations-error { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius); color: var(--color-danger); background: var(--color-danger-bg); font-weight: 700; }
-.violations-prompt, .violations-toast {
-  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius);
-  border: 2px solid var(--color-warning); background: var(--color-warning-bg); font-weight: 600;
-}
-.violations-prompt p { margin: 0; }
-.violations-toast { flex-direction: row; align-items: center; justify-content: space-between; }
 .violations-form { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-form label { display: flex; flex-direction: column; gap: var(--space-1); font-weight: 600; }
 .violations-form select, .violations-form input, .violations-form textarea { min-height: 48px; font: inherit; }
-.violations-history, .violations-notes, .violations-match__alliance, .violations-inspection__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.violations-history__row, .violations-notes__row { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.violations-history, .violations-inspection__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.violations-history__row { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
 .violations-history__row--major { border-left: 6px solid var(--color-danger); }
 .violations-history__row--yellow_card { border-left: 6px solid var(--color-warning); }
-.violations-history__by { opacity: 0.7; }
-.violations-match__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); }
-.violations-match__number { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4rem; }
-.violations-match__counts { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: 1 1 auto; }
-.violations-match__note { flex-basis: 100%; }
-.violations-match__note-count { opacity: 0.7; }
 .violations-chip { padding: 2px var(--space-2); border-radius: var(--radius); border: 1px solid var(--color-border-strong); }
 .violations-chip--major { color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
 .violation-marker { display: inline-flex; align-items: center; }
 .violation-marker__card { display: inline-block; width: 0.8em; height: 1.1em; border-radius: 2px; background: #f5c400; border: 1px solid #8a6d00; }
 .violation-marker__dot { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--color-warning); border: 1px solid var(--color-text); }
+.violation-marker__count { margin-left: 0.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .violations-inspection { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-inspection__items li { display: flex; gap: var(--space-2); align-items: baseline; }
 .violations-inspection__items li.is-unticked { opacity: 0.75; }
 .violations-inspection__state { font-size: 0.85em; opacity: 0.8; }
-.violations-match__alliance-label { font-weight: 800; letter-spacing: 0.05em; list-style: none; }
+
+/* The Violations page: the entries' time never wraps, the row menu's Delete reads as danger. */
+.violations-entries__time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.violations-page__hint { margin-top: 0; color: var(--color-text-secondary); }
+.violations-page__team-name { color: var(--color-text-secondary); }
+.row-menu__item--danger { color: var(--color-danger); }
+/* The browser's default placeholder grey is 4.3:1 on the page background; this is over 4.5:1. */
+.violations-page .input::placeholder,
+.admin-violations .violations-search::placeholder { color: var(--color-text-secondary); opacity: 1; }
+
+/* The violations workspace in an admin dialog (violations record flow spec, "Admin"):
+ * the same layout as the tablet's (apps/device scoring.css, under .scorer), sized for a
+ * desktop. The dialog has a fixed height; the workspace scrolls inside it, and the
+ * feedback bar sits at the dialog's bottom edge (not the viewport's), always the same
+ * height, with the scrolling content padded by that height so nothing hides under it. */
+.dialog--violations {
+  width: min(72rem, calc(100vw - 2rem)); height: min(52rem, calc(100vh - 2rem)); max-height: none;
+  padding: 0; overflow: hidden;
+}
+.dialog--violations[open] { display: flex; flex-direction: column; }
+.admin-violations {
+  --violations-bar-h: 7rem;
+  --violations-red: #c62f2f;
+  --violations-blue: #2a5bd7;
+  position: relative; flex: 1 1 auto; min-height: 0;
+}
+:root[data-theme="dark"] .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; }
+}
+.admin-violations__loading { margin: 0; padding: var(--space-5); }
+/* One column: the question's buttons go under its text. */
+.admin-violations .violations-workspace--narrow { --violations-bar-h: 10rem; }
+.admin-violations .violations-workspace {
+  height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) calc(var(--violations-bar-h) + var(--space-4));
+}
+.admin-violations .violations-workspace__header { display: flex; align-items: center; gap: var(--space-4); }
+.admin-violations .violations-workspace__title { margin: 0; font-size: var(--text-xl); }
+.admin-violations .violations-btn { font-size: var(--text-base); }
+.admin-violations .violations-btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
+.admin-violations .violations-back { border-color: transparent; padding-inline: var(--space-2); }
+.admin-violations .violations-link { min-height: 48px; padding: 0 var(--space-2); border: 0; background: none; color: var(--color-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.admin-violations .violations-workspace__body { display: flex; flex-direction: column; gap: var(--space-4); }
+.admin-violations .violations-workspace--wide .violations-workspace__body { display: grid; grid-template-columns: minmax(16rem, 2fr) 3fr; align-items: start; }
+.admin-violations .violations-workspace--wide .violations-workspace__teams { position: sticky; top: 0; }
+.admin-violations .violations-workspace__panel { min-width: 0; }
+.admin-violations .violations-workspace--narrow .violations-workspace__panel { margin: 0 0 var(--space-2) var(--space-4); padding-left: var(--space-4); border-left: 4px solid var(--color-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .admin-violations .violations-workspace--narrow .violations-workspace__panel { animation: admin-violations-open 160ms ease-out; }
+}
+@keyframes admin-violations-open { from { opacity: 0; } to { opacity: 1; } }
+.admin-violations .violations-workspace__empty { margin: 0; padding: var(--space-5); border: 2px dashed var(--color-border-strong); border-radius: var(--radius); color: var(--color-text-secondary); }
+
+/* Team rows: alliance bands in red and blue, one fixed-shape button per team. */
+.admin-violations .violations-rows { display: flex; flex-direction: column; gap: var(--space-3); }
+.admin-violations .violations-alliance { border-left: 8px solid var(--color-border-strong); border-radius: var(--radius); background: var(--color-bg-elevated); overflow: hidden; }
+.admin-violations .violations-alliance--red { border-left-color: var(--violations-red); }
+.admin-violations .violations-alliance--blue { border-left-color: var(--violations-blue); }
+.admin-violations .violations-alliance__heading { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-sm); letter-spacing: 0.06em; text-transform: uppercase; background: var(--color-border-strong); color: var(--color-bg-elevated); }
+.admin-violations .violations-alliance--red .violations-alliance__heading { background: var(--violations-red); }
+.admin-violations .violations-alliance--blue .violations-alliance__heading { background: var(--violations-blue); }
+.admin-violations .violations-alliance__rows { display: flex; flex-direction: column; }
+.admin-violations .violations-rows--teams .violations-alliance__rows { gap: var(--space-2); }
+.admin-violations .violations-team-row {
+  position: relative; width: 100%; min-height: 48px; display: grid; grid-template-rows: auto 1.9rem auto; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3); border: 0; border-top: 1px solid var(--color-border); background: var(--color-bg-elevated);
+  color: var(--color-text); font: inherit; text-align: left; cursor: pointer;
+}
+.admin-violations .violations-rows--teams .violations-team-row { grid-template-rows: auto; grid-template-columns: 1fr auto; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius); }
+.admin-violations .violations-team-row--selected { background: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg-elevated)); box-shadow: inset 4px 0 0 var(--color-accent); }
+.admin-violations .violations-workspace--wide .violations-team-row--selected::after {
+  content: ""; position: absolute; right: 0; top: 50%; translate: 0 -50%; border: 0.6rem solid transparent; border-right-color: var(--color-accent);
+}
+.admin-violations .violations-team-row__title { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-violations .violations-team-row__chips { display: flex; gap: var(--space-1); flex-wrap: nowrap; overflow: hidden; align-items: center; }
+.admin-violations .violations-team-row__note { color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-violations .violations-chip { flex: none; padding: 0 var(--space-2); line-height: 1.6rem; border-radius: 999px; font-size: var(--text-sm); white-space: nowrap; }
+.admin-violations .violations-chip--warn { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); font-weight: 700; }
+.admin-violations .violations-chip--yellow { background: #f5c400; border-color: #8a6d00; color: #1b1b1f; font-weight: 700; }
+.admin-violations .violations-search { min-height: 48px; font: inherit; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); }
+.admin-violations .violations-rows__empty { margin: 0; color: var(--color-text-secondary); }
+
+/* The selected team's panel. */
+.admin-violations .violations-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.admin-violations .violations-panel__header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.admin-violations .violations-panel__title { margin: 0; font-size: var(--text-xl); }
+.admin-violations .violations-panel__latest-note { margin: 0; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
+.admin-violations .violations-panel__loading { margin: 0; color: var(--color-text-secondary); }
+.admin-violations .violations-panel__record { display: flex; flex-direction: column; gap: var(--space-3); }
+.admin-violations .violations-pad__caption { margin: 0; min-height: 1.5em; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-danger); font-weight: 700; }
+.admin-violations .violations-pad__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3); }
+.admin-violations .violations-type {
+  min-height: 72px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3); border: 3px solid var(--color-accent); border-radius: var(--radius);
+  background: var(--color-accent); color: var(--color-accent-contrast); font: inherit; text-align: center; cursor: pointer;
+}
+.admin-violations .violations-type:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.admin-violations .violations-type:disabled { opacity: 0.6; cursor: progress; }
+.admin-violations .violations-type__label { font-weight: 700; overflow-wrap: anywhere; }
+.admin-violations .violations-type__count { font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-violations .violations-type--warn,
+.admin-violations .violations-type--warn:hover { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); }
+.admin-violations .violations-pad--major .violations-type,
+.admin-violations .violations-pad--major .violations-type:hover { background: var(--color-danger-bg); border-color: var(--color-danger); color: var(--color-danger); }
+.admin-violations .violations-secondary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.admin-violations .violations-secondary__btn[aria-expanded="true"] { border-color: var(--color-accent); color: var(--color-accent); }
+.admin-violations .violations-panel__history-title { margin: var(--space-2) 0 0; font-size: var(--text-lg); }
+.admin-violations .violations-history { gap: var(--space-1); }
+.admin-violations .violations-history__row {
+  width: 100%; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text); font: inherit; text-align: left;
+}
+.admin-violations button.violations-history__row { cursor: pointer; }
+.admin-violations .violations-history__row--yellow_card { border-left-color: #c9a000; }
+.admin-violations .violations-history__row--note { border-left: 6px solid var(--color-border-strong); }
+.admin-violations .violations-history__note { color: var(--color-text-secondary); }
+.admin-violations .violations-history__actions { margin-top: var(--space-1); }
+.admin-violations .violations-form textarea, .admin-violations .violations-form input, .admin-violations .violations-form select {
+  padding: var(--space-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text);
+}
+
+/* The feedback bar: at the dialog's bottom edge, always the same height. */
+.admin-violations .violations-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: var(--violations-bar-h); overflow: hidden;
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-5); border-top: 2px solid var(--color-border-strong);
+  background: var(--color-bg-elevated); color: var(--color-text); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.08);
+}
+.admin-violations .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.admin-violations .violations-bar__question { font-weight: 700; }
+.admin-violations .violations-bar__sub { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.admin-violations .violations-bar__text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.admin-violations .violations-bar__sub { -webkit-line-clamp: 1; }
+.admin-violations .violations-bar__icon { font-size: var(--text-xl); }
+.admin-violations .violations-bar__btn { flex: none; }
+.admin-violations .violations-bar--hint { color: var(--color-text-secondary); }
+.admin-violations .violations-bar--question { border-top: 4px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
+.admin-violations .violations-bar--question .violations-bar__sub { color: var(--color-warning); }
+.admin-violations .violations-bar--major { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 700; }
+.admin-violations .violations-bar--error { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 600; }
+
+/* The leave question: a modal dialog in the top layer, above the admin dialog. */
+.admin-violations .violations-leave {
+  width: min(36rem, calc(100vw - 2rem)); margin: auto; padding: var(--space-5); border: 3px solid var(--color-warning); border-radius: var(--radius);
+  background: var(--color-bg-elevated); color: var(--color-text);
+}
+.admin-violations .violations-leave[open] { display: flex; flex-direction: column; gap: var(--space-4); }
+.admin-violations .violations-leave::backdrop { background: rgb(0 0 0 / 0.45); }
+.admin-violations .violations-leave__text { margin: 0; font-size: var(--text-lg); font-weight: 700; }

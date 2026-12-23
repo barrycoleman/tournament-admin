@@ -24,6 +24,8 @@ describe("ShortcutLegend", () => {
     renderLegend(true);
     const terms = screen.getAllByRole("term");
     expect(terms.map((term) => term.textContent)).toContain("Space");
+    expect(terms.map((term) => term.textContent)).toContain("V");
+    expect(screen.getByText("Open the current match's violations")).toBeInTheDocument();
     for (const kbd of document.querySelectorAll("kbd")) expect(kbd).not.toHaveAttribute("aria-hidden");
   });
 });

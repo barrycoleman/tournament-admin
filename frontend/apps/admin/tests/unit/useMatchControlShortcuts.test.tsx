@@ -20,6 +20,7 @@ function setup(overrides: Partial<ShortcutHandlers> = {}, dialog = false) {
     endEarly: vi.fn(),
     score: vi.fn(),
     changeNext: vi.fn(),
+    violations: vi.fn(),
     screen,
     toggleLegend: vi.fn(),
     ...overrides,
@@ -82,6 +83,16 @@ describe("Match Control shortcuts", () => {
     fireEvent.keyDown(window, { key: "n" });
     expect(h.score).toHaveBeenCalledTimes(1);
     expect(h.changeNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("v opens the current match's violations, uppercase too; without a current match it does nothing", () => {
+    const h = setup();
+    fireEvent.keyDown(window, { key: "v" });
+    fireEvent.keyDown(window, { key: "V" });
+    expect(h.violations).toHaveBeenCalledTimes(2);
+    cleanup();
+    setup({ violations: undefined });
+    expect(fireEvent.keyDown(window, { key: "v" })).toBe(true);
   });
 
   it("ctrl+s, alt+e, meta+n and held keys are ignored", () => {

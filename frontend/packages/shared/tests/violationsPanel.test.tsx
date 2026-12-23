@@ -352,6 +352,53 @@ describe("TeamPanel", () => {
     await waitFor(() => expect(api.addNote).toHaveBeenCalledWith(7, { text: "Coach asked", match_id: 4 }));
   });
 
+  it("on 'That type is archived.' says so in the bar and drops the type's button", async () => {
+    const onFeedback = vi.fn();
+    const api = stubApi({ record: vi.fn().mockRejectedValue({ status: 422, body: { detail: "That type is archived." } }) });
+    render(panel(api, { onFeedback }));
+    await ready();
+    api.listTypes.mockResolvedValue(TYPES.filter((type) => type.id !== 2));
+    fireEvent.click(screen.getByRole("button", { name: /^Contact/ }));
+    await waitFor(() =>
+      expect(shown(onFeedback)).toContainEqual(expect.objectContaining({ kind: "error", reason: "That type is archived." })),
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Contact/ })).toBeNull());
+  });
+
+  it("steps back one level at a time through backRef: a form, major mode, the inspection view", async () => {
+    const backRef: { current: (() => boolean) | null } = { current: null };
+    const api = stubApi({
+      teamInspection: vi.fn().mockResolvedValue({ status: "partial", checked_keys: [], notes: "", updated_at: null, updated_by: null }),
+      inspectionSettings: vi.fn().mockResolvedValue({ mode: "custom", game_items: null, items: [{ key: "a", text: "Size" }] }),
+    });
+    render(<TeamPanelWithBack api={api} backRef={backRef} />);
+    const back = () => {
+      let stepped = false;
+      act(() => {
+        stepped = backRef.current!();
+      });
+      return stepped;
+    };
+    await ready();
+    expect(back()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    expect(back()).toBe(true);
+    expect(screen.queryByLabelText("Note")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Major…" }));
+    expect(screen.getByText("Tap the type for a major")).toBeInTheDocument();
+    expect(back()).toBe(true);
+    expect(screen.getByRole("button", { name: "Major…" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspection: Partial ›" }));
+    expect(await screen.findByText("Size")).toBeInTheDocument();
+    expect(back()).toBe(true);
+    expect(await ready()).toBeInTheDocument();
+    expect(back()).toBe(false);
+  });
+
   it("shows a scorer the history without the pad or row actions", async () => {
     render(panel(stubApi(), { canRecord: false }));
     const list = await screen.findByRole("list", { name: "History" });
@@ -423,3 +470,23 @@ describe("TeamPanel", () => {
     expect(withNote.container.querySelector(".violations-panel__latest-note")).toHaveTextContent("Note: Coach asked");
   });
 });
+
+function TeamPanelWithBack({ api, backRef }: { api: ReturnType<typeof stubApi>; backRef: { current: (() => boolean) | null } }) {
+  return (
+    <TeamPanel
+      team={TEAM}
+      matchId={4}
+      sessionId={1}
+      canRecord
+      api={api as unknown as ViolationsApi}
+      t={t}
+      formatTime={() => "10:03"}
+      matchLabels={{ 4: "Q4" }}
+      inspectionStatus="partial"
+      onFeedback={vi.fn()}
+      onEscalation={vi.fn()}
+      onChanged={vi.fn()}
+      backRef={backRef}
+    />
+  );
+}

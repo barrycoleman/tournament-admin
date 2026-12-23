@@ -1188,6 +1188,7 @@
       "endEarly": "提前结束比赛（会先确认）",
       "score": "打开当前比赛的计分页面",
       "change": "选择其他比赛作为下一场",
+      "violations": "打开当前比赛的违规记录",
       "screens": "观众屏幕：比赛介绍、比赛进行中、上一场得分、团队排名",
       "legend": "显示或隐藏此列表"
     }
@@ -1601,31 +1602,12 @@
       "one": "1 项违规",
       "many": "{{n}} 项违规"
     },
-    "close": "关闭",
-    "match": {
-      "title": "{{match}}，{{field}}",
-      "record": "为 {{team}} 记录",
-      "major": "重大 {{label}} x{{count}}",
-      "minor": "{{label}} {{count}}/{{threshold}}",
-      "noteCount": {
-        "one": "（1 条备注）",
-        "many": "（{{n}} 条备注）"
-      },
-      "noViolations": "无"
-    },
     "sheet": {
       "title": "{{number}} {{name}}",
       "loading": "加载中……",
       "noTypes": "还没有违规类型。",
-      "major": "重大违规……",
-      "yellowCard": "黄牌……",
-      "newType": "新类型",
-      "addNote": "添加备注",
-      "inspection": "检查",
       "history": "记录",
-      "historyEmpty": "还没有记录。",
-      "notes": "备注",
-      "back": "返回"
+      "historyEmpty": "还没有记录。"
     },
     "level": {
       "minor": "轻微",
@@ -1635,7 +1617,6 @@
     "form": {
       "type": "类型",
       "noType": "无类型",
-      "chooseType": "选择类型",
       "note": "备注",
       "label": "名称",
       "level": "级别",
@@ -1648,12 +1629,7 @@
       "keep": "保留",
       "recordedBy": "{{by}}，{{time}}"
     },
-    "undo": {
-      "label": "已记录 {{type}}。",
-      "button": "撤销"
-    },
     "loadFailed": "加载未成功，请重试。",
-    "notSaved": "保存未成功，请重试。",
     "escalation": {
       "prompt": "{{team}} 的 {{type}} 已是{{ordinal}}。要记为重大违规吗？",
       "makeMajor": "记为重大违规",
@@ -1664,8 +1640,7 @@
       "off": "本次赛事已关闭检查。",
       "ticked": "已勾选",
       "unticked": "未勾选",
-      "noNotes": "没有备注。",
-      "notStarted": "尚未开始。"
+      "noNotes": "没有备注。"
     },
     "page": {
       "title": "违规记录",
@@ -1708,7 +1683,15 @@
       "matchDialogClose": "关闭",
       "deleteTitle": "删除记录",
       "deleteNoteTitle": "删除备注",
-      "deleteNoteBody": "删除这条备注？"
+      "deleteNoteBody": "删除这条备注？",
+      "match": "比赛",
+      "rowMenu": "{{team}} 的操作",
+      "tabs": {
+        "entries": "记录",
+        "teams": "队伍",
+        "types": "类型"
+      },
+      "teamsHint": "选择一支队伍即可打开其面板，在比赛之外为其记录。"
     },
     "pad": {
       "count": "{{count}} / {{threshold}}",

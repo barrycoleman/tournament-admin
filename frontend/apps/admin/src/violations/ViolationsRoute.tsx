@@ -1,18 +1,27 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { TeamNote, ViolationEntry, ViolationLevel, ViolationType } from "@tournament-admin/shared";
 import { apiErrorMessage } from "../apiErrorMessage";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { useViolationsAdmin } from "./useViolationsAdmin";
+import { useEvent } from "../orientation/useOrientationData";
+import { TeamsViolationsDialog } from "./MatchViolationsDialog";
+import { RowMenu } from "./RowMenu";
+import { useViolationTimeFormat, useViolationsAdmin } from "./useViolationsAdmin";
 
 const LEVELS: ViolationLevel[] = ["minor", "major", "yellow_card"];
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const TABS = ["entries", "teams", "types"] as const;
+type Tab = (typeof TABS)[number];
 
-/** /violations: every entry, newest first, with filters, team totals and notes, and the types list (referee violations spec, "Admin app"). */
+/** /violations: three tabs (violations record flow spec, "Admin"). Entries: every entry,
+ * newest first, with filters and a "⋯" menu per row. Teams: totals and notes; a team
+ * opens its panel in a dialog, to record outside a match. Types: the types list. */
 export function ViolationsRoute() {
   const { t } = useTranslation();
-  const data = useViolationsAdmin();
+  const formatTime = useViolationTimeFormat();
+  const [matchId, setMatchId] = useState("");
+  const data = useViolationsAdmin(matchId === "" ? null : Number(matchId));
+  const activeSessionId = useEvent().data?.active_session_id ?? null;
+  const [tab, setTab] = useState<Tab>("entries");
   const [team, setTeam] = useState("");
   const [typeId, setTypeId] = useState("");
   const [level, setLevel] = useState("");
@@ -21,10 +30,14 @@ export function ViolationsRoute() {
   const [editing, setEditing] = useState<number | null>(null);
   const [editingNote, setEditingNote] = useState<number | null>(null);
   const [deletingNote, setDeletingNote] = useState<TeamNote | null>(null);
+  const [teamDialog, setTeamDialog] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const idPrefix = useId();
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ entries: null, teams: null, types: null });
 
   const teamById = useMemo(() => new Map((data.teams ?? []).map((row) => [row.id, row])), [data.teams]);
   const label = (teamId: number) => teamById.get(teamId)?.number ?? String(teamId);
+  const matchLabel = new Map(data.matches.map((match) => [match.id, match.label]));
   const matchesTeam = (teamId: number) => {
     const needle = team.trim().toLowerCase();
     if (!needle) return true;
@@ -38,16 +51,21 @@ export function ViolationsRoute() {
   const shown = [...data.entries]
     .sort((a, b) => b.recorded_at.localeCompare(a.recorded_at) || b.id - a.id)
     .filter(
-    (entry) =>
-      matchesTeam(entry.team_id) &&
-      (!typeId || String(entry.type_id) === typeId) &&
-      (!level || entry.level === level) &&
-      (!sessionId || String(entry.session_id) === sessionId)
-  );
-  const totals = (data.totals ?? []).filter((row) => matchesTeam(row.team_id) && (row.yellow_cards || row.majors || row.minors));
+      (entry) =>
+        matchesTeam(entry.team_id) &&
+        (!typeId || String(entry.type_id) === typeId) &&
+        (!level || entry.level === level) &&
+        (!sessionId || String(entry.session_id) === sessionId)
+    );
+  const totalsById = new Map((data.totals ?? []).map((row) => [row.team_id, row]));
+  const teamRows = [...data.teams]
+    .filter((row) => matchesTeam(row.id))
+    .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
   const notes = data.notes.filter((note) => matchesTeam(note.team_id));
   const activeTypes = data.types.filter((type) => !type.archived);
   const archivedTypes = data.types.filter((type) => type.archived);
+  // The Match filter offers the chosen session's matches, else every session's, grouped.
+  const matchSessions = (data.sessions ?? []).filter((session) => !sessionId || String(session.id) === sessionId);
 
   async function save(entry: ViolationEntry, body: { level: ViolationLevel; type_id: number | null; note: string | null }) {
     setError(null);
@@ -69,173 +87,265 @@ export function ViolationsRoute() {
     }
   }
 
+  function onTabKey(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  }
+
+  const teamSearch = (
+    <label className="field">
+      <span className="field__label">{t("violations.page.team")}</span>
+      <input
+        className="input"
+        type="search"
+        value={team}
+        placeholder={t("violations.page.teamPlaceholder")}
+        onChange={(event) => setTeam(event.target.value)}
+      />
+    </label>
+  );
+
   return (
     <div className="violations-page">
       <h1>{t("violations.page.title")}</h1>
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
 
-      <section className="panel" aria-label={t("violations.page.filters")}>
-        <div className="form-actions">
-          <label className="field">
-            <span className="field__label">{t("violations.page.team")}</span>
-            <input
-              className="input"
-              type="search"
-              value={team}
-              placeholder={t("violations.page.teamPlaceholder")}
-              onChange={(event) => setTeam(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">{t("violations.page.type")}</span>
-            <select className="select" value={typeId} onChange={(event) => setTypeId(event.target.value)}>
-              <option value="">{t("violations.page.all")}</option>
-              {data.types.map((type) => (
-                <option key={type.id} value={type.id}>{type.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field__label">{t("violations.page.level")}</span>
-            <select className="select" value={level} onChange={(event) => setLevel(event.target.value)}>
-              <option value="">{t("violations.page.all")}</option>
-              {LEVELS.map((value) => (
-                <option key={value} value={value}>{t(`violations.level.${value}`)}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field__label">{t("violations.page.session")}</span>
-            <select className="select" value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
-              <option value="">{t("violations.page.all")}</option>
-              {(data.sessions ?? []).map((session) => (
-                <option key={session.id} value={session.id}>{session.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </section>
+      <div className="division-tabs" role="tablist" aria-label={t("violations.page.title")} onKeyDown={onTabKey}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            ref={(element) => {
+              tabRefs.current[id] = element;
+            }}
+            type="button"
+            role="tab"
+            id={`${idPrefix}-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`${idPrefix}-panel`}
+            tabIndex={tab === id ? 0 : -1}
+            className="division-tabs__tab"
+            onClick={() => setTab(id)}
+          >
+            {t(`violations.page.tabs.${id}`)}
+          </button>
+        ))}
+      </div>
 
-      <section className="panel">
-        <h2>{t("violations.page.entries")}</h2>
-        {shown.length === 0 ? (
-          <p>{t("violations.page.empty")}</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table" aria-label={t("violations.page.entries")}>
-              <thead>
-                <tr>
-                  <th>{t("violations.page.time")}</th>
-                  <th>{t("violations.page.team")}</th>
-                  <th>{t("violations.page.level")}</th>
-                  <th>{t("violations.page.type")}</th>
-                  <th>{t("violations.page.noteCol")}</th>
-                  <th>{t("violations.page.recordedBy")}</th>
-                  <th className="table__actions"><span className="visually-hidden">{t("violations.page.actions")}</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((entry) =>
-                  editing === entry.id ? (
-                    <EntryEditRow
-                      key={entry.id}
-                      entry={entry}
-                      types={data.types!}
-                      pending={data.updateEntry.isPending}
-                      onSave={(body) => void save(entry, body)}
-                      onCancel={() => setEditing(null)}
-                    />
-                  ) : (
-                    <tr key={entry.id}>
-                      <td>{formatTime(entry.recorded_at)}</td>
-                      <td>{label(entry.team_id)}</td>
-                      <td>{t(`violations.level.${entry.level}`)}</td>
-                      <td>{entry.type_label ?? ""}</td>
-                      <td>{entry.note ?? ""}</td>
-                      <td>{entry.recorded_by}</td>
-                      <td className="table__actions">
-                        <button type="button" className="btn btn-small" onClick={() => setEditing(entry.id)}>
+      <div role="tabpanel" id={`${idPrefix}-panel`} aria-labelledby={`${idPrefix}-tab-${tab}`}>
+        {tab === "entries" && (
+          <>
+            <section className="panel" aria-label={t("violations.page.filters")}>
+              <div className="form-actions">
+                {teamSearch}
+                <label className="field">
+                  <span className="field__label">{t("violations.page.match")}</span>
+                  <select className="select" value={matchId} onChange={(event) => setMatchId(event.target.value)}>
+                    <option value="">{t("violations.page.all")}</option>
+                    {matchSessions.map((session) => {
+                      const options = data.matches.filter((match) => match.session_id === session.id);
+                      return options.length === 0 ? null : (
+                        <optgroup key={session.id} label={session.label}>
+                          {options.map((match) => (
+                            <option key={match.id} value={match.id}>{match.label}</option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("violations.page.type")}</span>
+                  <select className="select" value={typeId} onChange={(event) => setTypeId(event.target.value)}>
+                    <option value="">{t("violations.page.all")}</option>
+                    {data.types.map((type) => (
+                      <option key={type.id} value={type.id}>{type.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("violations.page.level")}</span>
+                  <select className="select" value={level} onChange={(event) => setLevel(event.target.value)}>
+                    <option value="">{t("violations.page.all")}</option>
+                    {LEVELS.map((value) => (
+                      <option key={value} value={value}>{t(`violations.level.${value}`)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{t("violations.page.session")}</span>
+                  <select
+                    className="select"
+                    value={sessionId}
+                    onChange={(event) => {
+                      setSessionId(event.target.value);
+                      setMatchId("");
+                    }}
+                  >
+                    <option value="">{t("violations.page.all")}</option>
+                    {(data.sessions ?? []).map((session) => (
+                      <option key={session.id} value={session.id}>{session.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section className="panel">
+              <h2>{t("violations.page.entries")}</h2>
+              {shown.length === 0 ? (
+                <p>{t("violations.page.empty")}</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table violations-entries" aria-label={t("violations.page.entries")}>
+                    <thead>
+                      <tr>
+                        <th>{t("violations.page.time")}</th>
+                        <th>{t("violations.page.match")}</th>
+                        <th>{t("violations.page.team")}</th>
+                        <th>{t("violations.page.level")}</th>
+                        <th>{t("violations.page.type")}</th>
+                        <th>{t("violations.page.noteCol")}</th>
+                        <th>{t("violations.page.recordedBy")}</th>
+                        <th className="table__actions"><span className="visually-hidden">{t("violations.page.actions")}</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((entry) => {
+                        const match = entry.match_id === null ? "" : matchLabel.get(entry.match_id) ?? "";
+                        return editing === entry.id ? (
+                          <EntryEditRow
+                            key={entry.id}
+                            entry={entry}
+                            time={formatTime(entry.recorded_at)}
+                            match={match}
+                            teamLabel={label(entry.team_id)}
+                            types={data.types!}
+                            pending={data.updateEntry.isPending}
+                            onSave={(body) => void save(entry, body)}
+                            onCancel={() => setEditing(null)}
+                          />
+                        ) : (
+                          <tr key={entry.id}>
+                            <td className="violations-entries__time">{formatTime(entry.recorded_at)}</td>
+                            <td>{match}</td>
+                            <td>{label(entry.team_id)}</td>
+                            <td>{t(`violations.level.${entry.level}`)}</td>
+                            <td>{entry.type_label ?? ""}</td>
+                            <td>{entry.note ?? ""}</td>
+                            <td>{entry.recorded_by}</td>
+                            <td className="table__actions">
+                              <RowMenu
+                                label={t("violations.page.rowMenu", { team: label(entry.team_id) })}
+                                onEdit={() => setEditing(entry.id)}
+                                onDelete={() => setDeleting(entry)}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        {tab === "teams" && (
+          <>
+            <section className="panel" aria-label={t("violations.page.filters")}>
+              <div className="form-actions">{teamSearch}</div>
+            </section>
+            <section className="panel">
+              <h2>{t("violations.page.totals")}</h2>
+              <p className="violations-page__hint">{t("violations.page.teamsHint")}</p>
+              {teamRows.length === 0 ? (
+                <p>{t("violations.page.empty")}</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table" aria-label={t("violations.page.totals")}>
+                    <thead>
+                      <tr>
+                        <th>{t("violations.page.team")}</th>
+                        <th>{t("violations.page.yellowCards")}</th>
+                        <th>{t("violations.page.majors")}</th>
+                        <th>{t("violations.page.minors")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teamRows.map((row) => {
+                        const totals = totalsById.get(row.id);
+                        return (
+                          <tr key={row.id}>
+                            <td>
+                              <button type="button" className="btn btn-small" onClick={() => setTeamDialog(row.id)}>
+                                {row.number}
+                              </button>{" "}
+                              <span className="violations-page__team-name">{row.name}</span>
+                            </td>
+                            <td>{totals?.yellow_cards ?? 0}</td>
+                            <td>{totals?.majors ?? 0}</td>
+                            <td>{totals?.minors ?? 0}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="panel">
+              <h2>{t("violations.page.notes")}</h2>
+              {notes.length === 0 ? (
+                <p>{t("violations.page.noNotes")}</p>
+              ) : (
+                <ul className="violations-page__notes" aria-label={t("violations.page.notes")}>
+                  {notes.map((note) =>
+                    editingNote === note.id ? (
+                      <li key={note.id}>
+                        <NoteEditRow
+                          note={note}
+                          teamLabel={label(note.team_id)}
+                          pending={data.updateNote.isPending}
+                          onSave={(text) => void saveNote(note, text)}
+                          onCancel={() => setEditingNote(null)}
+                        />
+                      </li>
+                    ) : (
+                      <li key={note.id}>
+                        <strong>{label(note.team_id)}</strong> {note.text}{" "}
+                        <small>{t("violations.form.recordedBy", { by: note.recorded_by, time: formatTime(note.recorded_at) })}</small>{" "}
+                        <button type="button" className="btn btn-small" onClick={() => setEditingNote(note.id)}>
                           {t("violations.form.edit")}
                         </button>{" "}
-                        <button type="button" className="btn btn-small btn-danger" onClick={() => setDeleting(entry)}>
+                        <button type="button" className="btn btn-small btn-danger" onClick={() => setDeletingNote(note)}>
                           {t("violations.form.delete")}
                         </button>
-                      </td>
-                    </tr>
-                  )
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </li>
+                    )
+                  )}
+                </ul>
+              )}
+            </section>
+          </>
         )}
-      </section>
 
-      <section className="panel">
-        <h2>{t("violations.page.totals")}</h2>
-        {totals.length === 0 ? (
-          <p>{t("violations.page.empty")}</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table" aria-label={t("violations.page.totals")}>
-              <thead>
-                <tr>
-                  <th>{t("violations.page.team")}</th>
-                  <th>{t("violations.page.yellowCards")}</th>
-                  <th>{t("violations.page.majors")}</th>
-                  <th>{t("violations.page.minors")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {totals.map((row) => (
-                  <tr key={row.team_id}>
-                    <td>{label(row.team_id)}</td>
-                    <td>{row.yellow_cards}</td>
-                    <td>{row.majors}</td>
-                    <td>{row.minors}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        {tab === "types" && <TypesPanel active={activeTypes} archived={archivedTypes} patch={data.patchType} />}
+      </div>
 
-      <section className="panel">
-        <h2>{t("violations.page.notes")}</h2>
-        {notes.length === 0 ? (
-          <p>{t("violations.page.noNotes")}</p>
-        ) : (
-          <ul className="violations-page__notes" aria-label={t("violations.page.notes")}>
-            {notes.map((note) =>
-              editingNote === note.id ? (
-                <li key={note.id}>
-                  <NoteEditRow
-                    note={note}
-                    teamLabel={label(note.team_id)}
-                    pending={data.updateNote.isPending}
-                    onSave={(text) => void saveNote(note, text)}
-                    onCancel={() => setEditingNote(null)}
-                  />
-                </li>
-              ) : (
-                <li key={note.id}>
-                  <strong>{label(note.team_id)}</strong> {note.text}{" "}
-                  <small>{t("violations.form.recordedBy", { by: note.recorded_by, time: formatTime(note.recorded_at) })}</small>{" "}
-                  <button type="button" className="btn btn-small" onClick={() => setEditingNote(note.id)}>
-                    {t("violations.form.edit")}
-                  </button>{" "}
-                  <button type="button" className="btn btn-small btn-danger" onClick={() => setDeletingNote(note)}>
-                    {t("violations.form.delete")}
-                  </button>
-                </li>
-              )
-            )}
-          </ul>
-        )}
-      </section>
-
-      <TypesPanel active={activeTypes} archived={archivedTypes} patch={data.patchType} />
-
+      {teamDialog !== null && (
+        <TeamsViolationsDialog
+          teamId={teamDialog}
+          sessionId={activeSessionId}
+          totals={data.totals}
+          onClose={() => setTeamDialog(null)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           heading={t("violations.page.deleteTitle")}
@@ -307,12 +417,18 @@ function NoteEditRow({
 
 function EntryEditRow({
   entry,
+  time,
+  match,
+  teamLabel,
   types,
   pending,
   onSave,
   onCancel,
 }: {
   entry: ViolationEntry;
+  time: string;
+  match: string;
+  teamLabel: string;
   types: ViolationType[];
   pending: boolean;
   onSave: (body: { level: ViolationLevel; type_id: number | null; note: string | null }) => void;
@@ -327,7 +443,9 @@ function EntryEditRow({
   const choices = types.filter((type) => !type.archived || type.id === entry.type_id);
   return (
     <tr className="table__row--editing">
-      <td colSpan={2}>{formatTime(entry.recorded_at)}</td>
+      <td className="violations-entries__time">{time}</td>
+      <td>{match}</td>
+      <td>{teamLabel}</td>
       <td>
         <select className="select" aria-label={t("violations.form.level")} value={level} onChange={(event) => setLevel(event.target.value as ViolationLevel)}>
           {LEVELS.map((value) => (

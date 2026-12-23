@@ -6,6 +6,8 @@ interface ModalProps {
   /** Escape, or any other browser-initiated cancel. The caller unmounts the modal. */
   onCancel: () => void;
   children: ReactNode;
+  /** Extra classes beside `dialog`, for a dialog that needs its own size. */
+  className?: string;
 }
 
 /**
@@ -22,7 +24,7 @@ interface ModalProps {
  *
  * Mount it to open it and unmount it to close it; there is no `open` prop.
  */
-export function Modal({ labelledBy, onCancel, children }: ModalProps) {
+export function Modal({ labelledBy, onCancel, children, className }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
@@ -43,16 +45,23 @@ export function Modal({ labelledBy, onCancel, children }: ModalProps) {
       onCancelRef.current();
     }
     dialog.addEventListener("cancel", handleCancel);
+    // Without a click since the last Escape the browser's cancel can't be prevented
+    // and it closes the dialog itself; while still mounted, it opens again.
+    function handleClose() {
+      if (!dialog!.open) dialog!.showModal();
+    }
+    dialog.addEventListener("close", handleClose);
 
     return () => {
       dialog.removeEventListener("cancel", handleCancel);
+      dialog.removeEventListener("close", handleClose);
       if (dialog.open) dialog.close();
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, []);
 
   return (
-    <dialog ref={dialogRef} className="dialog" role="alertdialog" aria-labelledby={labelledBy}>
+    <dialog ref={dialogRef} className={className ? `dialog ${className}` : "dialog"} role="alertdialog" aria-labelledby={labelledBy}>
       {children}
     </dialog>
   );
