@@ -484,7 +484,15 @@ in `services/violation_rules.py` (pure), queries and summaries in
 `recorded_by_device_id`, `recorded_at`, `escalated_from_count`) and
 `team_notes` (`text` 1-1000). Violations never touch scores, rankings,
 finals eligibility or the disqualified/no-show flags. Event copy carries only
-`violation_types`.
+`violation_types`, then seeds any game types the copy lacks.
+
+**Game types.** `services.violation_types.ensure_game_types` runs on startup,
+on choosing a game and after an event copy. It adds missing game types by
+`game_key`. A game type whose label (stripped, casefolded) matches an active
+type with no `game_key` adopts that row (its id, label and threshold stay;
+`source` becomes `game`); one matching an active type of another `game_key` is
+skipped with a warning. Type create and update run their duplicate check
+under `VIOLATION_WRITE_LOCK` too.
 
 **Counting.** The count for a team and type is the minors since the team's
 latest major of that type, always computed from the entries, never stored.

@@ -211,3 +211,43 @@ def test_find_active_by_label(client):
     with client.app.state.session_factory() as db:
         assert find_active_by_label(db, "  PINNING ").game_key == "pinning"
         assert find_active_by_label(db, "nothing") is None
+
+
+def test_seeding_adopts_custom_type_with_same_label(client):
+    _event(client)
+    custom = client.post("/api/violation-types", json={"label": " pinning ", "threshold": 5}).json()
+    assert client.post("/api/event/game-plugin", json={"name": "example-game"}).status_code == 200
+    types = _list(client)
+    pinning = [t for t in types if t["label"].strip().casefold() == "pinning"]
+    assert len(pinning) == 1
+    assert pinning[0]["id"] == custom["id"]
+    assert pinning[0]["threshold"] == 5 and pinning[0]["source"] == "game"
+    with client.app.state.session_factory() as db:
+        assert db.get(ViolationType, custom["id"]).game_key == "pinning"
+    assert len(types) == 2
+
+
+def test_seeding_skips_label_held_by_another_game_key(client, caplog):
+    _event(client)
+    with client.app.state.session_factory() as db:
+        db.add(ViolationType(label="Pinning", threshold=4, source="game", game_key="old_pin", created_by="Game"))
+        db.commit()
+    with caplog.at_level(logging.WARNING):
+        assert client.post("/api/event/game-plugin", json={"name": "example-game"}).status_code == 200
+    labels = sorted(t["label"] for t in _list(client))
+    assert labels == ["Crossing the line", "Pinning"]
+    with client.app.state.session_factory() as db:
+        keys = sorted(r.game_key for r in db.execute(select(ViolationType)).scalars())
+    assert keys == ["crossing", "old_pin"]
+    assert "pinning" in caplog.text
+
+
+def test_unarchive_with_active_duplicate_label_is_409(client):
+    _event(client)
+    first = client.post("/api/violation-types", json={"label": "Rude"}).json()
+    assert client.patch(f"/api/violation-types/{first['id']}", json={"archived": True}).status_code == 200
+    second = client.post("/api/violation-types", json={"label": "rude"}).json()
+    response = client.patch(f"/api/violation-types/{first['id']}", json={"archived": False})
+    assert response.status_code == 409
+    assert response.json()["type"]["id"] == second["id"]
+    assert len(_list(client)) == 1

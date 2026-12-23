@@ -216,3 +216,20 @@ def test_blank_event_needs_no_source_password(tmp_path):
         created = client.post("/api/event", json={"name": "Blank", "password": "pw"})
         assert created.status_code == 201, created.text
     close_app(app)
+
+
+def test_copy_seeds_game_violation_types_missing_from_source(tmp_path):
+    import sqlite3
+
+    source = build_source(tmp_path)
+    with sqlite3.connect(source) as conn:
+        conn.execute("DELETE FROM violation_types")
+    app = _dest_app(tmp_path, source)
+    with TestClient(app) as client:
+        created = client.post("/api/event", json=_body(client, _source_id(client)))
+        assert created.status_code == 201, created.text
+        headers = bearer(login_as(client, "admin", password=DEST_ADMIN_PASSWORD))
+        types = client.get("/api/violation-types", headers=headers).json()
+        assert sorted(t["label"] for t in types) == ["Crossing the line", "Pinning"]
+        assert all(t["source"] == "game" for t in types)
+    close_app(app)

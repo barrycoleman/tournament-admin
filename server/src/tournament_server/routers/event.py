@@ -188,6 +188,7 @@ def _copy_into_new_event(request: Request, db: Session, event: Event, copy_from:
                 )
             limiter.record_success(key)
             copy_setup(source, db, event, options)
+            ensure_game_types(db, request.app.state.game_plugins.get(event.game_plugin_name or ""))
     except HTTPException:
         raise
     except CopySourceError as exc:

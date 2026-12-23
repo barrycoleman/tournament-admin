@@ -142,6 +142,7 @@ field.
 - **InspectionRecord** — `session_id, team_id, status (not_started /
   partial / passed), notes`.
   *As built (robot inspections spec, 2026-12-04): the game plugin can optionally supply `inspection_checklist()` returning `[{"key", "text"}]`, the items a robot is checked against; it is not a required plugin function. See `docs/superpowers/specs/2026-12-04-robot-inspections-design.md`.*
+  *As built (referee violations spec, 2026-12-22): the game plugin can optionally supply `violation_types()` returning `[{"key", "label"}]` entries with an optional `threshold` (1 to 20, default 3), seeded into the event's violation types when the game is chosen; it is not a required plugin function. See `docs/superpowers/specs/2026-12-22-referee-violations-design.md`.*
 - **AuditLog** — append-only, comprehensive (see §8): every mutation,
   not a curated subset, with before/after values and the acting
   user/device.

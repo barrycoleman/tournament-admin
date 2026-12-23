@@ -87,14 +87,17 @@ def create_violation_type(
     actor: tuple[str, int | None] = Depends(require_referee_actor),
 ):
     get_event_or_404(db)
-    existing = find_active_by_label(db, payload.label)
-    if existing is not None:
-        return _duplicate(existing)
-    row = ViolationType(
-        label=payload.label, threshold=payload.threshold, source="custom", created_by=actor[0]
-    )
-    db.add(row)
-    db.commit()
+    # The duplicate check and the insert share the write lock, so two
+    # tablets adding the same label at once can't both insert it.
+    with service.VIOLATION_WRITE_LOCK:
+        existing = find_active_by_label(db, payload.label)
+        if existing is not None:
+            return _duplicate(existing)
+        row = ViolationType(
+            label=payload.label, threshold=payload.threshold, source="custom", created_by=actor[0]
+        )
+        db.add(row)
+        db.commit()
     db.refresh(row)
     _types_changed(request)
     return JSONResponse(status_code=201, content=jsonable_encoder(type_read(row)))
@@ -108,24 +111,25 @@ def update_violation_type(
     db: Session = Depends(get_db),
     _role: str = Depends(require_admin),
 ):
-    row = db.get(ViolationType, type_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Violation type not found")
-    if payload.label is not None and payload.label != row.label:
-        clash = find_active_by_label(db, payload.label)
-        if clash is not None and clash.id != row.id:
-            return _duplicate(clash)
-        row.label = payload.label
-    if payload.threshold is not None:
-        row.threshold = payload.threshold
-    if payload.archived is True and row.archived_at is None:
-        row.archived_at = utc_now()
-    elif payload.archived is False and row.archived_at is not None:
-        clash = find_active_by_label(db, row.label)
-        if clash is not None and clash.id != row.id:
-            return _duplicate(clash)
-        row.archived_at = None
-    db.commit()
+    with service.VIOLATION_WRITE_LOCK:
+        row = db.get(ViolationType, type_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Violation type not found")
+        if payload.label is not None and payload.label != row.label:
+            clash = find_active_by_label(db, payload.label)
+            if clash is not None and clash.id != row.id:
+                return _duplicate(clash)
+            row.label = payload.label
+        if payload.threshold is not None:
+            row.threshold = payload.threshold
+        if payload.archived is True and row.archived_at is None:
+            row.archived_at = utc_now()
+        elif payload.archived is False and row.archived_at is not None:
+            clash = find_active_by_label(db, row.label)
+            if clash is not None and clash.id != row.id:
+                return _duplicate(clash)
+            row.archived_at = None
+        db.commit()
     db.refresh(row)
     _types_changed(request)
     return type_read(row)

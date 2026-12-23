@@ -94,14 +94,29 @@ def game_types(plugin: LoadedPlugin | None) -> list[dict[str, Any]] | None:
 
 
 def ensure_game_types(db: Session, plugin: LoadedPlugin | None) -> None:
-    """Inserts the game's types that are missing (matched by game key). Adds
-    rows only; the caller commits."""
+    """Adds the game's types that are missing (matched by game key). A game
+    type whose label matches an active type with no game key adopts that row
+    (its id, label and threshold stay); one whose label matches an active
+    type of another game key is skipped with a warning. The caller commits."""
     types = game_types(plugin)
     if not types:
         return
-    have = set(db.execute(select(ViolationType.game_key).where(ViolationType.source == "game")).scalars())
+    have = set(db.execute(select(ViolationType.game_key).where(ViolationType.game_key.is_not(None))).scalars())
     for item in types:
         if item["key"] in have:
+            continue
+        match = find_active_by_label(db, item["label"])
+        if match is not None and match.game_key is None:
+            match.game_key = item["key"]
+            match.source = "game"
+            continue
+        if match is not None:
+            logger.warning(
+                "plugin %s: violation type %r skipped: its label is already used by game type %r",
+                plugin.name,
+                item["key"],
+                match.game_key,
+            )
             continue
         db.add(
             ViolationType(
@@ -112,6 +127,7 @@ def ensure_game_types(db: Session, plugin: LoadedPlugin | None) -> None:
                 created_by=GAME_CREATOR,
             )
         )
+        db.flush()
     db.flush()
 
 
