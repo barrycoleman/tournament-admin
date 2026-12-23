@@ -86,6 +86,8 @@ export function ScorerHome({
     () => leaveGuard.requestLeave(() => (unsaved ? setAskLeave(() => () => leaveFor(true)) : leaveFor(true))),
     [unsaved, leaveFor, leaveGuard]
   );
+  // Teams… needs a session: it closes if the session goes away.
+  if (teamsOpen && view.sessionId === null) setTeamsOpen(false);
   const asking = view.state === "ask";
   useEffect(() => {
     if (!asking) setSkillsOnly(false);
@@ -141,7 +143,7 @@ export function ScorerHome({
         {askLeave && !override && <LeaveConfirm onStay={() => setAskLeave(null)} onLeave={askLeave} />}
         {body}
       </div>
-      {teamsOpen && (
+      {teamsOpen && view.sessionId !== null && (
         <TeamsViolations
           sessionId={view.sessionId}
           canRecord={canRecord}

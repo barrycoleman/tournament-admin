@@ -1,9 +1,10 @@
-import { useCallback, useMemo } from "react";
-import { ViolationsWorkspace, formatViolationTime, statusByTeam, type WorkspaceSource } from "@tournament-admin/shared";
+import { useMemo } from "react";
+import { ViolationsWorkspace, statusByTeam, type WorkspaceSource } from "@tournament-admin/shared";
 import { useTranslation } from "react-i18next";
 import { useFields, useInspections, useTeamsById } from "../display/api";
 import { useMatchViolations, useViolationsApi, useViolationsChanged } from "./useViolations";
 import { useScorerMatches, useScorerT } from "./useTeamworkData";
+import { useViolationTimeFormat } from "./useViolationTimeFormat";
 import { useWorkspaceLeaveRef } from "./violationsLeave";
 
 /** Where the view was opened from, which names its back button. */
@@ -14,13 +15,6 @@ const BACK_KEYS: Record<ViolationsFrom, string> = {
   check: "violations.workspace.back.check",
   saved: "violations.workspace.back.saved",
 };
-
-/** The time format for history rows: the time alone for today, else the date too. */
-export function useViolationTimeFormat(): (iso: string) => string {
-  const { i18n } = useTranslation();
-  const locale = i18n.language;
-  return useCallback((iso: string) => formatViolationTime(iso, new Date(), locale), [locale]);
-}
 
 /** One match's violations (violations record flow spec): the shared workspace with
  * the match's teams, the selected team's panel and the feedback bar. A scorer's
@@ -53,7 +47,8 @@ export function MatchViolationsScreen({
   const matches = useScorerMatches(sessionId);
   const teams = useTeamsById();
   const fields = useFields(sessionId).data;
-  const inspection = statusByTeam(useInspections(sessionId).data);
+  const inspections = useInspections(sessionId).data;
+  const inspection = useMemo(() => statusByTeam(inspections), [inspections]);
   const data = useMatchViolations(matchId);
   const match = matches?.find((entry) => entry.id === matchId);
   const matchLabels = useMemo(() => Object.fromEntries((matches ?? []).map((entry) => [entry.id, entry.label])), [matches]);

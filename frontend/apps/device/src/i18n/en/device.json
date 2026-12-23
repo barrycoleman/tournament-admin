@@ -458,7 +458,6 @@
       "type": "Type",
       "noType": "No type",
       "note": "Note",
-      "label": "Label",
       "level": "Level",
       "save": "Save",
       "cancel": "Cancel",
@@ -466,8 +465,7 @@
       "delete": "Delete",
       "deleteConfirm": "Delete this entry?",
       "deleteYes": "Yes, delete",
-      "keep": "Keep",
-      "recordedBy": "{{by}} at {{time}}"
+      "keep": "Keep"
     },
     "loadFailed": "Could not load. Try again.",
     "escalation": {

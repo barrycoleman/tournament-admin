@@ -458,7 +458,6 @@
       "type": "类型",
       "noType": "无类型",
       "note": "备注",
-      "label": "名称",
       "level": "级别",
       "save": "保存",
       "cancel": "取消",
@@ -466,8 +465,7 @@
       "delete": "删除",
       "deleteConfirm": "删除这条记录？",
       "deleteYes": "是，删除",
-      "keep": "保留",
-      "recordedBy": "{{by}}，{{time}}"
+      "keep": "保留"
     },
     "loadFailed": "加载未成功，请重试。",
     "escalation": {
