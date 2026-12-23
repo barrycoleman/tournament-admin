@@ -472,6 +472,61 @@ action is attributed to. Every save broadcasts `inspection_changed
 {session_id, team_id}` via `broadcast_for_session`. Records and history go
 through the audit log as usual.
 
+## Referee violations
+
+See `docs/superpowers/specs/2026-12-22-referee-violations-design.md`. Rules are
+in `services/violation_rules.py` (pure), queries and summaries in
+`services/violations.py`, routes in `routers/violations.py`.
+
+**Tables.** `violation_types` (label, threshold, source `game|custom`,
+`archived_at`), `violations` (`level` `minor|major|yellow_card`, `type_id`,
+`match_id`, `session_id`, `note` up to 500, `recorded_by`,
+`recorded_by_device_id`, `recorded_at`, `escalated_from_count`) and
+`team_notes` (`text` 1-1000). Violations never touch scores, rankings,
+finals eligibility or the disqualified/no-show flags. Event copy carries only
+`violation_types`.
+
+**Counting.** The count for a team and type is the minors since the team's
+latest major of that type, always computed from the entries, never stored.
+`POST /api/violations` returns `{violation, escalation}`; `escalation` is
+`{type_id, type_label, count, threshold}` only for a minor whose new count is
+at least the threshold, else null. "Make it a major" is a `major` POST with
+`escalated_from_count`; it is refused 409 "Already made a major." when the
+team's count is now below that number. The check and insert run under
+`services.violations.VIOLATION_WRITE_LOCK`. A minor or major needs a type (422
+"A type is required."); a new entry with an archived type is 422 "That type
+is archived."; an existing entry keeps its archived type on PATCH.
+`session_id` is the match's session, else the active session, else null.
+Unknown team, match, type, violation or note is a 404.
+
+**Routes.**
+- `GET /api/violations?team_id=&match_id=&session_id=&type_id=&level=`
+  (newest first), `POST`, `PATCH /{id}` (`level`, `type_id`, `note`, same
+  validation, never re-prompts), `DELETE /{id}` (204). Reads carry `can_edit`
+  for the caller.
+- `GET /api/matches/{id}/violations-summary`: every team in alliance then
+  team order with `minors [{type_id, label, count, total, threshold}]`
+  (`count` since the last major, `total` all), `majors [{type_id, label,
+  count}]`, `yellow_cards`, `latest_note`, `note_count`; lists ordered by
+  label.
+- `GET /api/violations/summary?team_ids=1,2` (all teams if omitted):
+  `[{team_id, yellow_cards, majors, minors}]` totals.
+- `GET/POST /api/teams/{id}/notes`, `PATCH/DELETE /api/team-notes/{id}`.
+- Types: `GET/POST /api/violation-types`, `PATCH /{id}` (admin).
+
+**Permissions.** Read: admin and paired scorer or referee devices; the totals
+summary also allows `display_device` (`device_auth.require_violation_summary_reader`).
+Write: admin or a paired referee (`require_referee_actor`). Edit or delete: an
+admin any time, the recording device within 10 minutes, else 403 "Only an
+admin can change this now." Judges, front desk and inspectors get 403.
+
+**Deletes.** Deleting matches (`services.deletion.delete_matches`) nulls
+`match_id` on their violations and notes; deleting a session nulls
+`violations.session_id`; deleting a team deletes its violations and notes.
+
+Every write broadcasts `violations_changed {team_ids}`
+(`routers.violations.broadcast_violations_changed`).
+
 ## Awards
 
 Awards are defined per session (`awards`, ordered by `position`). An award is `judged` (people choose the winner) or `performance` (its winners come from a source at a placement). `scope` is `event` (one slot) or `division` (one slot per division in `division_ids`; `[]` means every division). Sources live in `services/award_sources.py`'s `SOURCES` registry: `teamwork_ranking` (stored `Ranking` rows; `basis` session or season), `finals` (the session's newest bracket for the division; score chase by `FinalsResult.rank`, provisional until complete; single elimination by the round an alliance lost in, then seed), `skills_overall` and `skills_type` (`services/skills.compute_rankings`, filtered to the division and renumbered). In a single-division event the schedule, rankings and finals carry no division id, so for the sole division `teamwork_ranking` and `finals` also match null-division rows (`award_sources._division_match`). Teamwork ranking and finals require division scope; finals require session basis. Automatic winners are computed on read and stored only when an admin finalizes the session (`sessions.awards_finalized_at`), as `award_winners` rows with origin `finalized`; judged entries and admin overrides are stored as `judged` and `override` rows. While a session's awards are finalized, every award write for it returns 409 until `POST .../awards/unfinalize`, which deletes only the `finalized` rows. Admins do everything; judges may set and clear judged slots only (`PUT/DELETE /api/awards/{id}/slots/{division id|event}`); every role can read the awards, the team history, and `GET /api/sessions/{id}/awards.csv`. The CSV prefixes `'` to any cell starting with `=`, `+`, `-`, `@`, tab or CR, so a spreadsheet shows it as text instead of running it as a formula (the same guard the admin UI's team CSV export uses). Every write broadcasts `awards_changed {session_id}` with `broadcast_for_session`. A performance award can only be created or edited when it can ever have a winner (`awards.availability_error`): a game plugin must be selected, and skills sources need skills challenges on (event-scope skills awards get their own detail); changing the game plugin lists the awards this affects in the dry-run preview.
@@ -1288,6 +1343,11 @@ Inspection events:
   after every inspection save.
 - `inspection_checklist_changed` — `{}`, to every socket (`broadcast_all`),
   after a checklist or mode change.
+- `violations_changed` — `{team_ids}`, on the active-session channel to
+  admin, referee, scorer and display_device sockets, after every violation or
+  team-note write.
+- `violation_types_changed` — `{}`, same channel, to admin, referee and
+  scorer, after a type is added, edited or archived.
 
 The active-session channel records each socket's role, so these role-filtered
 events go only to the roles listed above.

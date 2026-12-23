@@ -57,3 +57,11 @@ def require_violation_reader(caller: Caller = Depends(get_caller)) -> str:
     if caller.role not in ("scorer", "referee") or caller.device_id is None:
         raise HTTPException(status_code=403, detail="This role cannot perform this operation")
     return caller.role
+
+
+def require_violation_summary_reader(caller: Caller = Depends(get_caller)) -> str:
+    """The per-team violation totals are also read by a paired display
+    device, for the field TV."""
+    if caller.role == "display_device" and caller.device_id is not None:
+        return caller.role
+    return require_violation_reader(caller)
