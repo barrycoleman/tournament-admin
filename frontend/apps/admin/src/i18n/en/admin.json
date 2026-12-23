@@ -1673,6 +1673,42 @@
       "deleteTitle": "Delete entry",
       "deleteNoteTitle": "Delete note",
       "deleteNoteBody": "Delete this note?"
+    },
+    "pad": {
+      "count": "{{count}} / {{threshold}}",
+      "countMajor": {
+        "one": "{{count}} / {{threshold}} · {{n}} major",
+        "many": "{{count}} / {{threshold}} · {{n}} majors"
+      },
+      "name": "{{label}} {{count}} of {{threshold}}",
+      "majorCaption": "Tap the type for a major"
+    },
+    "panel": {
+      "major": "Major…",
+      "yellowCard": "Yellow card…",
+      "newType": "New type",
+      "note": "Note",
+      "cancel": "Cancel",
+      "inspection": "Inspection: {{status}} ›",
+      "inspectionNoStatus": "Inspection ›",
+      "back": "← {{team}}",
+      "latestNote": "Note: {{text}}",
+      "reason": "Reason",
+      "typeName": "Name",
+      "threshold": "Threshold"
+    },
+    "history": {
+      "separator": " · ",
+      "note": "Note"
+    },
+    "feedback": {
+      "what": "{{type}} for {{team}}",
+      "noteWhat": "Note for {{team}}",
+      "editWhat": "Change for {{team}}",
+      "deleteWhat": "Delete for {{team}}",
+      "noConnection": "no connection",
+      "serverError": "server error",
+      "archived": "That type is archived."
     }
   }
 }

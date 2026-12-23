@@ -9,13 +9,21 @@ interface Props {
   detail: InspectionReadOnlyDetail;
   t: ScoresheetTranslate;
   formatTime: (iso: string) => string;
+  /** With onBack, a back button at the top reading this ("← 103C"). */
+  backLabel?: string;
+  onBack?: () => void;
 }
 
 /** A team's inspection as the referee sees it: nothing to change. */
-export function InspectionReadOnly({ team, items, detail, t, formatTime }: Props) {
+export function InspectionReadOnly({ team, items, detail, t, formatTime, backLabel, onBack }: Props) {
   const checked = new Set(detail.checked_keys);
   return (
     <section className="violations-inspection">
+      {onBack ? (
+        <button type="button" className="violations-btn violations-back" onClick={onBack}>
+          {backLabel}
+        </button>
+      ) : null}
       <h3 className="violations-inspection__team">
         <span className="violations-inspection__number">{team.number}</span> {team.name}{" "}
         <InspectionBadge status={detail.status} t={t} />

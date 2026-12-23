@@ -1670,6 +1670,42 @@
       "deleteTitle": "删除记录",
       "deleteNoteTitle": "删除备注",
       "deleteNoteBody": "删除这条备注？"
+    },
+    "pad": {
+      "count": "{{count}} / {{threshold}}",
+      "countMajor": {
+        "one": "{{count}} / {{threshold}} · {{n}} 次重大",
+        "many": "{{count}} / {{threshold}} · {{n}} 次重大"
+      },
+      "name": "{{label}} {{count}}/{{threshold}}",
+      "majorCaption": "点按类型记为重大违规"
+    },
+    "panel": {
+      "major": "重大违规…",
+      "yellowCard": "黄牌…",
+      "newType": "新类型",
+      "note": "备注",
+      "cancel": "取消",
+      "inspection": "检查：{{status}} ›",
+      "inspectionNoStatus": "检查 ›",
+      "back": "← {{team}}",
+      "latestNote": "备注：{{text}}",
+      "reason": "原因",
+      "typeName": "名称",
+      "threshold": "阈值"
+    },
+    "history": {
+      "separator": " · ",
+      "note": "备注"
+    },
+    "feedback": {
+      "what": "{{team}} 的 {{type}}",
+      "noteWhat": "{{team}} 的备注",
+      "editWhat": "{{team}} 的修改",
+      "deleteWhat": "{{team}} 的删除",
+      "noConnection": "无网络连接",
+      "serverError": "服务器错误",
+      "archived": "该类型已归档。"
     }
   }
 }
