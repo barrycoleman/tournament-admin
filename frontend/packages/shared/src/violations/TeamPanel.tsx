@@ -53,6 +53,8 @@ export interface TeamPanelProps {
    * open history row, major mode, the inspection view) and returns false when nothing
    * was open: Esc in the admin's dialog steps back with it. */
   backRef?: { current: (() => boolean) | null };
+  /** Told the panel's mode and whether its inspection view is open, so the workspace's hint can follow. */
+  onViewChange?(view: { mode: "minor" | "major"; inspection: boolean }): void;
 }
 
 type Form = "yellow" | "newType" | "note";
@@ -116,6 +118,7 @@ export function TeamPanel({
   openNoteKey,
   typeState,
   backRef,
+  onViewChange,
 }: TeamPanelProps) {
   const { entries, notes, loadFailed, addOptimistic, replace, drop, reload } = useTeamViolations(api, team.id);
   // The workspace holds the types and the pad order, so the order survives a team switch.
@@ -141,6 +144,13 @@ export function TeamPanel({
     setEditing(null);
     setConfirmDelete(null);
   }, [team.id]);
+
+  const inspectionOpen = view === "inspection" && sessionId !== null;
+  const viewChangeRef = useRef(onViewChange);
+  viewChangeRef.current = onViewChange;
+  useEffect(() => {
+    viewChangeRef.current?.({ mode, inspection: inspectionOpen });
+  }, [mode, inspectionOpen]);
 
   function stepBack(): boolean {
     if (editing !== null || confirmDelete !== null) {
@@ -312,7 +322,7 @@ export function TeamPanel({
       } else {
         onFeedback({
           type: "show",
-          message: { kind: "recorded", entryId: result.violation.id, teamLabel, typeLabel: shownLabel },
+          message: { kind: "recorded", entryId: result.violation.id, teamId: team.id, teamLabel, typeLabel: shownLabel },
         });
       }
       const esc = result.escalation;

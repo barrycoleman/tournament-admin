@@ -133,6 +133,11 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const focusPanel = useRef(false);
     const panelBack = useRef<(() => boolean) | null>(null);
     const [steppedBack, setSteppedBack] = useState(0);
+    // The selected panel's mode and inspection view, as it reports them: the hint follows.
+    const [panelView, setPanelView] = useState<{ mode: "minor" | "major"; inspection: boolean }>({
+      mode: "minor",
+      inspection: false,
+    });
     // The entry whose "Recorded" message is newest, and the one that raised the open question.
     const lastRecorded = useRef<number | null>(null);
     const questionEntry = useRef<number | null>(null);
@@ -321,6 +326,8 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     }
 
     function addNote(teamId: number) {
+      // A message can outlive its team in the list (a search, a refetch): then there is nothing to open.
+      if (!sourceHas(source, teamId) || !teamOf(teams, teamId)) return;
       if (teamId !== selectedId) setSelectedId(teamId);
       setNoteFor(teamId);
     }
@@ -347,11 +354,14 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     // What the host's live data says about the selected team: when another device's
     // write changes it, the panel reads that team again.
     const liveKey = selectedId === null ? undefined : liveKeyOf(source, selectedId);
-    const hint = !canRecord
-      ? t("violations.workspace.hint.view")
-      : selectedTeam
-        ? t("violations.workspace.hint.record", { team: selectedTeam.number })
-        : t("violations.workspace.hint.chooseTeam");
+    // With nothing selected, the wide layout's right pane says what to do, so the bar stays quiet.
+    const placeholder = canRecord ? t("violations.workspace.hint.chooseTeam") : t("violations.workspace.hint.view");
+    let hint: string | null;
+    if (!canRecord) hint = t("violations.workspace.hint.view");
+    else if (!selectedTeam) hint = narrow ? placeholder : null;
+    else if (panelView.inspection) hint = t("violations.workspace.hint.inspection");
+    else if (panelView.mode === "major") hint = t("violations.workspace.hint.recordMajor", { team: selectedTeam.number });
+    else hint = t("violations.workspace.hint.record", { team: selectedTeam.number });
 
     const teamPanel = selectedTeam ? (
       <TeamPanel
@@ -372,6 +382,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
         openNoteKey={openNoteKey}
         typeState={typeState}
         backRef={panelBack}
+        onViewChange={setPanelView}
       />
     ) : null;
 
@@ -405,7 +416,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
                 teamPanel && hiddenRowId !== selectedId ? createPortal(teamPanel, narrowPanel) : null
               ) : (
                 <div className="violations-workspace__panel" ref={panelRef}>
-                  {teamPanel ?? <p className="violations-workspace__empty">{hint}</p>}
+                  {teamPanel ?? <p className="violations-workspace__empty">{placeholder}</p>}
                 </div>
               )}
             </>
@@ -416,6 +427,8 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
           hint={hint}
           busy={busy}
           questionEntryId={bar.question ? questionEntry.current : null}
+          selectedTeamId={selectedId}
+          questionButtonsHidden={leaving !== null && bar.question !== null}
           t={t}
           onUndo={undo}
           onAddNote={addNote}
@@ -424,6 +437,11 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
         />
         {leaving && bar.question ? (
           <LeaveDialog
+            title={
+              source.kind === "match"
+                ? t("violations.workspace.leave.title", { match: source.matchLabel })
+                : t("violations.workspace.leave.titleTeams")
+            }
             question={bar.question}
             busy={busy}
             t={t}
@@ -447,8 +465,9 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
 );
 
 function LeaveDialog({
-  question, busy, t, onMakeMajor, onKeepMinor, onStay,
+  title, question, busy, t, onMakeMajor, onKeepMinor, onStay,
 }: {
+  title: string;
   question: Question;
   busy: boolean;
   t: ScoresheetTranslate;
@@ -487,7 +506,8 @@ function LeaveDialog({
       className="violations-leave"
       role="alertdialog"
       aria-modal="true"
-      aria-labelledby="violations-leave-text"
+      aria-labelledby="violations-leave-title"
+      aria-describedby="violations-leave-text"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -496,6 +516,9 @@ function LeaveDialog({
         }
       }}
     >
+      <h2 id="violations-leave-title" className="violations-leave__title">
+        {title}
+      </h2>
       <p id="violations-leave-text" className="violations-leave__text">
         {t("violations.workspace.leave.prompt", {
           type: esc.type_label,
@@ -505,20 +528,20 @@ function LeaveDialog({
         })}
       </p>
       <div className="violations-row violations-leave__actions">
+        {/* Stay is the default: first, focused first, and the safe choice. */}
+        <button ref={firstRef} type="button" className="violations-btn violations-btn--safe" onClick={onStay}>
+          {t("violations.workspace.leave.stay")}
+        </button>
+        <button type="button" className="violations-btn" disabled={busy} onClick={() => onKeepMinor(question)}>
+          {t("violations.escalation.keepMinor")}
+        </button>
         <button
-          ref={firstRef}
           type="button"
           className="violations-btn violations-btn--danger"
           disabled={busy}
           onClick={() => onMakeMajor(question)}
         >
           {t("violations.escalation.makeMajor")}
-        </button>
-        <button type="button" className="violations-btn" disabled={busy} onClick={() => onKeepMinor(question)}>
-          {t("violations.escalation.keepMinor")}
-        </button>
-        <button type="button" className="violations-btn" onClick={onStay}>
-          {t("violations.workspace.leave.stay")}
         </button>
       </div>
     </dialog>

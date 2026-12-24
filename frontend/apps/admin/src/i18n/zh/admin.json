@@ -1580,21 +1580,28 @@
       "hint": {
         "record": "点按类型，为 {{team}} 记录一次轻微违规。",
         "chooseTeam": "点按队伍开始记录。",
-        "view": "点按队伍查看其记录。"
+        "view": "点按队伍查看其记录。",
+        "recordMajor": "点按类型，为 {{team}} 记录一次重大违规。",
+        "inspection": "此处的检查为只读。"
       },
       "bar": {
         "recorded": "已为 {{team}} 记录 {{type}}。",
         "undo": "撤销",
-        "major": "已记录重大违规：{{type}}，{{team}}。",
+        "major": "{{type}}，{{team}}。",
         "addNote": "添加备注",
         "already": "已经记为重大违规。",
         "error": "未保存：{{what}}（{{reason}}）。",
         "retry": "重试",
-        "questionLine": "重大违规交由主裁判处理，不影响比分。"
+        "questionLine": "重大违规交由主裁判处理，不影响比分。",
+        "undoFor": "撤销 {{team}} 的记录",
+        "addNoteFor": "为 {{team}} 添加备注",
+        "majorTag": "重大"
       },
       "leave": {
         "prompt": "{{team}} 的 {{type}} 已达 {{count}}/{{threshold}}。要记为重大违规吗？",
-        "stay": "留下"
+        "stay": "留下",
+        "title": "离开 {{match}}？",
+        "titleTeams": "离开？"
       }
     },
     "marker": {
@@ -1646,7 +1653,8 @@
     "escalation": {
       "prompt": "{{team}} 的 {{type}} 已是{{ordinal}}。要记为重大违规吗？",
       "makeMajor": "记为重大违规",
-      "keepMinor": "保持轻微"
+      "keepMinor": "保持轻微",
+      "over": "超出上限 {{n}} 次。"
     },
     "ordinal": "第{{n}}次",
     "inspection": {

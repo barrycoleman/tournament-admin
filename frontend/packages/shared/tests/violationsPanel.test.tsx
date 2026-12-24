@@ -217,7 +217,7 @@ describe("TeamPanel", () => {
     const api = stubApi({ record: vi.fn().mockResolvedValue({ violation: saved, escalation: null }) });
     const { rerender } = render(panel(api, { onFeedback }));
     fireEvent.click(await ready());
-    await waitFor(() => expect(shown(onFeedback)).toContainEqual({ kind: "recorded", entryId: 50, teamLabel: "103C", typeLabel: "Crossing the line" }));
+    await waitFor(() => expect(shown(onFeedback)).toContainEqual({ kind: "recorded", entryId: 50, teamId: 7, teamLabel: "103C", typeLabel: "Crossing the line" }));
     api.listViolations.mockResolvedValue([...TWO_MINORS, saved]);
     rerender(panel(api, { onFeedback, refreshKey: 1 }));
     await waitFor(() => expect(api.listViolations).toHaveBeenCalledTimes(3));
@@ -366,7 +366,7 @@ describe("TeamPanel", () => {
     fireEvent.change(reason, { target: { value: "Unsafe" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(api.record).toHaveBeenCalledWith({ team_id: 7, level: "yellow_card", match_id: 4, note: "Unsafe" });
-    await waitFor(() => expect(shown(onFeedback)).toContainEqual({ kind: "recorded", entryId: 70, teamLabel: "103C", typeLabel: "Yellow card" }));
+    await waitFor(() => expect(shown(onFeedback)).toContainEqual({ kind: "recorded", entryId: 70, teamId: 7, teamLabel: "103C", typeLabel: "Yellow card" }));
   });
 
   it("creates a new type with its threshold and records a minor of it", async () => {

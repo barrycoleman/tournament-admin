@@ -2,7 +2,7 @@ import type { Escalation } from "./types";
 
 export type BarMessage =
   | { kind: "hint" }
-  | { kind: "recorded"; entryId: number; teamLabel: string; typeLabel: string }
+  | { kind: "recorded"; entryId: number; teamId: number; teamLabel: string; typeLabel: string }
   | { kind: "major"; entryId: number; teamId: number; teamLabel: string; typeLabel: string }
   | { kind: "already" }
   | { kind: "error"; what: string; reason: string; retry: () => void };

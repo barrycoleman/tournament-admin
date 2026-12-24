@@ -102,7 +102,7 @@ describe("feedback bar", () => {
     teamLabel: "101",
     escalation: { type_id: 1, type_label: "Pinning", count: 3, threshold: 3 },
   };
-  const recorded = { kind: "recorded", entryId: 7, teamLabel: "202", typeLabel: "Contact" } as const;
+  const recorded = { kind: "recorded", entryId: 7, teamId: 202, teamLabel: "202", typeLabel: "Contact" } as const;
   let state: BarState;
   beforeEach(() => {
     state = barReducer(initialBarState, { type: "ask", question });

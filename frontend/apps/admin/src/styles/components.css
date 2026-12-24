@@ -1846,6 +1846,7 @@
 .violations-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .violations-btn--primary { border-color: var(--color-text); }
 .violations-btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
+.violations-btn--safe { border-color: var(--color-text); }
 .violations-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .violations-error { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius); color: var(--color-danger); background: var(--color-danger-bg); font-weight: 700; }
 .violations-form { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -2010,20 +2011,25 @@
 /* The feedback bar: at the dialog's bottom edge, always the same height. */
 .admin-violations .violations-bar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: var(--violations-bar-h); overflow: hidden;
-  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; justify-content: center;
   padding: var(--space-3) var(--space-5); border-top: 2px solid var(--color-border-strong);
   background: var(--color-bg-elevated); color: var(--color-text); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.08);
 }
-.admin-violations .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Two live regions, always present: the message fills one, the other is empty (no height). */
+.admin-violations .violations-bar__status, .admin-violations .violations-bar__alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+/* Each message is one line, ellipsised; its full text is in its title. */
+.admin-violations .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .admin-violations .violations-bar__question { font-weight: 700; }
 .admin-violations .violations-bar__sub { font-size: var(--text-sm); color: var(--color-text-secondary); }
-.admin-violations .violations-bar__text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.admin-violations .violations-bar__text > .violations-bar__sub { -webkit-line-clamp: 1; }
+.admin-violations .violations-bar__text > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 /* One column: the question's text takes the first line (beside its icon), so its three
    buttons share one line under it and never wrap out of the bar. */
 .admin-violations .violations-workspace--narrow .violations-bar--question .violations-bar__text { flex: 1 1 calc(100% - 3rem); }
 .admin-violations .violations-bar__icon { font-size: var(--text-xl); }
 .admin-violations .violations-bar__btn { flex: none; }
+.admin-violations .violations-bar__btn--quiet { border-color: transparent; background: transparent; text-decoration: underline; }
+.admin-violations .violations-bar__gap { flex: 0 0 2rem; }
+.admin-violations .violations-bar__tag { flex: none; padding: 0 var(--space-2); border: 1px solid currentColor; border-radius: var(--radius); color: var(--color-danger); font-size: var(--text-sm); font-weight: 700; }
 .admin-violations .violations-bar--hint { color: var(--color-text-secondary); }
 .admin-violations .violations-bar--question { border-top: 4px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
 .admin-violations .violations-bar--question .violations-bar__sub { color: var(--color-warning); }
@@ -2037,4 +2043,5 @@
 }
 .admin-violations .violations-leave[open] { display: flex; flex-direction: column; gap: var(--space-4); }
 .admin-violations .violations-leave::backdrop { background: rgb(0 0 0 / 0.45); }
+.admin-violations .violations-leave__title { margin: 0; font-size: var(--text-xl); }
 .admin-violations .violations-leave__text { margin: 0; font-size: var(--text-lg); font-weight: 700; }

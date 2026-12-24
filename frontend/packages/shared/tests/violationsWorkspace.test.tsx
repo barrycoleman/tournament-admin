@@ -170,6 +170,14 @@ function bar() {
   return document.querySelector(".violations-bar") as HTMLElement;
 }
 
+function statusRegion() {
+  return document.querySelector(".violations-bar__status") as HTMLElement;
+}
+
+function alertRegion() {
+  return document.querySelector(".violations-bar__alert") as HTMLElement;
+}
+
 /** A tap, with the reads and writes it starts allowed to answer inside act. */
 async function click(element: HTMLElement) {
   await act(async () => {
@@ -190,7 +198,9 @@ describe("ViolationsWorkspace", () => {
     expect(row("103C")).toHaveAccessibleName("103C Torque Squad, Crossing the line 2/3, note");
     expect(row("104D")).toHaveAccessibleName("104D Byte Force, Yellow card");
     expect(screen.getByText("Coach asked")).toBeInTheDocument();
-    expect(bar()).toHaveTextContent("Tap a team to record.");
+    // The right pane says what to do; the bar stays quiet.
+    expect(screen.getByText("Tap a team to record.")).toHaveClass("violations-workspace__empty");
+    expect(statusRegion()).toBeEmptyDOMElement();
 
     await click(row("104D"));
     expect(row("104D")).toHaveAttribute("aria-pressed", "true");
@@ -240,7 +250,7 @@ describe("ViolationsWorkspace", () => {
     await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 103C."));
     await click(row("101A"));
     await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
-    await click(within(bar()).getByRole("button", { name: "Undo" }));
+    await click(within(bar()).getByRole("button", { name: "Undo for 103C" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith(50));
     expect(api.remove).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(bar()).toHaveTextContent("Tap a type to record a minor for 101A."));
@@ -258,13 +268,14 @@ describe("ViolationsWorkspace", () => {
     await click(row("103C"));
     await tapType(/^Crossing the line 2 of 3$/);
     await waitFor(() => expect(bar()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?"));
-    expect(bar()).toHaveAttribute("role", "alert");
+    expect(alertRegion()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?");
     expect(bar()).toHaveTextContent("A major is for the head referee. It doesn't change scores.");
 
     await click(row("101A"));
     await tapType(/^Crossing the line 0 of 3$/);
     await waitFor(() => expect(bar()).toHaveTextContent("Recorded Crossing the line for 101A."));
-    expect(bar()).toHaveAttribute("role", "status");
+    expect(statusRegion()).toHaveTextContent("Recorded Crossing the line for 101A.");
+    expect(alertRegion()).toBeEmptyDOMElement();
     act(() => {
       vi.advanceTimersByTime(5000);
     });
@@ -281,13 +292,13 @@ describe("ViolationsWorkspace", () => {
     await click(row("103C"));
     await tapType(/^Crossing the line 2 of 3$/);
     await click(await within(bar()).findByRole("button", { name: "Make it a major" }));
-    await waitFor(() => expect(bar()).toHaveTextContent("Major recorded: Crossing the line, 103C."));
+    await waitFor(() => expect(bar()).toHaveTextContent("Major Crossing the line, 103C."));
     expect(api.record).toHaveBeenLastCalledWith({
       team_id: 103, level: "major", type_id: 1, match_id: 4, escalated_from_count: 3,
     });
     // Add note opens the note form for that team.
     await click(row("101A"));
-    await click(within(bar()).getByRole("button", { name: "Add note" }));
+    await click(within(bar()).getByRole("button", { name: "Add note for 103C" }));
     await waitFor(() => expect(row("103C")).toHaveAttribute("aria-pressed", "true"));
     expect(await screen.findByRole("textbox", { name: "Note" })).toBeInTheDocument();
   });
@@ -330,7 +341,7 @@ describe("ViolationsWorkspace", () => {
     // A real modal: the browser blocks the page behind it.
     expect(dialog.tagName).toBe("DIALOG");
     expect(showModal).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole("button", { name: "Make it a major" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Stay" })).toHaveFocus();
     // Escape (the dialog's cancel) is Stay.
     act(() => void dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -372,11 +383,17 @@ describe("ViolationsWorkspace", () => {
     await click(row("103C"));
     await tapType(/^Crossing the line 2 of 3$/);
     await within(bar()).findByRole("button", { name: "Make it a major" });
+    // (c) Undo first, quiet, then a gap, then Keep as minor and Make it a major.
     expect(within(bar()).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Make it a major",
-      "Keep as minor",
       "Undo",
+      "Keep as minor",
+      "Make it a major",
     ]);
+    const undoButton = within(bar()).getByRole("button", { name: "Undo" });
+    expect(undoButton).toHaveClass("violations-bar__btn--quiet");
+    const gap = bar().querySelector(".violations-bar__gap");
+    expect(undoButton.nextElementSibling).toBe(gap);
+    expect(gap?.nextElementSibling).toBe(within(bar()).getByRole("button", { name: "Keep as minor" }));
     const reads = api.listViolations.mock.calls.length;
     await click(within(bar()).getByRole("button", { name: "Undo" }));
     expect(api.remove).toHaveBeenCalledWith(60);
@@ -393,7 +410,8 @@ describe("ViolationsWorkspace", () => {
     await click(row("103C"));
     await tapType(/^Crossing the line 2 of 3$/);
     await waitFor(() => expect(bar()).toHaveTextContent("Not saved: Crossing the line for 103C (no connection)."));
-    expect(bar()).toHaveAttribute("role", "alert");
+    expect(alertRegion()).toHaveTextContent("Not saved: Crossing the line for 103C (no connection).");
+    expect(bar()).toHaveClass("violations-bar--error");
     let answer!: (value: ViolationRecorded) => void;
     api.record.mockReturnValueOnce(new Promise<ViolationRecorded>((resolve) => (answer = resolve)));
     const retry = within(bar()).getByRole("button", { name: "Retry" });
@@ -692,5 +710,144 @@ describe("ViolationsWorkspace", () => {
     });
     expect(row("102B").nextElementSibling).toHaveClass("violations-workspace__panel");
     await screen.findByRole("heading", { level: 2, name: "102B Circuit Breakers" });
+  });
+  it("(a) puts each message in its own live region, and neither region ever changes its role", async () => {
+    const api = stubApi();
+    await workspace(api, { initialTeamId: 103 });
+    const status = statusRegion();
+    const alert = alertRegion();
+    expect(status).toHaveAttribute("role", "status");
+    expect(alert).toHaveAttribute("role", "alert");
+    await tapType(/^Crossing the line 2 of 3$/);
+    await waitFor(() => expect(status).toHaveTextContent("Recorded Crossing the line for 103C."));
+    expect(alert).toBeEmptyDOMElement();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 61, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    await tapType(/^Crossing the line \d of 3$/);
+    await waitFor(() => expect(alert).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?"));
+    expect(status).toBeEmptyDOMElement();
+    expect(statusRegion()).toBe(status);
+    expect(alertRegion()).toBe(alert);
+    expect(status).toHaveAttribute("role", "status");
+    expect(alert).toHaveAttribute("role", "alert");
+  });
+
+  it("(b) names the team on the bar's buttons when it is not the selected one; Add note for selects it", async () => {
+    const api = stubApi();
+    await workspace(api);
+    await click(row("102B"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    await click(screen.getByRole("button", { name: "Major…" }));
+    await tapType(/^Crossing the line 0 of 3$/);
+    await waitFor(() => expect(statusRegion()).toHaveTextContent("Major Crossing the line, 102B."));
+    expect(within(bar()).getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(within(bar()).getByRole("button", { name: "Add note" })).toBeInTheDocument();
+    await click(row("104D"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    expect(within(bar()).getByRole("button", { name: "Undo for 102B" })).toBeInTheDocument();
+    await click(within(bar()).getByRole("button", { name: "Add note for 102B" }));
+    await waitFor(() => expect(row("102B")).toHaveAttribute("aria-pressed", "true"));
+    expect(await screen.findByRole("textbox", { name: "Note" })).toBeInTheDocument();
+  });
+
+  it("(d) starts the question's sub line with how far over the limit the team is", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id, type_id: 2, type_label: "Contact" }),
+      escalation: { type_id: 2, type_label: "Contact", count: 4, threshold: 2 },
+    }));
+    await workspace(api, { initialTeamId: 101 });
+    await tapType(/^Contact 0 of 2$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    const sub = bar().querySelector(".violations-bar__sub") as HTMLElement;
+    expect(sub.textContent).toMatch(/^2 over the limit\. /);
+  });
+
+  it("(e) hints by layout and mode: nothing in landscape, choose a team when narrow, major mode, inspection", async () => {
+    const api = stubApi();
+    api.teamInspection.mockRejectedValue(new Error("offline"));
+    api.inspectionSettings.mockRejectedValue(new Error("offline"));
+    await workspace(api, { width: 1024 });
+    expect(statusRegion()).toBeEmptyDOMElement();
+    expect(screen.getByText("Tap a team to record.")).toHaveClass("violations-workspace__empty");
+    await click(row("101A"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    expect(statusRegion()).toHaveTextContent("Tap a type to record a minor for 101A.");
+    await click(screen.getByRole("button", { name: "Major…" }));
+    expect(statusRegion()).toHaveTextContent("Tap a type to record a major for 101A.");
+    await click(screen.getByRole("button", { name: "Cancel" }));
+    await click(screen.getByRole("button", { name: /^Inspection/ }));
+    await waitFor(() => expect(statusRegion()).toHaveTextContent("Inspection is read-only here."));
+    cleanup();
+    await workspace(stubApi(), { width: 768 });
+    expect(statusRegion()).toHaveTextContent("Tap a team to record.");
+  });
+
+  it("(f) titles the leave dialog, focuses Stay first and hides the bar's own question buttons meanwhile", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    const { ref } = await workspace(api, { source: { ...MATCH, matchLabel: "Q1" } as WorkspaceSource, initialTeamId: 103 });
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    act(() => ref.current?.requestLeave(vi.fn()));
+    const dialog = screen.getByRole("alertdialog", { name: "Leave Q1?" });
+    expect(within(dialog).getByRole("heading", { level: 2, name: "Leave Q1?" })).toHaveAttribute("id", "violations-leave-title");
+    expect(dialog).toHaveAccessibleDescription("Crossing the line for 103C is at 3/3. Make it a major?");
+    const buttons = within(dialog).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Stay", "Keep as minor", "Make it a major"]);
+    expect(buttons[0]).toHaveFocus();
+    expect(buttons[0]).toHaveClass("violations-btn", "violations-btn--safe");
+    expect(within(bar()).queryAllByRole("button")).toHaveLength(0);
+    expect(alertRegion()).toHaveTextContent("3rd Crossing the line for 103C. Make it a major?");
+    await click(buttons[0]);
+    expect(within(bar()).getByRole("button", { name: "Make it a major" })).toBeInTheDocument();
+  });
+
+  it("(f) titles the leave dialog Leave? for the Teams view", async () => {
+    const api = stubApi();
+    api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+      violation: entry({ id: 60, team_id: body.team_id }),
+      escalation: CROSSING_3,
+    }));
+    const source: WorkspaceSource = { kind: "teams", teams: TEAMS, totals: new Map() };
+    const { ref } = await workspace(api, { source, initialTeamId: 103 });
+    await tapType(/^Crossing the line 2 of 3$/);
+    await within(bar()).findByRole("button", { name: "Make it a major" });
+    act(() => ref.current?.requestLeave(vi.fn()));
+    expect(screen.getByRole("alertdialog", { name: "Leave?" })).toBeInTheDocument();
+  });
+
+  it("(g) clamps a long message to one line and keeps the full text in its title", async () => {
+    const label = "A very long violation type label that goes on".padEnd(60, "!");
+    const api = stubApi();
+    api.listTypes.mockResolvedValue([{ ...TYPES[0], label }]);
+    await workspace(api, { initialTeamId: 101 });
+    await click(await screen.findByRole("button", { name: `${label} 0 of 3` }));
+    await waitFor(() => expect(statusRegion()).toHaveTextContent("Recorded"));
+    const text = statusRegion().querySelector(".violations-bar__text") as HTMLElement;
+    expect(text).toHaveAttribute("title", `Recorded ${label} for 101A.`);
+  });
+
+  it("(h) Add note for a team no longer in the list does nothing", async () => {
+    const api = stubApi();
+    const source: WorkspaceSource = { kind: "teams", teams: TEAMS, totals: new Map() };
+    const { update } = await workspace(api, { source });
+    await click(row("102B"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    await click(screen.getByRole("button", { name: "Major…" }));
+    await tapType(/^Crossing the line 0 of 3$/);
+    await waitFor(() => expect(statusRegion()).toHaveTextContent("Major Crossing the line, 102B."));
+    await click(row("104D"));
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    await update({ source: { ...source, teams: TEAMS.filter((team) => team.id !== 102) } });
+    await click(within(bar()).getByRole("button", { name: "Add note for 102B" }));
+    expect(row("104D")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "104D Byte Force" })).toBeInTheDocument();
   });
 });

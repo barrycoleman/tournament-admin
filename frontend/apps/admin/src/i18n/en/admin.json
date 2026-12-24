@@ -1583,21 +1583,28 @@
       "hint": {
         "record": "Tap a type to record a minor for {{team}}.",
         "chooseTeam": "Tap a team to record.",
-        "view": "Tap a team to see its history."
+        "view": "Tap a team to see its history.",
+        "recordMajor": "Tap a type to record a major for {{team}}.",
+        "inspection": "Inspection is read-only here."
       },
       "bar": {
         "recorded": "Recorded {{type}} for {{team}}.",
         "undo": "Undo",
-        "major": "Major recorded: {{type}}, {{team}}.",
+        "major": "{{type}}, {{team}}.",
         "addNote": "Add note",
         "already": "Already made a major.",
         "error": "Not saved: {{what}} ({{reason}}).",
         "retry": "Retry",
-        "questionLine": "A major is for the head referee. It doesn't change scores."
+        "questionLine": "A major is for the head referee. It doesn't change scores.",
+        "undoFor": "Undo for {{team}}",
+        "addNoteFor": "Add note for {{team}}",
+        "majorTag": "Major"
       },
       "leave": {
         "prompt": "{{type}} for {{team}} is at {{count}}/{{threshold}}. Make it a major?",
-        "stay": "Stay"
+        "stay": "Stay",
+        "title": "Leave {{match}}?",
+        "titleTeams": "Leave?"
       }
     },
     "marker": {
@@ -1649,7 +1656,8 @@
     "escalation": {
       "prompt": "{{ordinal}} {{type}} for {{team}}. Make it a major?",
       "makeMajor": "Make it a major",
-      "keepMinor": "Keep as minor"
+      "keepMinor": "Keep as minor",
+      "over": "{{n}} over the limit."
     },
     "ordinal": "{{n}}{{suffix}}",
     "inspection": {
