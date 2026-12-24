@@ -197,7 +197,7 @@ describe("ViolationsWorkspace", () => {
     expect(container.querySelector(".violations-alliance--blue")).not.toBeNull();
     expect(row("103C")).toHaveAccessibleName("103C Torque Squad, Crossing the line 2/3, note");
     expect(row("104D")).toHaveAccessibleName("104D Byte Force, Yellow card");
-    expect(screen.getByText("Coach asked")).toBeInTheDocument();
+    expect(screen.getByText("· Coach asked")).toBeInTheDocument();
     // The right pane says what to do; the bar stays quiet.
     expect(screen.getByText("Tap a team to record.")).toHaveClass("violations-workspace__empty");
     expect(statusRegion()).toBeEmptyDOMElement();
@@ -210,6 +210,18 @@ describe("ViolationsWorkspace", () => {
     expect(container.querySelector(".violations-workspace__panel")).toContainElement(heading);
     await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
     expect(bar()).toHaveTextContent("Tap a type to record a minor for 104D.");
+  });
+
+  it("gives each match row one detail line holding the chips and the note, and keeps it when empty", async () => {
+    const { container } = await workspace(stubApi(), { width: 1024 });
+    const withNote = row("103C");
+    const lines = withNote.querySelectorAll(".violations-team-row__line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].querySelectorAll(".violations-chip")).toHaveLength(1);
+    expect(lines[0].querySelector(".violations-team-row__note")).toHaveTextContent("· Coach asked");
+    const quiet = row("101A").querySelector(".violations-team-row__line") as HTMLElement;
+    expect(quiet.textContent).toBe("\u00A0");
+    expect(container.querySelectorAll(".violations-team-row__line")).toHaveLength(4);
   });
 
   it("puts the panel right after the selected row when narrow", async () => {

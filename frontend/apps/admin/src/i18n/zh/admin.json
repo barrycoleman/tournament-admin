@@ -1658,6 +1658,7 @@
     },
     "ordinal": "第{{n}}次",
     "inspection": {
+      "headerStatus": "检查：{{status}}",
       "off": "本次赛事已关闭检查。",
       "ticked": "已勾选",
       "unticked": "未勾选",

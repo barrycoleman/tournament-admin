@@ -614,10 +614,9 @@ export function TeamPanel({
         ) : null}
       </header>
 
-      {/* Always one line, so a first note never moves the pad. */}
-      <p className="violations-panel__latest-note">
-        {latestNote ? t("violations.panel.latestNote", { text: latestNote.text }) : "\u00A0"}
-      </p>
+      {latestNote ? (
+        <p className="violations-panel__latest-note">{t("violations.panel.latestNote", { text: latestNote.text })}</p>
+      ) : null}
 
       {failed ? (
         <p role="alert" className="violations-error">
@@ -775,6 +774,7 @@ function InspectionView({
           formatTime={formatTime}
           backLabel={backLabel}
           onBack={onBack}
+          compactHeader
         />
       ) : null}
     </div>

@@ -37,6 +37,7 @@ const EN: Record<string, string> = {
   "violations.escalation.keepMinor": "Keep as minor",
   "violations.escalation.over": "{{n}} over the limit.",
   "violations.ordinal": "{{n}}{{suffix}}",
+  "violations.inspection.headerStatus": "Inspection: {{status}}",
   "violations.inspection.off": "Inspection is off.",
   "violations.inspection.ticked": "Ticked",
   "violations.inspection.unticked": "Not ticked",

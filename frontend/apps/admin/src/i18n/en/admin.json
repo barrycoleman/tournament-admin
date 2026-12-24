@@ -1661,6 +1661,7 @@
     },
     "ordinal": "{{n}}{{suffix}}",
     "inspection": {
+      "headerStatus": "Inspection: {{status}}",
       "off": "Inspection is off.",
       "ticked": "Ticked",
       "unticked": "Not ticked",

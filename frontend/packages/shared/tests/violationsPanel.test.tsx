@@ -473,6 +473,25 @@ describe("TeamPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "← 103C" }));
     expect(await ready()).toBeInTheDocument();
   });
+
+  it("heads the inspection view with one row: the back button, then the status; the team is not repeated", async () => {
+    const api = stubApi({
+      teamInspection: vi.fn().mockResolvedValue({ status: "partial", checked_keys: ["a"], notes: "", updated_at: null, updated_by: null }),
+      inspectionSettings: vi.fn().mockResolvedValue({ mode: "custom", game_items: null, items: [{ key: "a", text: "Size" }] }),
+    });
+    const { container } = render(panel(api));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Inspection: Partial ›" }));
+    await screen.findByText("Size");
+    const header = container.querySelector(".violations-inspection-view__header") as HTMLElement;
+    expect(header).not.toBeNull();
+    expect(header.firstElementChild).toHaveTextContent("← 103C");
+    expect(header).toHaveTextContent("Inspection: Partial");
+    expect(container.querySelectorAll(".violations-inspection-view__header")).toHaveLength(1);
+    expect(container.querySelector(".violations-inspection__team")).toBeNull();
+    expect(container.querySelectorAll(".violations-inspection__number")).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: "← 103C" })).toHaveLength(1);
+  });
   it("keeps a team switched to mid-save free of the earlier team's data", async () => {
     const other = { id: 8, number: "101A", name: "Gearheads" };
     const otherEntries = [entry({ id: 20, team_id: 8 })];
@@ -624,12 +643,10 @@ describe("TeamPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "+ New type" })).toHaveFocus());
   });
 
-  it("always keeps the note line and the pad caption, so nothing moves", async () => {
+  it("shows the note line only when the team has a note, and always keeps the pad caption", async () => {
     const { container } = render(panel(stubApi()));
     await ready();
-    const line = container.querySelector(".violations-panel__latest-note");
-    expect(line).not.toBeNull();
-    expect(line?.textContent).toBe("\u00A0");
+    expect(container.querySelector(".violations-panel__latest-note")).toBeNull();
     const caption = container.querySelector(".violations-pad__caption");
     expect(caption?.textContent).toBe("\u00A0");
     cleanup();

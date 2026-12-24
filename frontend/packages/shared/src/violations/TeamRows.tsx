@@ -92,11 +92,11 @@ export function TeamRows({ source, teams, selectedId, onSelect, afterRender, t }
         onClick={() => onSelect(team.id)}
       >
         <span className="violations-team-row__title">{teamTitle(team, t)}</span>
-        <span className="violations-team-row__chips">
+        {/* One detail line, always there (a non-breaking space when empty), so a note never changes the row's shape. */}
+        <span className="violations-team-row__line">
           <ChipList chips={chips} t={t} />
+          {note ? <span className="violations-team-row__note">{`· ${note}`}</span> : chips.length === 0 ? "\u00A0" : null}
         </span>
-        {/* Always one line, so a note never changes the row's shape. */}
-        <span className="violations-team-row__note">{note ?? "\u00A0"}</span>
       </button>
     );
   }
