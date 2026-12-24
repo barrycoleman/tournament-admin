@@ -80,7 +80,7 @@ describe("matchChips", () => {
 
 describe("markerCount", () => {
   it("adds current minors and majors", () => {
-    expect(markerCount({ yellow_cards: 0, majors: 1, current_minors: 2 })).toBe(3);
+    expect(markerCount({ yellow_cards: 0, majors: 1, current_minors: 2, at_limit: false })).toBe(3);
   });
 });
 

@@ -134,8 +134,16 @@ describe("CheckTeams violation markers", () => {
       [12, { team_id: 12, yellow_cards: 1, majors: 0, minors: 0, current_minors: 0, at_limit: false }],
     ]);
     renderCheck({ totals, onViolations: () => {} });
-    expect(screen.getByRole("button", { name: "Violations (2)" })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: "Violations (2)" })).toHaveTextContent("M1·1");
     expect(screen.getByRole("button", { name: "Violations (yellow card)" })).toBeInTheDocument();
+  });
+
+  it("shows a team one call from a major as an at-limit marker inside its button", () => {
+    const totals = new Map([[11, { team_id: 11, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2, at_limit: true }]]);
+    renderCheck({ totals, onViolations: () => {} });
+    const marker = within(team("101A Arrow")).getByRole("button", { name: "Violations (2)" }).querySelector(".violation-marker");
+    expect(marker).toHaveClass("violation-marker--atLimit");
+    expect(marker).toHaveAttribute("aria-label", "2 violations, one from a major");
   });
 
   it("tapping a team's marker opens the violations view with that team; the marker follows the name", () => {

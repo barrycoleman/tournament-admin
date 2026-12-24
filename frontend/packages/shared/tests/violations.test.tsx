@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { InspectionReadOnly, ViolationMarker, createViolationsApi } from "../src/violations";
+import { InspectionReadOnly, ViolationMarker, createViolationsApi, markerLevel } from "../src/violations";
 import { t } from "./violationsT";
 
 afterEach(cleanup);
@@ -9,15 +9,15 @@ const TEAM = { id: 7, number: "101A", name: "Rockets" };
 
 describe("ViolationMarker", () => {
   it("renders nothing for all zeros", () => {
-    const { container } = render(<ViolationMarker summary={{ yellow_cards: 0, majors: 0, current_minors: 0 }} t={t} />);
+    const { container } = render(<ViolationMarker summary={{ yellow_cards: 0, majors: 0, current_minors: 0, at_limit: false }} t={t} />);
     expect(container).toBeEmptyDOMElement();
   });
   it("shows a yellow card glyph when there is a yellow card", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 1, majors: 2, current_minors: 3 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 1, majors: 2, current_minors: 3, at_limit: false }} t={t} />);
     expect(screen.getByLabelText("Yellow card")).toBeInTheDocument();
   });
   it("shows a dot with the count otherwise", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2, at_limit: false }} t={t} />);
     expect(screen.getByLabelText("3 violations")).toBeInTheDocument();
   });
 });
@@ -62,11 +62,80 @@ describe("InspectionReadOnly", () => {
 
 describe("ViolationMarker showCount", () => {
   it("shows the number beside the dot when showCount", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} showCount />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 0, current_minors: 3, at_limit: false }} t={t} showCount />);
     expect(screen.getByLabelText("3 violations")).toHaveTextContent("3");
   });
   it("stays a plain dot without showCount", () => {
-    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2 }} t={t} />);
+    render(<ViolationMarker summary={{ yellow_cards: 0, majors: 1, current_minors: 2, at_limit: false }} t={t} />);
     expect(screen.getByLabelText("3 violations")).toHaveTextContent("");
+  });
+});
+
+describe("markerLevel", () => {
+  const base = { yellow_cards: 0, majors: 0, current_minors: 0, at_limit: false };
+  it("orders card, major, at limit, some, none", () => {
+    expect(markerLevel(base)).toBe("none");
+    expect(markerLevel({ ...base, current_minors: 1 })).toBe("some");
+    expect(markerLevel({ ...base, current_minors: 2, at_limit: true })).toBe("atLimit");
+    expect(markerLevel({ ...base, majors: 1, current_minors: 2, at_limit: true })).toBe("major");
+    expect(markerLevel({ ...base, yellow_cards: 1, majors: 1 })).toBe("card");
+  });
+});
+
+describe("ViolationMarker levels with showCount", () => {
+  const base = { yellow_cards: 0, majors: 0, current_minors: 0, at_limit: false };
+  const marker = (summary: typeof base) => render(<ViolationMarker summary={summary} t={t} showCount />).container.firstElementChild!;
+  it("some: dot and count", () => {
+    const el = marker({ ...base, current_minors: 2 });
+    expect(el).toHaveClass("violation-marker", "violation-marker--some");
+    expect(el).toHaveAttribute("aria-label", "2 violations");
+    expect(el.querySelector(".violation-marker__dot")).not.toBeNull();
+    expect(el).toHaveTextContent("2");
+  });
+  it("atLimit: warning sign and count", () => {
+    const el = marker({ ...base, current_minors: 2, at_limit: true });
+    expect(el).toHaveClass("violation-marker--atLimit");
+    expect(el).toHaveAttribute("aria-label", "2 violations, one from a major");
+    expect(el).toHaveTextContent("⚠2");
+  });
+  it("atLimit with one violation uses the singular name", () => {
+    expect(marker({ ...base, current_minors: 1, at_limit: true })).toHaveAttribute("aria-label", "1 violation, one from a major");
+  });
+  it("major: M and the majors, then the minors when there are any", () => {
+    const only = marker({ ...base, majors: 1 });
+    expect(only).toHaveClass("violation-marker--major");
+    expect(only).toHaveAttribute("aria-label", "1 major, 1 violations");
+    expect(only).toHaveTextContent(/^M1$/);
+    cleanup();
+    const both = marker({ ...base, majors: 2, current_minors: 1 });
+    expect(both).toHaveAttribute("aria-label", "2 majors, 3 violations");
+    expect(both).toHaveTextContent("M2·1");
+  });
+  it("card: the card glyph and the count", () => {
+    const el = marker({ ...base, yellow_cards: 1, majors: 1, current_minors: 1 });
+    expect(el).toHaveClass("violation-marker--card");
+    expect(el).toHaveAttribute("aria-label", "Yellow card, 2 violations");
+    expect(el.querySelector(".violation-marker__card")).not.toBeNull();
+    expect(el).toHaveTextContent("2");
+  });
+  it("card with nothing else has no count", () => {
+    const el = marker({ ...base, yellow_cards: 1 });
+    expect(el).toHaveAttribute("aria-label", "Yellow card");
+    expect(el).toHaveTextContent("");
+  });
+});
+
+describe("ViolationMarker without showCount (field TV)", () => {
+  it("keeps the dot and card DOM unchanged", () => {
+    const base = { yellow_cards: 0, majors: 0, current_minors: 2, at_limit: true };
+    const dot = render(<ViolationMarker summary={base} t={t} />).container;
+    expect(dot.innerHTML).toBe(
+      '<span class="violation-marker violation-marker--dot" role="img" aria-label="2 violations"><span aria-hidden="true" class="violation-marker__dot"></span></span>',
+    );
+    cleanup();
+    const card = render(<ViolationMarker summary={{ ...base, yellow_cards: 1 }} t={t} />).container;
+    expect(card.innerHTML).toBe(
+      '<span class="violation-marker violation-marker--yellow" role="img" aria-label="Yellow card"><span aria-hidden="true" class="violation-marker__card"></span></span>',
+    );
   });
 });

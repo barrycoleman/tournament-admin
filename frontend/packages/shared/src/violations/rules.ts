@@ -56,6 +56,17 @@ export function markerCount(row: MarkerSummary): number {
   return row.current_minors + row.majors;
 }
 
+export type MarkerLevel = "none" | "some" | "atLimit" | "major" | "card";
+
+/** How a team's marker reads: a card, else a major, else one call from a major, else any violation, else nothing. */
+export function markerLevel(s: MarkerSummary): MarkerLevel {
+  if (s.yellow_cards > 0) return "card";
+  if (s.majors > 0) return "major";
+  if (s.at_limit) return "atLimit";
+  if (markerCount(s) > 0) return "some";
+  return "none";
+}
+
 /** Active types, most used first (by the server's `use_count`), then by label. */
 export function orderTypesByUseCount(types: ViolationType[]): ViolationType[] {
   return types

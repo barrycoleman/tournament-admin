@@ -1861,6 +1861,15 @@
 .violation-marker__card { display: inline-block; width: 0.8em; height: 1.1em; border-radius: 2px; background: #f5c400; border: 1px solid #8a6d00; }
 .violation-marker__dot { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--color-warning); border: 1px solid var(--color-text); }
 .violation-marker__count { margin-left: 0.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Markers on the admin's violations pages: pills at four levels, as on the tablet. */
+.admin-violations .violation-marker--some, .admin-violations .violation-marker--atLimit, .admin-violations .violation-marker--major, .admin-violations .violation-marker--card { gap: 0.3em; padding: 0.1em 0.45em; border-radius: 999px; border: 1px solid currentColor; font-size: 0.75em; line-height: 1.2; white-space: nowrap; }
+.admin-violations .violation-marker__count { margin-left: 0; }
+.admin-violations .violation-marker__glyph { font-weight: 700; }
+.admin-violations .violation-marker--some { background: var(--color-warning-bg); color: var(--color-warning); }
+.admin-violations .violation-marker--some .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
+.admin-violations .violation-marker--atLimit { background: var(--color-warning); border-color: var(--color-warning); color: var(--color-bg-elevated); }
+.admin-violations .violation-marker--major { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
+.admin-violations .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-text); border-color: var(--color-border-strong); }
 .violations-inspection { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-inspection__items li { display: flex; gap: var(--space-2); align-items: baseline; }
 .violations-inspection__items li.is-unticked { opacity: 0.75; }

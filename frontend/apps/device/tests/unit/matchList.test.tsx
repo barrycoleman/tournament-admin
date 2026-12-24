@@ -44,4 +44,22 @@ describe("MatchList violation markers", () => {
     expect(button.querySelector(".violation-marker")).toBeNull();
     expect(button).toHaveTextContent(/^Violations$/);
   });
+
+  it("shows each level's own marker class and name beside the team", () => {
+    const levels = new Map<number, TeamTotals>([
+      [11, { team_id: 11, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2, at_limit: true }],
+      [12, { team_id: 12, yellow_cards: 0, majors: 1, minors: 0, current_minors: 0, at_limit: false }],
+      [13, { team_id: 13, yellow_cards: 1, majors: 0, minors: 0, current_minors: 1, at_limit: false }],
+    ]);
+    render(
+      <MatchList matches={[Q1]} status={new Map()} fieldId={5} fieldNames={new Map([[5, "Field 1"]])} teamsById={TEAMS} myDeviceId={1} onOpen={() => {}} totals={levels} onViolations={vi.fn()} />
+    );
+    const markerOf = (n: string) => screen.getByText(n).closest(".match-row__team")?.querySelector(".violation-marker");
+    expect(markerOf("101A")).toHaveClass("violation-marker--atLimit");
+    expect(markerOf("101A")).toHaveAttribute("aria-label", "2 violations, one from a major");
+    expect(markerOf("102B")).toHaveClass("violation-marker--major");
+    expect(markerOf("102B")).toHaveAttribute("aria-label", "1 major, 1 violations");
+    expect(markerOf("103C")).toHaveClass("violation-marker--card");
+    expect(markerOf("103C")).toHaveAttribute("aria-label", "Yellow card, 1 violations");
+  });
 });

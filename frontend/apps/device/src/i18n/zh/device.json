@@ -440,7 +440,16 @@
     "marker": {
       "yellowCard": "黄牌",
       "one": "1 项违规",
-      "many": "{{n}} 项违规"
+      "many": "{{n}} 项违规",
+      "atLimit": {
+        "one": "1 项违规，再一项即为重大违规",
+        "many": "{{n}} 项违规，再一项即为重大违规"
+      },
+      "major": {
+        "one": "1 项重大违规，共 {{n}} 项违规",
+        "many": "{{majors}} 项重大违规，共 {{n}} 项违规"
+      },
+      "cardCount": "黄牌，{{n}} 项违规"
     },
     "sheet": {
       "title": "{{number}} {{name}}",

@@ -488,12 +488,12 @@ describe("ViolationsWorkspace", () => {
     const source: WorkspaceSource = {
       kind: "teams",
       teams: TEAMS,
-      totals: new Map([[103, { team_id: 103, yellow_cards: 0, majors: 1, minors: 4, current_minors: 1 }]]),
+      totals: new Map([[103, { team_id: 103, yellow_cards: 0, majors: 1, minors: 4, current_minors: 1, at_limit: false }]]),
     };
     const api = stubApi();
     await workspace(api, { source });
     expect(screen.getByRole("heading", { level: 2, name: "Teams" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "2 violations" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "1 major, 2 violations" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search teams" }), { target: { value: "torque" } });
     expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(1);
     await click(row("103C"));

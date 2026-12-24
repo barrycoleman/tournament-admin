@@ -117,7 +117,7 @@
 .scorer .check-teams__teams { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .scorer .check-teams__team { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-3); }
 .scorer .check-teams__number { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-.scorer .check-teams__name { color: var(--device-muted); overflow-wrap: anywhere; }
+.scorer .check-teams__name { color: var(--device-muted); min-width: 8rem; overflow-wrap: normal; word-break: normal; }
 .scorer .check-teams__no-show.is-on { background: var(--color-danger); border-color: var(--color-danger); color: #fff; }
 .scorer .check-teams__view { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .scorer .check-teams__view-label { font-size: var(--text-lg); font-weight: 600; margin-inline-end: var(--space-2); }
@@ -125,6 +125,11 @@
 .scorer .check-teams__no-show { grid-column: 3; grid-row: 1; }
 .scorer .check-teams__team .inspection-badge { grid-column: 2; justify-self: start; }
 .scorer .check-teams__field-fail { grid-column: 3; }
+/* Narrow tablets: the No-show and Field fail buttons drop under the name as one group. */
+@media (max-width: 900px) {
+  .scorer .check-teams__team { display: flex; flex-wrap: wrap; }
+  .scorer .check-teams__name { flex: 1 1 8rem; }
+}
 .scorer .field-fail-dialog h3 { margin: 0; font-size: var(--text-xl); }
 .scorer .field-fail-dialog__reason { display: grid; gap: var(--space-2); font-weight: 600; }
 .scorer .field-fail-dialog__reason input { min-height: 48px; font-size: var(--text-lg); }
@@ -531,14 +536,19 @@
 /* Fixed width, so a list of rows lines up whatever the counts; the markers sit by their teams. */
 .match-row__violations { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 9.5rem; width: 9.5rem; }
 .scorer .match-row__team { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
-/* A small pill right after its team number, so the count can't read as part of the next number. */
-.scorer .match-row__team .violation-marker { gap: 0.3em; padding: 0.1em 0.45em; border-radius: 999px; background: var(--color-warning-bg); color: var(--color-warning); border: 1px solid currentColor; font-size: 0.75em; line-height: 1.2; }
-.scorer .match-row__team .violation-marker__count { margin-left: 0; }
-.scorer .match-row__team .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
-.scorer .check-teams__name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+/* Markers on every tablet surface are small pills at four levels, so the count can't read as part of a number. */
+.scorer .violation-marker--some, .scorer .violation-marker--atLimit, .scorer .violation-marker--major, .scorer .violation-marker--card { gap: 0.3em; padding: 0.1em 0.45em; border-radius: 999px; border: 1px solid currentColor; font-size: 0.75em; line-height: 1.2; white-space: nowrap; }
+.scorer .violation-marker__count { margin-left: 0; }
+.scorer .violation-marker__glyph { font-weight: 700; }
+.scorer .violation-marker--some { background: var(--color-warning-bg); color: var(--color-warning); }
+.scorer .violation-marker--some .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
+.scorer .violation-marker--atLimit { background: var(--color-warning); border-color: var(--color-warning); color: var(--color-bg-elevated); }
+.scorer .violation-marker--major { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
+.scorer .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-text); border-color: var(--color-border-strong); }
+.scorer .check-teams__name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 8rem; }
 .scorer .check-teams__violations { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .scorer .scorer-recent-violations { align-self: flex-start; }
-.check-teams__marker { background: none; border: 0; padding: var(--space-2); min-width: 48px; min-height: 48px; cursor: pointer; }
+.check-teams__marker { background: none; border: 1px solid var(--color-border-strong); border-radius: 999px; padding: var(--space-2) var(--space-3); min-width: 48px; min-height: 44px; cursor: pointer; }
 /* Under the top bar, so its offline banner stays in view. */
 .teams-violations { position: fixed; inset: var(--scorer-topbar-height, 65px) 0 0 0; z-index: 9; background: var(--device-bg); overflow-y: auto; }
 .teams-violations__panel { padding: var(--space-4); max-width: 72rem; margin: 0 auto; }
