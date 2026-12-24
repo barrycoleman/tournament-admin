@@ -1869,7 +1869,7 @@
 .admin-violations .violation-marker--some .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
 .admin-violations .violation-marker--atLimit { background: var(--color-warning); border-color: var(--color-warning); color: var(--color-bg-elevated); }
 .admin-violations .violation-marker--major { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
-.admin-violations .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-text); border-color: var(--color-border-strong); }
+.admin-violations .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); }
 .violations-inspection { display: flex; flex-direction: column; gap: var(--space-2); }
 .violations-inspection__items li { display: flex; gap: var(--space-2); align-items: baseline; }
 .violations-inspection__items li.is-unticked { opacity: 0.75; }

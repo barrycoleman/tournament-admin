@@ -36,11 +36,31 @@ export function ViolationMarker({ summary, t, showCount = false }: Props) {
   );
 }
 
+/** The marker's accessible name at its level ("" when there is no marker). */
+export function markerAriaLabel(summary: MarkerSummary, t: ScoresheetTranslate): string {
+  const level = markerLevel(summary);
+  const n = markerCount(summary);
+  switch (level) {
+    case "none":
+      return "";
+    case "card":
+      return n === 0 ? t("violations.marker.yellowCard") : n === 1 ? t("violations.marker.cardCount.one") : t("violations.marker.cardCount.many", { n });
+    case "major":
+      if (summary.majors === 1) return n === 1 ? t("violations.marker.major.one") : t("violations.marker.major.oneMany", { n });
+      return t("violations.marker.major.many", { majors: summary.majors, n });
+    case "atLimit":
+      return n === 1 ? t("violations.marker.atLimit.one") : t("violations.marker.atLimit.many", { n });
+    default:
+      return n === 1 ? t("violations.marker.one") : t("violations.marker.many", { n });
+  }
+}
+
 function CountedMarker({ summary, t }: { summary: MarkerSummary; t: ScoresheetTranslate }) {
   const level = markerLevel(summary);
   if (level === "none") return null;
   const n = markerCount(summary);
   const className = `violation-marker violation-marker--${level}`;
+  const label = markerAriaLabel(summary, t);
   const count = (value: number) => (
     <span aria-hidden="true" className="violation-marker__count">
       {value}
@@ -48,11 +68,7 @@ function CountedMarker({ summary, t }: { summary: MarkerSummary; t: ScoresheetTr
   );
   if (level === "card") {
     return (
-      <span
-        className={className}
-        role="img"
-        aria-label={n > 0 ? t("violations.marker.cardCount", { n }) : t("violations.marker.yellowCard")}
-      >
+      <span className={className} role="img" aria-label={label}>
         <span aria-hidden="true" className="violation-marker__card" />
         {n > 0 ? count(n) : null}
       </span>
@@ -60,15 +76,7 @@ function CountedMarker({ summary, t }: { summary: MarkerSummary; t: ScoresheetTr
   }
   if (level === "major") {
     return (
-      <span
-        className={className}
-        role="img"
-        aria-label={
-          summary.majors === 1
-            ? t("violations.marker.major.one", { n })
-            : t("violations.marker.major.many", { majors: summary.majors, n })
-        }
-      >
+      <span className={className} role="img" aria-label={label}>
         <span aria-hidden="true" className="violation-marker__glyph">M</span>
         {count(summary.majors)}
         {summary.current_minors > 0 ? (
@@ -80,14 +88,6 @@ function CountedMarker({ summary, t }: { summary: MarkerSummary; t: ScoresheetTr
       </span>
     );
   }
-  const label =
-    level === "atLimit"
-      ? n === 1
-        ? t("violations.marker.atLimit.one")
-        : t("violations.marker.atLimit.many", { n })
-      : n === 1
-        ? t("violations.marker.one")
-        : t("violations.marker.many", { n });
   return (
     <span className={className} role="img" aria-label={label}>
       {level === "atLimit" ? (

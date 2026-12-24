@@ -104,8 +104,11 @@ describe("ViolationMarker levels with showCount", () => {
   it("major: M and the majors, then the minors when there are any", () => {
     const only = marker({ ...base, majors: 1 });
     expect(only).toHaveClass("violation-marker--major");
-    expect(only).toHaveAttribute("aria-label", "1 major, 1 violations");
+    expect(only).toHaveAttribute("aria-label", "1 major, 1 violation");
     expect(only).toHaveTextContent(/^M1$/);
+    cleanup();
+    const mixed = marker({ ...base, majors: 1, current_minors: 2 });
+    expect(mixed).toHaveAttribute("aria-label", "1 major, 3 violations");
     cleanup();
     const both = marker({ ...base, majors: 2, current_minors: 1 });
     expect(both).toHaveAttribute("aria-label", "2 majors, 3 violations");
@@ -117,6 +120,9 @@ describe("ViolationMarker levels with showCount", () => {
     expect(el).toHaveAttribute("aria-label", "Yellow card, 2 violations");
     expect(el.querySelector(".violation-marker__card")).not.toBeNull();
     expect(el).toHaveTextContent("2");
+  });
+  it("card with one violation uses the singular name", () => {
+    expect(marker({ ...base, yellow_cards: 1, current_minors: 1 })).toHaveAttribute("aria-label", "Yellow card, 1 violation");
   });
   it("card with nothing else has no count", () => {
     const el = marker({ ...base, yellow_cards: 1 });

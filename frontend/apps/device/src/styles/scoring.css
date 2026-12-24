@@ -122,13 +122,12 @@
 .scorer .check-teams__view { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .scorer .check-teams__view-label { font-size: var(--text-lg); font-weight: 600; margin-inline-end: var(--space-2); }
 /* Inspection at the field: a team that hasn't passed shows its badge; Field fail asks for a reason. */
-.scorer .check-teams__no-show { grid-column: 3; grid-row: 1; }
-.scorer .check-teams__team .inspection-badge { grid-column: 2; justify-self: start; }
-.scorer .check-teams__field-fail { grid-column: 3; }
+.scorer .check-teams__actions { grid-column: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 /* Narrow tablets: the No-show and Field fail buttons drop under the name as one group. */
 @media (max-width: 900px) {
   .scorer .check-teams__team { display: flex; flex-wrap: wrap; }
   .scorer .check-teams__name { flex: 1 1 8rem; }
+  .scorer .check-teams__actions { flex: 1 0 100%; justify-content: flex-start; }
 }
 .scorer .field-fail-dialog h3 { margin: 0; font-size: var(--text-xl); }
 .scorer .field-fail-dialog__reason { display: grid; gap: var(--space-2); font-weight: 600; }
@@ -544,7 +543,7 @@
 .scorer .violation-marker--some .violation-marker__dot { width: 0.7em; height: 0.7em; border: 0; background: currentColor; }
 .scorer .violation-marker--atLimit { background: var(--color-warning); border-color: var(--color-warning); color: var(--color-bg-elevated); }
 .scorer .violation-marker--major { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); font-weight: 700; }
-.scorer .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-text); border-color: var(--color-border-strong); }
+.scorer .violation-marker--card { background: var(--color-bg-elevated); color: var(--color-danger); border-color: var(--color-danger); }
 .scorer .check-teams__name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 8rem; }
 .scorer .check-teams__violations { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .scorer .scorer-recent-violations { align-self: flex-start; }

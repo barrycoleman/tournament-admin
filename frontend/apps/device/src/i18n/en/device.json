@@ -446,10 +446,14 @@
         "many": "{{n}} violations, one from a major"
       },
       "major": {
-        "one": "1 major, {{n}} violations",
+        "one": "1 major, 1 violation",
+        "oneMany": "1 major, {{n}} violations",
         "many": "{{majors}} majors, {{n}} violations"
       },
-      "cardCount": "Yellow card, {{n}} violations"
+      "cardCount": {
+        "one": "Yellow card, 1 violation",
+        "many": "Yellow card, {{n}} violations"
+      }
     },
     "sheet": {
       "title": "{{number}} {{name}}",

@@ -58,8 +58,8 @@ describe("MatchList violation markers", () => {
     expect(markerOf("101A")).toHaveClass("violation-marker--atLimit");
     expect(markerOf("101A")).toHaveAttribute("aria-label", "2 violations, one from a major");
     expect(markerOf("102B")).toHaveClass("violation-marker--major");
-    expect(markerOf("102B")).toHaveAttribute("aria-label", "1 major, 1 violations");
+    expect(markerOf("102B")).toHaveAttribute("aria-label", "1 major, 1 violation");
     expect(markerOf("103C")).toHaveClass("violation-marker--card");
-    expect(markerOf("103C")).toHaveAttribute("aria-label", "Yellow card, 1 violations");
+    expect(markerOf("103C")).toHaveAttribute("aria-label", "Yellow card, 1 violation");
   });
 });

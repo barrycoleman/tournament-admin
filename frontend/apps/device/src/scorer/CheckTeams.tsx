@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { InspectionBadge, ViolationMarker, markerCount, type TeamTotals, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
+import { InspectionBadge, ViolationMarker, markerAriaLabel, markerCount, type TeamTotals, type InspectionStatus, type LiveDraftState, type ScoringAlliance, type ScoringTeam } from "@tournament-admin/shared";
 import { violationsLabel } from "./violationsLabel";
 import { Unreachable } from "../deviceApi";
 import { useScorerT, type ScorerView } from "./useTeamworkData";
@@ -114,13 +114,14 @@ export function CheckTeams({
                         <button
                           type="button"
                           className="check-teams__marker"
-                          aria-label={violationsLabel(t, [totals?.get(team.id)])}
+                          aria-label={`${violationsLabel(t, [totals?.get(team.id)])}: ${markerAriaLabel(totals!.get(team.id)!, sharedT)}`}
                           onClick={() => onViolations(team.id)}
                         >
                           <ViolationMarker summary={totals!.get(team.id)!} t={sharedT} showCount />
                         </button>
                       )}
                     </span>
+                    <span className="check-teams__actions">
                     {status && status !== "passed" && <InspectionBadge status={status} t={sharedT} />}
                     {status === "passed" && (
                       <button type="button" className="scorer-button check-teams__field-fail" onClick={() => setFailing(team)}>
@@ -146,6 +147,7 @@ export function CheckTeams({
                     >
                       {t("scorer.noShow")}
                     </button>
+                    </span>
                   </li>
                 );
               })}

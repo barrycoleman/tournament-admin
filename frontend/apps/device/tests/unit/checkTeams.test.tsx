@@ -134,14 +134,15 @@ describe("CheckTeams violation markers", () => {
       [12, { team_id: 12, yellow_cards: 1, majors: 0, minors: 0, current_minors: 0, at_limit: false }],
     ]);
     renderCheck({ totals, onViolations: () => {} });
-    expect(screen.getByRole("button", { name: "Violations (2)" })).toHaveTextContent("M1·1");
-    expect(screen.getByRole("button", { name: "Violations (yellow card)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Violations \(2\)/ })).toHaveTextContent("M1·1");
+    expect(screen.getByRole("button", { name: "Violations (2): 1 major, 2 violations" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Violations (yellow card): Yellow card" })).toBeInTheDocument();
   });
 
   it("shows a team one call from a major as an at-limit marker inside its button", () => {
     const totals = new Map([[11, { team_id: 11, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2, at_limit: true }]]);
     renderCheck({ totals, onViolations: () => {} });
-    const marker = within(team("101A Arrow")).getByRole("button", { name: "Violations (2)" }).querySelector(".violation-marker");
+    const marker = within(team("101A Arrow")).getByRole("button", { name: "Violations (2): 2 violations, one from a major" }).querySelector(".violation-marker");
     expect(marker).toHaveClass("violation-marker--atLimit");
     expect(marker).toHaveAttribute("aria-label", "2 violations, one from a major");
   });
@@ -150,12 +151,22 @@ describe("CheckTeams violation markers", () => {
     const totals = new Map([[13, { team_id: 13, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2, at_limit: false }]]);
     const onViolations = vi.fn();
     renderCheck({ totals, onViolations });
-    const marker = within(team("103C Comet")).getByRole("button", { name: "Violations (2)" });
+    const marker = within(team("103C Comet")).getByRole("button", { name: "Violations (2): 2 violations" });
     const name = within(team("103C Comet")).getByText("Comet");
     expect(name.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(name.parentElement).toBe(marker.parentElement);
     fireEvent.click(marker);
     expect(onViolations).toHaveBeenCalledWith(13);
+  });
+
+  it("keeps the inspection badge or Field fail and No-show in one wrapper so they wrap together", () => {
+    renderCheck({ inspection: statuses() });
+    const row = team("101A Arrow");
+    const wrapper = within(row).getByRole("button", { name: "No-show" }).parentElement!;
+    expect(wrapper).toHaveClass("check-teams__actions");
+    expect(within(wrapper).getByRole("button", { name: "Field fail" })).toBeInTheDocument();
+    const partial = within(team("102B Beacon")).getByRole("button", { name: "No-show" }).parentElement!;
+    expect(partial.querySelector(".inspection-badge")).not.toBeNull();
   });
 
   it("offers the just-submitted match's violations while the link lasts", () => {

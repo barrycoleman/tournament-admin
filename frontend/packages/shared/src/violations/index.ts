@@ -3,7 +3,7 @@ export * from "./api";
 export * from "./order";
 export * from "./rules";
 export * from "./feedback";
-export { ViolationMarker } from "./ViolationMarker";
+export { ViolationMarker, markerAriaLabel } from "./ViolationMarker";
 export { InspectionReadOnly } from "./InspectionReadOnly";
 export { TeamPanel, type TeamPanelProps } from "./TeamPanel";
 export { TypePad } from "./TypePad";
