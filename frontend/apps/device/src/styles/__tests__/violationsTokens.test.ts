@@ -6,6 +6,7 @@ const styles = path.resolve(__dirname, "..");
 const deviceCss = readFileSync(path.join(styles, "device.css"), "utf8");
 const scoringCss = readFileSync(path.join(styles, "scoring.css"), "utf8");
 const adminCss = readFileSync(path.resolve(styles, "../../../admin/src/styles/components.css"), "utf8");
+const adminTokensCss = readFileSync(path.resolve(styles, "../../../admin/src/styles/tokens.css"), "utf8");
 
 function luminance(hex: string): number {
   const channel = (i: number) => {
@@ -54,5 +55,52 @@ describe.each([
       .filter(([, selector, body]) => /violations/.test(selector) && /accent/.test(body))
       .map(([, selector]) => selector.trim());
     expect(offenders).toEqual([]);
+  });
+});
+
+/** Every hex value a custom property takes, split by theme: a declaration is dark when
+ * its rule or an enclosing @media mentions "dark", light otherwise. */
+function themeValues(css: string, name: string): { light: string[]; dark: string[] } {
+  const found = { light: [] as string[], dark: [] as string[] };
+  const stack: string[] = [];
+  let start = 0;
+  const declaration = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`, "g");
+  const scan = (text: string) => {
+    for (const match of text.matchAll(declaration)) {
+      (stack.some((selector) => /dark/.test(selector)) ? found.dark : found.light).push(match[1]);
+    }
+  };
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === "{") {
+      stack.push(css.slice(start, i).split(/[;}]/).pop()!.trim());
+      start = i + 1;
+    } else if (css[i] === "}") {
+      scan(css.slice(start, i));
+      stack.pop();
+      start = i + 1;
+    }
+  }
+  return found;
+}
+
+describe.each([
+  ["device", deviceCss + scoringCss, scoringCss],
+  ["admin", adminTokensCss + adminCss, adminCss],
+])("%s violations error bar", (_name, themeCss, rulesCss) => {
+  it("writes its text in the ink text colour on the solid danger fill", () => {
+    const rule = [...rulesCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, selector]) =>
+      /\.violations-bar--error\s*$/.test(selector.trim()),
+    );
+    expect(rule).toBeDefined();
+    expect(rule![2]).toMatch(/background:\s*var\(--color-danger\)/);
+    expect(rule![2]).toMatch(/(^|[^-])color:\s*var\(--violations-ink-text\)/);
+  });
+
+  it.each(["light", "dark"] as const)("keeps the error text at WCAG 4.5:1 or better on the danger fill (%s)", (theme) => {
+    const fills = themeValues(themeCss, "--color-danger")[theme];
+    const texts = themeValues(themeCss, "--violations-ink-text")[theme];
+    expect(fills.length).toBeGreaterThan(0);
+    expect(texts.length).toBeGreaterThan(0);
+    for (const fill of fills) for (const text of texts) expect(contrast(fill, text)).toBeGreaterThanOrEqual(4.5);
   });
 });

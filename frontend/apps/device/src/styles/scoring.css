@@ -705,7 +705,7 @@
 .scorer .violations-bar--recorded, .scorer .violations-bar--major { background: var(--color-bg-elevated); color: var(--color-text); }
 .scorer .violations-bar--major .violations-bar__tag { border-color: var(--color-danger); color: var(--color-danger); background: transparent; }
 /* An error is the bar's only red fill. */
-.scorer .violations-bar--error { border-top-color: var(--color-danger); background: var(--color-danger); color: #ffffff; font-weight: 600; }
+.scorer .violations-bar--error { border-top-color: var(--color-danger); background: var(--color-danger); color: var(--violations-ink-text); font-weight: 600; }
 
 /* The leave question: a modal dialog in the top layer, its backdrop over the whole screen. */
 .scorer .violations-leave {

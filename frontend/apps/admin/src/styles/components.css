@@ -2051,7 +2051,7 @@
 .admin-violations .violations-bar--recorded, .admin-violations .violations-bar--major { background: var(--color-bg-elevated); color: var(--color-text); }
 .admin-violations .violations-bar--major .violations-bar__tag { border-color: var(--color-danger); color: var(--color-danger); background: transparent; }
 /* An error is the bar's only red fill. */
-.admin-violations .violations-bar--error { border-top-color: var(--color-danger); background: var(--color-danger); color: #ffffff; font-weight: 600; }
+.admin-violations .violations-bar--error { border-top-color: var(--color-danger); background: var(--color-danger); color: var(--violations-ink-text); font-weight: 600; }
 
 /* The leave question: a modal dialog in the top layer, above the admin dialog. */
 .admin-violations .violations-leave {

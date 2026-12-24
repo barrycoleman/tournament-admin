@@ -586,6 +586,44 @@ describe("TeamPanel", () => {
     }
   });
 
+  it("Cancel puts focus back on the control that opened the form", async () => {
+    render(panel(stubApi()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Yellow card…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Yellow card…" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "+ New type" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "+ New type" })).toHaveFocus();
+  });
+
+  it("a successful Save puts focus back on the control that opened the form", async () => {
+    const api = stubApi();
+    render(panel(api));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Coach asked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.addNote).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Note" })).toHaveFocus());
+  });
+
+  it("a successful New type Save puts focus back on the New type tile", async () => {
+    const created: ViolationType = { id: 9, label: "Delay", threshold: 3, source: "custom", archived: false, use_count: 0 };
+    const api = stubApi({
+      createType: vi.fn().mockResolvedValue(created),
+      record: vi.fn().mockResolvedValue({ violation: entry({ id: 81, type_id: 9, type_label: "Delay" }), escalation: null }),
+    });
+    render(panel(api));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "+ New type" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Delay" } });
+    api.listTypes.mockResolvedValue([...TYPES, created]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.record).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "+ New type" })).toHaveFocus());
+  });
+
   it("always keeps the note line and the pad caption, so nothing moves", async () => {
     const { container } = render(panel(stubApi()));
     await ready();

@@ -67,6 +67,7 @@ export function TypePad({ types, counts, majors, mode, busy, onTap, onNewType, t
           <button
             type="button"
             className="violations-type violations-type--new"
+            data-opens="newType"
             aria-hidden={mode === "major" ? true : undefined}
             tabIndex={mode === "major" ? -1 : undefined}
             disabled={busy || mode === "major"}

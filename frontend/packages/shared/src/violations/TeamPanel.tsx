@@ -148,11 +148,15 @@ export function TeamPanel({
   const busyRef = useRef(false);
   const teamLabel = team.number;
   const padSlotRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  // The form closed by its own Cancel or Save: focus goes back to the control that opened it.
+  const [returnFocusTo, setReturnFocusTo] = useState<Form | null>(null);
 
   // A new team starts with a clean panel.
   useEffect(() => {
     setMode("minor");
     setForm(null);
+    setReturnFocusTo(null);
     setView("main");
     setOpenRow(null);
     setEditing(null);
@@ -196,6 +200,17 @@ export function TeamPanel({
     if (!slot || typeof slot.scrollIntoView !== "function") return;
     slot.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
+  /** Closes the open form from its own Cancel or Save; focus returns to its opener. */
+  function closeForm() {
+    if (form !== null) setReturnFocusTo(form);
+    setForm(null);
+  }
+  // A Save leaves the opener disabled while it is in flight: focus waits for it.
+  useLayoutEffect(() => {
+    if (returnFocusTo === null || form !== null || busy) return;
+    setReturnFocusTo(null);
+    panelRef.current?.querySelector<HTMLElement>(`[data-opens="${returnFocusTo}"]`)?.focus();
+  }, [returnFocusTo, form, busy]);
   // Each render hands the current handle to the caller.
   useLayoutEffect(() => {
     if (!backRef) return;
@@ -375,7 +390,7 @@ export function TeamPanel({
   }
 
   function saveYellow(reason: string) {
-    setForm(null);
+    closeForm();
     void attempt(
       whatFor(t("violations.level.yellow_card")),
       entryWrite({ team_id: team.id, level: "yellow_card", match_id: matchId, note: reason.trim() || null }, null),
@@ -383,7 +398,7 @@ export function TeamPanel({
   }
 
   function saveNewType(label: string, threshold: number) {
-    setForm(null);
+    closeForm();
     void attempt(whatFor(label), async () => {
       let type: ViolationType;
       try {
@@ -408,7 +423,7 @@ export function TeamPanel({
   }
 
   function saveNote(text: string) {
-    setForm(null);
+    closeForm();
     void attempt(
       t("violations.feedback.noteWhat", { team: teamLabel }),
       plainWrite(async () => {
@@ -585,7 +600,7 @@ export function TeamPanel({
   }
 
   return (
-    <section className="violations-panel">
+    <section className="violations-panel" ref={panelRef}>
       <header className="violations-panel__header">
         <PanelTitle team={team} t={t} />
         {sessionId !== null ? (
@@ -621,11 +636,11 @@ export function TeamPanel({
           {/* An open form takes the pad's place, in the same box; closing it puts the pad back. */}
           <div className="violations-panel__pad-slot" ref={padSlotRef}>
             {form === "yellow" ? (
-              <YellowCardForm onSave={saveYellow} onCancel={() => setForm(null)} busy={busy} t={t} />
+              <YellowCardForm onSave={saveYellow} onCancel={closeForm} busy={busy} t={t} />
             ) : form === "newType" ? (
-              <NewTypeForm onSave={saveNewType} onCancel={() => setForm(null)} busy={busy} t={t} />
+              <NewTypeForm onSave={saveNewType} onCancel={closeForm} busy={busy} t={t} />
             ) : form === "note" ? (
-              <NoteForm initial="" onSave={saveNote} onCancel={() => setForm(null)} busy={busy} t={t} />
+              <NoteForm initial="" onSave={saveNote} onCancel={closeForm} busy={busy} t={t} />
             ) : (
               <TypePad
                 types={ordered}
@@ -702,6 +717,7 @@ function SecondaryButton({
     <button
       type="button"
       className={`violations-btn violations-secondary__btn${tone ? ` violations-secondary__btn--${tone}` : ""}`}
+      data-opens={form}
       aria-expanded={current === form}
       disabled={busy}
       onClick={() => onOpen(current === form ? null : form)}
