@@ -562,11 +562,13 @@
  * tokens and the bar fixed to the viewport. A change to the shared workspace's
  * markup or class names needs both blocks. */
 /* The bar at rest is one line; the question is taller and is drawn upward over the
- * content, so the content's bottom padding stays the resting bar's height. */
+ * content. The content's bottom padding is the question's height plus a gap in every
+ * state, so even the last team's pad can scroll clear of the question; padding at the
+ * end of the scroll never moves the content above it. */
 .scorer { --violations-bar-h: 3.75rem; --violations-question-h: 8.5rem; }
 /* One column: the question's buttons go under its text. */
 .scorer .violations-workspace--narrow { --violations-question-h: 10rem; }
-.scorer .violations-workspace { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--violations-bar-h); text-align: left; }
+.scorer .violations-workspace { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: calc(var(--violations-question-h) + var(--space-3)); text-align: left; }
 /* A scorer's view has no bar, so no room is kept for one. */
 .scorer .violations-workspace--readonly { padding-bottom: 0; }
 /* Selecting a team or the question opening scrolls the pad (or the form in its place)

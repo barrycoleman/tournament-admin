@@ -6,6 +6,8 @@ export interface TeamViolations {
   /** The team's entries, saved and optimistic; undefined until the first read. */
   entries: ViolationEntry[] | undefined;
   notes: TeamNote[] | undefined;
+  /** The team the entries and notes were read for; null until the current team's first read answers. */
+  loadedFor: number | null;
   /** The last read failed and nothing has loaded since. */
   loadFailed: boolean;
   /** Shows an entry before the server has it; give it a negative id. */
@@ -25,6 +27,7 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
   const [pending, setPendingState] = useState<ViolationEntry[]>([]);
   const [notes, setNotes] = useState<TeamNote[] | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<number | null>(null);
   const pendingRef = useRef<ViolationEntry[]>([]);
   const staleRef = useRef(false);
   const seqRef = useRef(0);
@@ -44,6 +47,7 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
       const [entries, teamNotes] = await Promise.all([api.listViolations({ team_id: id }), api.listNotes(id)]);
       if (seq !== seqRef.current || id !== teamRef.current) return;
       setNotes(teamNotes);
+      setLoadedFor(id);
       setLoadFailed(false);
       if (pendingRef.current.length > 0) {
         staleRef.current = true;
@@ -62,6 +66,7 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
     setPendingState([]);
     setSaved(undefined);
     setNotes(undefined);
+    setLoadedFor(null);
     setLoadFailed(false);
     void reload();
   }, [reload, teamId]);
@@ -111,5 +116,5 @@ export function useTeamViolations(api: ViolationsApi, teamId: number): TeamViola
     return [...saved, ...pending.filter((p) => !ids.has(p.id))].filter((e) => e.team_id === teamId);
   }, [saved, pending, teamId]);
 
-  return { entries, notes, loadFailed, addOptimistic, replace, drop, reload };
+  return { entries, notes, loadedFor, loadFailed, addOptimistic, replace, drop, reload };
 }

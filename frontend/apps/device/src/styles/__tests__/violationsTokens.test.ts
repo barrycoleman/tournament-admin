@@ -104,3 +104,21 @@ describe.each([
     for (const fill of fills) for (const text of texts) expect(contrast(fill, text)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe.each([
+  ["device", scoringCss, ".scorer"],
+  ["admin", adminCss, ".admin-violations"],
+])("%s violations workspace padding", (_name, css, scope) => {
+  const body = (selector: string) =>
+    [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, sel]) => sel.trim().split(/\s*,\s*/).includes(selector))?.[2];
+
+  it("keeps room for the question under the content in every state, so the pad can scroll clear of it", () => {
+    const rule = body(`${scope} .violations-workspace`);
+    expect(rule).toBeDefined();
+    expect(rule).toMatch(/padding(-bottom)?:[^;]*calc\(var\(--violations-question-h\) \+ var\(--space-3\)\)/);
+  });
+
+  it("keeps no room for a bar in a read-only view", () => {
+    expect(body(`${scope} .violations-workspace--readonly`)).toMatch(/padding-bottom:\s*0/);
+  });
+});

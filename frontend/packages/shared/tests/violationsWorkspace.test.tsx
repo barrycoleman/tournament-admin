@@ -529,6 +529,28 @@ describe("ViolationsWorkspace", () => {
       await waitFor(() => expect(slotScrolls().length).toBeGreaterThan(before));
     });
 
+    it("a team switch reveals the new team's pad only once its entries have loaded, and once", async () => {
+      const api = stubApi();
+      await workspace(api, { width: 768 });
+      await click(row("103C"));
+      await screen.findByRole("button", { name: /^Crossing the line 2 of 3$/ });
+      await waitFor(() => expect(slotScrolls().length).toBeGreaterThan(0));
+      let answer!: (entries: ViolationEntry[]) => void;
+      api.listViolations.mockImplementationOnce(
+        () => new Promise<ViolationEntry[]>((resolve) => { answer = resolve; }),
+      );
+      scroll.mockClear();
+      await click(row("101A"));
+      expect(slotScrolls()).toHaveLength(0);
+      await act(async () => {
+        answer([]);
+      });
+      await screen.findByRole("button", { name: /^Crossing the line 0 of 3$/ });
+      await waitFor(() => expect(slotScrolls()).toHaveLength(1));
+      await act(async () => {});
+      expect(slotScrolls()).toHaveLength(1);
+    });
+
     it("the question opening scrolls the selected pad's slot into view again", async () => {
       const api = stubApi();
       api.record.mockImplementationOnce(async (body: ViolationCreate) => ({

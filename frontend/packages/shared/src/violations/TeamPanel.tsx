@@ -133,7 +133,7 @@ export function TeamPanel({
   backRef,
   onViewChange,
 }: TeamPanelProps) {
-  const { entries, notes, loadFailed, addOptimistic, replace, drop, reload } = useTeamViolations(api, team.id);
+  const { entries, notes, loadedFor, loadFailed, addOptimistic, replace, drop, reload } = useTeamViolations(api, team.id);
   // The workspace holds the types and the pad order, so the order survives a team switch.
   const ownTypes = useViolationTypes(api, typeState === undefined);
   const { types, order, failed: typesFailed, reload: reloadTypes } = typeState ?? ownTypes;
@@ -441,9 +441,11 @@ export function TeamPanel({
     setConfirmDelete(null);
   }
 
-  // A newly selected team's pad is scrolled clear of the bar once it has rendered
-  // (its entries load first, so the pad's slot may come a render later).
-  const padShown = canRecord && entries !== undefined && notes !== undefined && types !== undefined;
+  // A newly selected team's pad is scrolled clear of the bar once it has rendered. Its
+  // entries load first: right after a switch the panel still holds the earlier team's
+  // data for a render, so the reveal waits for a read made for this team.
+  const padShown =
+    canRecord && loadedFor === team.id && entries !== undefined && notes !== undefined && types !== undefined;
   const revealFor = useRef<number | null>(null);
   useEffect(() => {
     revealFor.current = team.id;

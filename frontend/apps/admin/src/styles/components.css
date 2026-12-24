@@ -1900,7 +1900,9 @@
 .dialog--violations[open] { display: flex; flex-direction: column; }
 .admin-violations {
   /* The bar at rest is one line; the question is taller and is drawn upward over the
-   * content, so the content's bottom padding stays the resting bar's height. */
+   * content. The content's bottom padding is the question's height plus a gap in every
+   * state, so even the last team's pad can scroll clear of the question; padding at the
+   * end of the scroll never moves the content above it. */
   --violations-bar-h: 3.75rem;
   --violations-question-h: 8.5rem;
   --violations-red: #c62f2f;
@@ -1918,7 +1920,7 @@
 .admin-violations .violations-workspace--narrow { --violations-question-h: 10rem; }
 .admin-violations .violations-workspace {
   height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--violations-bar-h);
+  padding: var(--space-5) var(--space-5) calc(var(--violations-question-h) + var(--space-3));
 }
 /* A view that only reads has no bar, so no room is kept for one. */
 .admin-violations .violations-workspace--readonly { padding-bottom: 0; }
