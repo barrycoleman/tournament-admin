@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const styles = path.resolve(__dirname, "..");
 const deviceCss = readFileSync(path.join(styles, "device.css"), "utf8");
+const scoringCss = readFileSync(path.join(styles, "scoring.css"), "utf8");
 const adminCss = readFileSync(path.resolve(styles, "../../../admin/src/styles/components.css"), "utf8");
 
 function luminance(hex: string): number {
@@ -45,6 +46,7 @@ describe.each([
 
 describe.each([
   ["device", deviceCss],
+  ["scoring", scoringCss],
   ["admin", adminCss],
 ])("%s violations rules", (_name, css) => {
   it("never reference an accent colour in a rule whose selector mentions violations", () => {
