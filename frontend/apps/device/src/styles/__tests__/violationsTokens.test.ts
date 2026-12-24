@@ -122,3 +122,15 @@ describe.each([
     expect(body(`${scope} .violations-workspace--readonly`)).toMatch(/padding-bottom:\s*0/);
   });
 });
+
+describe.each([
+  ["device", scoringCss],
+  ["admin", adminCss],
+])("%s match row detail line", (_name, css) => {
+  it("has a fixed height that fits a chip, so the first chip never grows the row", () => {
+    const rule = /\.violations-team-row__line\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/(^|[;\s])height:\s*calc\(1\.6rem \+ 2px\)/);
+    expect(rule![1]).not.toMatch(/min-height/);
+  });
+});

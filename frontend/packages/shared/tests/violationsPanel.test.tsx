@@ -616,6 +616,42 @@ describe("TeamPanel", () => {
     expect(screen.getByRole("button", { name: "+ New type" })).toHaveFocus();
   });
 
+  it("a first note saved from the panel does not add the note line or move the pad", async () => {
+    const saved = { id: 3, team_id: 7, match_id: 4, text: "Coach asked", recorded_by: "Ref One", recorded_at: "2026-12-23T08:00:00Z", updated_at: "2026-12-23T08:00:00Z", can_edit: true };
+    const api = stubApi({ addNote: vi.fn().mockResolvedValue(saved) });
+    const { container } = render(panel(api));
+    await ready();
+    // The pad is rebuilt when the form closes, so compare what sits above it, not the element.
+    const above = () => {
+      const slot = container.querySelector(".violations-panel__pad-slot") as HTMLElement;
+      const out: string[] = [];
+      for (let el = slot.parentElement?.previousElementSibling; el; el = el.previousElementSibling) out.push(el.className);
+      return out;
+    };
+    const before = above();
+    expect(container.querySelector(".violations-panel__latest-note")).toBeNull();
+    api.listNotes.mockResolvedValue([saved]);
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Coach asked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.addNote).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Note" })).toHaveFocus());
+    await act(async () => {});
+    expect(container.querySelector(".violations-panel__latest-note")).toBeNull();
+    expect(above()).toEqual(before);
+  });
+
+  it("keeps the note line, empty, when the only note is deleted", async () => {
+    const note = { id: 3, team_id: 7, match_id: 4, text: "Coach asked", recorded_by: "Ref One", recorded_at: "2026-12-23T08:00:00Z", updated_at: "2026-12-23T08:00:00Z", can_edit: true };
+    const api = stubApi({ listNotes: vi.fn().mockResolvedValue([note]) });
+    const { container, rerender } = render(panel(api));
+    await ready();
+    expect(container.querySelector(".violations-panel__latest-note")).toHaveTextContent("Note: Coach asked");
+    api.listNotes.mockResolvedValue([]);
+    rerender(panel(api, { refreshKey: 1 }));
+    await waitFor(() => expect(container.querySelector(".violations-panel__latest-note")?.textContent).toBe("\u00A0"));
+  });
+
   it("a successful Save puts focus back on the control that opened the form", async () => {
     const api = stubApi();
     render(panel(api));

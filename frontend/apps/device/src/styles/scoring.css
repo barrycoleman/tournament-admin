@@ -616,7 +616,7 @@
   content: ""; position: absolute; right: 0; top: 50%; translate: 0 -50%; border: 0.6rem solid transparent; border-right-color: var(--violations-ink);
 }
 .scorer .violations-team-row__title { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scorer .violations-team-row__line { display: flex; gap: var(--space-1); flex-wrap: nowrap; overflow: hidden; align-items: center; min-height: 1.6rem; min-width: 0; }
+.scorer .violations-team-row__line { display: flex; gap: var(--space-1); flex-wrap: nowrap; overflow: hidden; align-items: center; height: calc(1.6rem + 2px); min-width: 0; }
 .scorer .violations-panel__counts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-height: 48px; color: var(--device-muted); }
 .scorer .violations-team-row__note { flex: 1 1 0; min-width: 0; color: var(--device-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scorer .violations-inspection-view__header { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

@@ -446,6 +446,13 @@ export function TeamPanel({
   // data for a render, so the reveal waits for a read made for this team.
   const padShown =
     canRecord && loadedFor === team.id && entries !== undefined && notes !== undefined && types !== undefined;
+  // Whether the note line is drawn is decided once per team, when its pad first shows, so a note
+  // saved, arriving live or deleted afterwards never moves the pad. A team that had none gets
+  // the line the next time it is selected.
+  const noteLine = useRef<{ teamId: number; show: boolean } | null>(null);
+  if (padShown && noteLine.current?.teamId !== team.id) {
+    noteLine.current = { teamId: team.id, show: sortedNotes.length > 0 };
+  }
   const revealFor = useRef<number | null>(null);
   useEffect(() => {
     revealFor.current = team.id;
@@ -614,8 +621,10 @@ export function TeamPanel({
         ) : null}
       </header>
 
-      {latestNote ? (
-        <p className="violations-panel__latest-note">{t("violations.panel.latestNote", { text: latestNote.text })}</p>
+      {(canRecord ? padShown && noteLine.current?.teamId === team.id && noteLine.current.show : latestNote !== null) ? (
+        <p className="violations-panel__latest-note">
+          {latestNote ? t("violations.panel.latestNote", { text: latestNote.text }) : "\u00A0"}
+        </p>
       ) : null}
 
       {failed ? (
