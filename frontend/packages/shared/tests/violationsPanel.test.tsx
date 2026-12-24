@@ -142,8 +142,23 @@ describe("TeamPanel", () => {
     expect(within(last).queryByText(/\//)).toBeNull();
     const secondary = document.querySelector(".violations-secondary") as HTMLElement;
     expect(within(secondary).queryByText("New type")).toBeNull();
+    expect(last).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(last);
     expect(screen.getByLabelText("Name")).toHaveFocus();
+    expect(last).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the New type tile in the pad in major mode, but unreachable", async () => {
+    render(panel(stubApi()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Major…" }));
+    const tile = document.querySelector(".violations-type--new") as HTMLButtonElement;
+    expect(tile).not.toBeNull();
+    expect(tile).toBeDisabled();
+    expect(tile).toHaveAttribute("aria-hidden", "true");
+    expect(tile.tabIndex).toBe(-1);
+    fireEvent.click(tile);
+    expect(screen.queryByLabelText("Name")).toBeNull();
   });
 
   it("lays the secondary row out as Major, Yellow card, a gap, then Note", async () => {

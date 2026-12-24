@@ -12,11 +12,13 @@ interface Props {
   onTap(type: ViolationType): void;
   /** When given, the pad ends with a quiet "+ New type" tile. */
   onNewType?: () => void;
+  /** Whether the New type form is open (the tile's aria-expanded). */
+  newTypeOpen?: boolean;
   t: ScoresheetTranslate;
 }
 
 /** The referee's big buttons, one per type: label on top, "2 / 3" below. */
-export function TypePad({ types, counts, majors, mode, busy, onTap, onNewType, t }: Props) {
+export function TypePad({ types, counts, majors, mode, busy, onTap, onNewType, newTypeOpen, t }: Props) {
   return (
     <div className={`violations-pad${mode === "major" ? " violations-pad--major" : ""}`}>
       {/* Always rendered so the pad never moves when major mode starts. */}
@@ -67,7 +69,10 @@ export function TypePad({ types, counts, majors, mode, busy, onTap, onNewType, t
           <button
             type="button"
             className="violations-type violations-type--new"
-            disabled={busy}
+            aria-expanded={newTypeOpen ?? false}
+            aria-hidden={mode === "major" ? true : undefined}
+            tabIndex={mode === "major" ? -1 : undefined}
+            disabled={busy || mode === "major"}
             onClick={onNewType}
           >
             {t("violations.pad.newType")}

@@ -582,7 +582,8 @@ export function TeamPanel({
             mode={mode}
             busy={busy}
             onTap={tapType}
-            onNewType={mode === "major" ? undefined : () => setForm(form === "newType" ? null : "newType")}
+            onNewType={() => setForm(form === "newType" ? null : "newType")}
+            newTypeOpen={form === "newType"}
             t={t}
           />
           <div className="violations-row violations-secondary">

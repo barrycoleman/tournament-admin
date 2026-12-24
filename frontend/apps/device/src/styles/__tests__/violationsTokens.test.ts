@@ -42,3 +42,15 @@ describe.each([
     for (const [ink, text] of inkPairs(css)) expect(contrast(ink, text)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe.each([
+  ["device", deviceCss],
+  ["admin", adminCss],
+])("%s violations rules", (_name, css) => {
+  it("never reference an accent colour in a rule whose selector mentions violations", () => {
+    const offenders = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => /violations/.test(selector) && /accent/.test(body))
+      .map(([, selector]) => selector.trim());
+    expect(offenders).toEqual([]);
+  });
+});
