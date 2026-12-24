@@ -1901,11 +1901,13 @@
   --violations-bar-h: 7rem;
   --violations-red: #c62f2f;
   --violations-blue: #2a5bd7;
+  --violations-ink: #1f2328;
+  --violations-ink-text: #ffffff;
   position: relative; flex: 1 1 auto; min-height: 0;
 }
-:root[data-theme="dark"] .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; }
+:root[data-theme="dark"] .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; --violations-ink: #e6e8eb; --violations-ink-text: #15181c; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; }
+  :root:not([data-theme="light"]) .admin-violations { --violations-red: #ff7070; --violations-blue: #8aa8ff; --violations-ink: #e6e8eb; --violations-ink-text: #15181c; }
 }
 .admin-violations__loading { margin: 0; padding: var(--space-5); }
 /* One column: the question's buttons go under its text. */
@@ -1917,14 +1919,14 @@
 .admin-violations .violations-workspace__header { display: flex; align-items: center; gap: var(--space-4); }
 .admin-violations .violations-workspace__title { margin: 0; font-size: var(--text-xl); }
 .admin-violations .violations-btn { font-size: var(--text-base); }
-.admin-violations .violations-btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
+.admin-violations .violations-btn--primary { background: var(--violations-ink); border-color: var(--violations-ink); color: var(--violations-ink-text); }
 .admin-violations .violations-back { border-color: transparent; padding-inline: var(--space-2); }
-.admin-violations .violations-link { min-height: 48px; padding: 0 var(--space-2); border: 0; background: none; color: var(--color-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.admin-violations .violations-link { min-height: 48px; padding: 0 var(--space-2); border: 0; background: none; color: var(--violations-ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .admin-violations .violations-workspace__body { display: flex; flex-direction: column; gap: var(--space-4); }
 .admin-violations .violations-workspace--wide .violations-workspace__body { display: grid; grid-template-columns: minmax(16rem, 2fr) 3fr; align-items: start; }
 .admin-violations .violations-workspace--wide .violations-workspace__teams { position: sticky; top: 0; }
 .admin-violations .violations-workspace__panel { min-width: 0; }
-.admin-violations .violations-workspace--narrow .violations-workspace__panel { margin: 0 0 var(--space-2) var(--space-4); padding-left: var(--space-4); border-left: 4px solid var(--color-accent); }
+.admin-violations .violations-workspace--narrow .violations-workspace__panel { margin: 0 0 var(--space-2) var(--space-4); padding-left: var(--space-4); border-left: 4px solid var(--violations-ink); }
 @media (prefers-reduced-motion: no-preference) {
   .admin-violations .violations-workspace--narrow .violations-workspace__panel { animation: admin-violations-open 160ms ease-out; }
 }
@@ -1947,7 +1949,7 @@
   color: var(--color-text); font: inherit; text-align: left; cursor: pointer;
 }
 .admin-violations .violations-rows--teams .violations-team-row { grid-template-rows: auto; grid-template-columns: 1fr auto; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius); }
-.admin-violations .violations-team-row--selected { background: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg-elevated)); box-shadow: inset 4px 0 0 var(--color-accent); }
+.admin-violations .violations-team-row--selected { background: var(--color-bg-elevated); outline: 3px solid var(--violations-ink); outline-offset: -3px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.18); }
 .admin-violations .violations-workspace--wide .violations-team-row--selected::after {
   content: ""; position: absolute; right: 0; top: 50%; translate: 0 -50%; border: 0.6rem solid transparent; border-right-color: var(--color-accent);
 }
@@ -1975,7 +1977,7 @@
   padding: var(--space-2) var(--space-3); border: 3px solid var(--color-accent); border-radius: var(--radius);
   background: var(--color-accent); color: var(--color-accent-contrast); font: inherit; text-align: center; cursor: pointer;
 }
-.admin-violations .violations-type:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.admin-violations .violations-type:hover { filter: brightness(1.15); }
 .admin-violations .violations-type:disabled { opacity: 0.6; cursor: progress; }
 .admin-violations .violations-type__label { font-weight: 700; overflow-wrap: anywhere; }
 .admin-violations .violations-type__count { font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1984,7 +1986,12 @@
 .admin-violations .violations-pad--major .violations-type,
 .admin-violations .violations-pad--major .violations-type:hover { background: var(--color-danger-bg); border-color: var(--color-danger); color: var(--color-danger); }
 .admin-violations .violations-secondary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.admin-violations .violations-secondary__btn[aria-expanded="true"] { border-color: var(--color-accent); color: var(--color-accent); }
+.admin-violations .violations-secondary__btn[aria-expanded="true"] { border-color: var(--violations-ink); color: var(--violations-ink); }
+.admin-violations .violations-type--new { min-height: 36px; align-self: end; padding: var(--space-2) var(--space-3); background: transparent; color: var(--violations-ink); border: 2px dashed var(--violations-ink); font-weight: 600; }
+.admin-violations .violations-pad--major .violations-type--new { display: none; }
+.admin-violations .violations-secondary__gap { flex: 1 1 var(--space-4); min-width: var(--space-4); }
+.admin-violations .violations-secondary__btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
+.admin-violations .violations-secondary__btn--warning { color: var(--color-warning); border-color: var(--color-warning); }
 .admin-violations .violations-panel__history-title { margin: var(--space-2) 0 0; font-size: var(--text-lg); }
 .admin-violations .violations-history { gap: var(--space-1); }
 .admin-violations .violations-history__row {

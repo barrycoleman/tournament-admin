@@ -67,11 +67,9 @@ export function markerLevel(s: MarkerSummary): MarkerLevel {
   return "none";
 }
 
-/** Active types, most used first (by the server's `use_count`), then by label. */
-export function orderTypesByUseCount(types: ViolationType[]): ViolationType[] {
-  return types
-    .filter((type) => !type.archived)
-    .sort((a, b) => b.use_count - a.use_count || a.label.localeCompare(b.label));
+/** Active types in a fixed order, by ascending id: a type's place never depends on how often it is used. */
+export function orderTypes(types: ViolationType[]): ViolationType[] {
+  return types.filter((type) => !type.archived).sort((a, b) => a.id - b.id);
 }
 
 /** The order held while a sheet is open so a button never moves under a finger:

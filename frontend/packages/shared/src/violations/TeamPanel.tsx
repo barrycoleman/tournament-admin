@@ -575,7 +575,16 @@ export function TeamPanel({
       {canRecord && loaded ? (
         <div className="violations-panel__record">
           {ordered.length === 0 ? <p>{t("violations.sheet.noTypes")}</p> : null}
-          <TypePad types={ordered} counts={counts} majors={majors} mode={mode} busy={busy} onTap={tapType} t={t} />
+          <TypePad
+            types={ordered}
+            counts={counts}
+            majors={majors}
+            mode={mode}
+            busy={busy}
+            onTap={tapType}
+            onNewType={mode === "major" ? undefined : () => setForm(form === "newType" ? null : "newType")}
+            t={t}
+          />
           <div className="violations-row violations-secondary">
             {mode === "major" ? (
               <button type="button" className="violations-btn violations-secondary__btn" onClick={() => setMode("minor")}>
@@ -585,7 +594,7 @@ export function TeamPanel({
               <>
                 <button
                   type="button"
-                  className="violations-btn violations-secondary__btn"
+                  className="violations-btn violations-secondary__btn violations-secondary__btn--danger"
                   disabled={busy}
                   onClick={() => {
                     setForm(null);
@@ -594,8 +603,8 @@ export function TeamPanel({
                 >
                   {t("violations.panel.major")}
                 </button>
-                <SecondaryButton form="yellow" label={t("violations.panel.yellowCard")} current={form} busy={busy} onOpen={setForm} />
-                <SecondaryButton form="newType" label={t("violations.panel.newType")} current={form} busy={busy} onOpen={setForm} />
+                <SecondaryButton form="yellow" label={t("violations.panel.yellowCard")} current={form} busy={busy} onOpen={setForm} tone="warning" />
+                <span className="violations-secondary__gap" aria-hidden="true" />
                 <SecondaryButton form="note" label={t("violations.panel.note")} current={form} busy={busy} onOpen={setForm} />
               </>
             )}
@@ -633,18 +642,19 @@ function PanelTitle({ team, t }: { team: ViolationTeam; t: ScoresheetTranslate }
 }
 
 function SecondaryButton({
-  form, label, current, busy, onOpen,
+  form, label, current, busy, onOpen, tone,
 }: {
   form: Form;
   label: string;
   current: Form | null;
   busy: boolean;
   onOpen: (form: Form | null) => void;
+  tone?: "warning";
 }) {
   return (
     <button
       type="button"
-      className="violations-btn violations-secondary__btn"
+      className={`violations-btn violations-secondary__btn${tone ? ` violations-secondary__btn--${tone}` : ""}`}
       aria-expanded={current === form}
       disabled={busy}
       onClick={() => onOpen(current === form ? null : form)}

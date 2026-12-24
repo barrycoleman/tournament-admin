@@ -1713,14 +1713,15 @@
         "many": "{{count}} / {{threshold}} · {{n}} 次重大"
       },
       "name": "{{label}} {{count}}/{{threshold}}",
-      "majorCaption": "点按类型记为重大违规"
+      "majorCaption": "点按类型记为重大违规",
+      "countOver": "{{count}}(上限 {{threshold}})",
+      "newType": "+ 新类型"
     },
     "panel": {
       "counts": "当前计数",
       "noCounts": "没有需要提醒的违规。",
       "major": "重大违规…",
       "yellowCard": "黄牌…",
-      "newType": "新类型",
       "note": "备注",
       "cancel": "取消",
       "inspection": "检查：{{status}} ›",

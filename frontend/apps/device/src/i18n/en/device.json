@@ -406,14 +406,15 @@
         "many": "{{count}} / {{threshold}} · {{n}} majors"
       },
       "name": "{{label}} {{count}} of {{threshold}}",
-      "majorCaption": "Tap the type for a major"
+      "majorCaption": "Tap the type for a major",
+      "countOver": "{{count}} (limit {{threshold}})",
+      "newType": "+ New type"
     },
     "panel": {
       "counts": "Current counts",
       "noCounts": "No violations to warn about.",
       "major": "Major…",
       "yellowCard": "Yellow card…",
-      "newType": "New type",
       "note": "Note",
       "cancel": "Cancel",
       "inspection": "Inspection: {{status}} ›",

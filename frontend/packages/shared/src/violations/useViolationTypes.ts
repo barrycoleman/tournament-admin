@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ViolationsApi } from "./api";
-import { keepNewOrder, orderTypesByUseCount } from "./rules";
+import { keepNewOrder, orderTypes } from "./rules";
 import type { ViolationType } from "./types";
 
 export interface ViolationTypesState {
@@ -26,7 +26,7 @@ export function useViolationTypes(api: ViolationsApi, enabled = true): Violation
       setTypes(next);
       setFailed(false);
       setOrder((previous) =>
-        (previous === null ? orderTypesByUseCount(next) : keepNewOrder(previous, next)).map((type) => type.id),
+        (previous === null ? orderTypes(next) : keepNewOrder(previous, next)).map((type) => type.id),
       );
     } catch {
       setFailed(true);

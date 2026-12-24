@@ -9,7 +9,7 @@ import {
   markerCount,
   markerSummaryOf,
   matchChips,
-  orderTypesByUseCount,
+  orderTypes,
   rememberKeptMinor,
   summaryAtLimit,
   resetKeptMinors,
@@ -85,14 +85,9 @@ describe("markerCount", () => {
 });
 
 describe("type order", () => {
-  it("orders by use_count, then label, dropping archived", () => {
-    const ordered = orderTypesByUseCount([
-      type(1, "Zed", 3),
-      type(2, "Alpha", 3),
-      type(3, "Top", 5),
-      type(4, "Gone", 9, true),
-    ]);
-    expect(ordered.map((t) => t.id)).toEqual([3, 2, 1]);
+  it("orders by id whatever the use counts, dropping archived", () => {
+    const ordered = orderTypes([type(3, "Zed", 9), type(1, "Top", 0), type(2, "Gone", 7, true), type(4, "Mid", 5)]);
+    expect(ordered.map((t) => t.id)).toEqual([1, 3, 4]);
   });
 
   it("keepNewOrder keeps previous places, drops archived, appends new", () => {

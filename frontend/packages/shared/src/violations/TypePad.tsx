@@ -10,11 +10,13 @@ interface Props {
   mode: "minor" | "major";
   busy: boolean;
   onTap(type: ViolationType): void;
+  /** When given, the pad ends with a quiet "+ New type" tile. */
+  onNewType?: () => void;
   t: ScoresheetTranslate;
 }
 
 /** The referee's big buttons, one per type: label on top, "2 / 3" below. */
-export function TypePad({ types, counts, majors, mode, busy, onTap, t }: Props) {
+export function TypePad({ types, counts, majors, mode, busy, onTap, onNewType, t }: Props) {
   return (
     <div className={`violations-pad${mode === "major" ? " violations-pad--major" : ""}`}>
       {/* Always rendered so the pad never moves when major mode starts. */}
@@ -36,7 +38,9 @@ export function TypePad({ types, counts, majors, mode, busy, onTap, t }: Props) 
                   threshold: type.threshold,
                   n,
                 })
-              : t("violations.pad.count", { count, threshold: type.threshold });
+              : count > type.threshold
+                ? t("violations.pad.countOver", { count, threshold: type.threshold })
+                : t("violations.pad.count", { count, threshold: type.threshold });
           return (
             <button
               key={type.id}
@@ -59,6 +63,16 @@ export function TypePad({ types, counts, majors, mode, busy, onTap, t }: Props) 
             </button>
           );
         })}
+        {onNewType ? (
+          <button
+            type="button"
+            className="violations-type violations-type--new"
+            disabled={busy}
+            onClick={onNewType}
+          >
+            {t("violations.pad.newType")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

@@ -121,7 +121,7 @@ describe("TeamPanel", () => {
     expect(api.listViolations).not.toHaveBeenCalledWith({});
   });
 
-  it("orders the pad by use count and shows the inspection link", async () => {
+  it("orders the pad by id and shows the inspection link", async () => {
     render(panel(stubApi()));
     await ready();
     expect(screen.getAllByTestId("violation-type-button").map((b) => b.getAttribute("aria-label"))).toEqual([
@@ -130,6 +130,42 @@ describe("TeamPanel", () => {
     ]);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("103C Torque Squad");
     expect(screen.getByRole("button", { name: "Inspection: Partial ›" })).toBeInTheDocument();
+  });
+
+  it("ends the pad with a + New type tile and keeps New type out of the secondary row", async () => {
+    render(panel(stubApi()));
+    await ready();
+    const grid = document.querySelector(".violations-pad__grid") as HTMLElement;
+    const last = grid.lastElementChild as HTMLElement;
+    expect(last).toHaveTextContent("+ New type");
+    expect(last).toHaveClass("violations-type--new");
+    expect(within(last).queryByText(/\//)).toBeNull();
+    const secondary = document.querySelector(".violations-secondary") as HTMLElement;
+    expect(within(secondary).queryByText("New type")).toBeNull();
+    fireEvent.click(last);
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("lays the secondary row out as Major, Yellow card, a gap, then Note", async () => {
+    render(panel(stubApi()));
+    await ready();
+    const row = document.querySelector(".violations-secondary") as HTMLElement;
+    expect(Array.from(row.children).map((c) => c.textContent || c.className)).toEqual([
+      "Major…",
+      "Yellow card…",
+      "violations-secondary__gap",
+      "Note",
+    ]);
+    expect(screen.getByRole("button", { name: "Major…" })).toHaveClass("violations-secondary__btn--danger");
+    expect(screen.getByRole("button", { name: "Yellow card…" })).toHaveClass("violations-secondary__btn--warning");
+  });
+
+  it("reads 4 (limit 2) when a type is over its limit", async () => {
+    const four = [1, 2, 3, 4].map((n) =>
+      entry({ id: 40 + n, type_id: 2, type_label: "Contact", recorded_at: `2026-12-23T10:0${n}:00Z` }),
+    );
+    render(panel(stubApi({ listViolations: vi.fn().mockResolvedValue(four) })));
+    expect(await screen.findByText("4 (limit 2)")).toBeInTheDocument();
   });
 
   it("uses the caller's types and pad order without reading the types itself", async () => {
@@ -327,7 +363,7 @@ describe("TeamPanel", () => {
     });
     render(panel(api));
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New type" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ New type" }));
     const name = screen.getByLabelText("Name");
     expect(name).toHaveFocus();
     fireEvent.change(name, { target: { value: "Delay" } });

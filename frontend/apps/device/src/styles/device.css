@@ -5,6 +5,9 @@
   --device-accent: #2f5bd3;
   --device-banner-bg: #fff3cd;
   --device-banner-fg: #5c4400;
+  /* Neutral ink for the violations surfaces (type tiles, selection, links). */
+  --violations-ink: #1f2328;
+  --violations-ink-text: #ffffff;
   /* The scorer body's padding; full-bleed scorer bands cancel it with negative margins. */
   --scorer-pad-x: 1rem;
   --scorer-pad-y: 1.5rem;
@@ -18,6 +21,8 @@
     --device-accent: #8aa8ff;
     --device-banner-bg: #3d3000;
     --device-banner-fg: #ffe08a;
+    --violations-ink: #e6e8eb;
+    --violations-ink-text: #15181c;
   }
 }
 * { box-sizing: border-box; }

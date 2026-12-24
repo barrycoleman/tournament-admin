@@ -1,0 +1,44 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const styles = path.resolve(__dirname, "..");
+const deviceCss = readFileSync(path.join(styles, "device.css"), "utf8");
+const adminCss = readFileSync(path.resolve(styles, "../../../admin/src/styles/components.css"), "utf8");
+
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Every rule body that sets both ink tokens, as [ink, text] pairs. */
+function inkPairs(css: string): [string, string][] {
+  const pairs: [string, string][] = [];
+  for (const [body] of css.matchAll(/\{[^{}]*\}/g)) {
+    const ink = /--violations-ink:\s*(#[0-9a-fA-F]{6})/.exec(body);
+    const text = /--violations-ink-text:\s*(#[0-9a-fA-F]{6})/.exec(body);
+    if (ink && text) pairs.push([ink[1], text[1]]);
+  }
+  return pairs;
+}
+
+describe.each([
+  ["device", deviceCss],
+  ["admin", adminCss],
+])("%s violations ink tokens", (_name, css) => {
+  it("defines a light and a dark pair", () => {
+    expect(inkPairs(css).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps every pair at WCAG 4.5:1 or better", () => {
+    for (const [ink, text] of inkPairs(css)) expect(contrast(ink, text)).toBeGreaterThanOrEqual(4.5);
+  });
+});
