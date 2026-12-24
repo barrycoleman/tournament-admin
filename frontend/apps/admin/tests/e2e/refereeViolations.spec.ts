@@ -74,6 +74,71 @@ test.describe.serial("referee violations on the tablets", () => {
     before.forEach((box, i) => box.forEach((value, j) => expect(Math.abs(value - after[i][j]), `control ${i} edge ${j}`).toBeLessThanOrEqual(1)));
   }
 
+  /** Every pad button's label and its top and bottom edges. */
+  const padEdges = (page: Page) =>
+    page.getByTestId("violation-type-button").evaluateAll((all) =>
+      all.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { name: element.getAttribute("aria-label"), top: box.top, bottom: box.bottom };
+      })
+    );
+
+  /** Checks that every pad button ends at or above `limit` (a bar's top edge). */
+  async function expectPadAbove(page: Page, limit: number, what: string) {
+    const edges = await padEdges(page);
+    expect(edges.length).toBeGreaterThan(0);
+    for (const edge of edges) expect(edge.bottom, `${edge.name} bottom vs ${what}`).toBeLessThanOrEqual(limit);
+  }
+
+  /** The pad's type labels, in the order shown. */
+  const padLabels = (page: Page) => page.locator('[data-testid="violation-type-button"] .violations-type__label').allTextContents();
+
+  /** Deletes every entry of a type for a team, through the API. */
+  async function deleteEntries(request: APIRequestContext, number: string, typeLabel: string) {
+    const types = (await call(request, "get", "/api/violation-types")) as { id: number; label: string }[];
+    const typeId = types.find((type) => type.label === typeLabel)!.id;
+    const entries = (await call(request, "get", `/api/violations?team_id=${teams[number]}&type_id=${typeId}`)) as { id: number }[];
+    for (const entry of entries) await call(request, "delete", `/api/violations/${entry.id}`);
+  }
+
+  /** The WCAG contrast ratio between an element's text colour and the opaque background behind it. */
+  const contrastOf = (target: Locator) =>
+    target.evaluate((element) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      // Any CSS colour (rgb, oklch, color-mix…) to [r, g, b, a] through the canvas.
+      const rgba = (colour: string) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+        return [r, g, b, a / 255];
+      };
+      const layers: number[][] = [];
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const layer = rgba(getComputedStyle(node).backgroundColor);
+        if (layer[3] > 0) layers.push(layer);
+        if (layer[3] >= 1) break;
+      }
+      let background = [255, 255, 255];
+      for (const [r, g, b, a] of layers.reverse()) background = [r * a + background[0] * (1 - a), g * a + background[1] * (1 - a), b * a + background[2] * (1 - a)];
+      const [tr, tg, tb, ta] = rgba(getComputedStyle(element).color);
+      const text = [tr * ta + background[0] * (1 - ta), tg * ta + background[1] * (1 - ta), tb * ta + background[2] * (1 - ta)];
+      const luminance = (c: number[]) => {
+        const [r, g, b] = c.map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return (light + 0.05) / (dark + 0.05);
+    });
+
+  /** The bar's background colour after a message, read for comparison between messages. */
+  let majorBarColour = "";
+
   test.beforeAll(async ({ request, browser }) => {
     server = await startIsolatedServer({ backendPort: 8323, frontendPort: 5384, devicePort: 5385 });
     expect((await request.post(api("/api/event"), { data: { name: "Violations League", password: PASSWORD } })).status()).toBe(201);
@@ -114,19 +179,80 @@ test.describe.serial("referee violations on the tablets", () => {
 
   test.afterAll(() => server?.stop());
 
+  test("a team one call from a major, then a major, shows its own marker on the match list and on check teams", async ({ request }) => {
+    const types = (await call(request, "get", "/api/violation-types")) as { label: string; threshold: number }[];
+    expect(types.find((type) => type.label === "Pinning")!.threshold).toBe(2);
+    const listMarker = () => referee.getByTestId("match-row-Q1").locator(".match-row__team").filter({ hasText: "101A" }).locator(".violation-marker");
+    const checkMarker = () => referee.getByRole("group", { name: "101A Violation Team 101A" }).locator(".violation-marker");
+    const checkTeamsShows = async (level: string) => {
+      await referee.getByTestId("match-row-Q1").click();
+      await expect(referee.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
+      await expect(checkMarker()).toHaveClass(new RegExp(`violation-marker--${level}`));
+      await referee.getByRole("button", { name: "← Matches" }).click();
+      await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
+    };
+
+    // Two Pinning minors for 101A: at the limit, one call from a major.
+    await openMatchView(referee);
+    await teamRow(referee, "101A").click();
+    await referee.getByRole("button", { name: "Pinning 0 of 2" }).click();
+    await expect(bar(referee)).toContainText("Recorded Pinning for 101A.");
+    await referee.getByRole("button", { name: "Pinning 1 of 2" }).click();
+    await expect(bar(referee)).toContainText("2nd Pinning for 101A. Make it a major?");
+    await bar(referee).getByRole("button", { name: "Keep as minor" }).click();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 101A.");
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await expect(listMarker()).toHaveClass(/violation-marker--atLimit/, { timeout: 10_000 });
+    await checkTeamsShows("atLimit");
+
+    // A third, made a major.
+    await openMatchView(referee);
+    await teamRow(referee, "101A").click();
+    await referee.getByRole("button", { name: "Pinning 2 of 2" }).click();
+    await expect(bar(referee)).toContainText("3rd Pinning for 101A. Make it a major?");
+    await bar(referee).getByRole("button", { name: "Make it a major" }).click();
+    await expect(bar(referee).locator(".violations-bar__tag")).toHaveText("Major");
+    await expect(bar(referee)).toContainText("Pinning, 101A.");
+
+    // The major's Add note, after a switch to another team, names 101A and goes back to it.
+    await teamRow(referee, "102B").click();
+    await expect(teamRow(referee, "102B")).toHaveAttribute("aria-pressed", "true");
+    await bar(referee).getByRole("button", { name: "Add note for 101A" }).click();
+    await expect(teamRow(referee, "101A")).toHaveAttribute("aria-pressed", "true");
+    await expect(referee.getByRole("heading", { name: "101A Violation Team 101A" })).toBeVisible();
+    await expect(referee.getByRole("textbox", { name: "Note" })).toBeVisible();
+    await referee.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(referee.getByRole("textbox", { name: "Note" })).toHaveCount(0);
+
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await expect(listMarker()).toHaveClass(/violation-marker--major/, { timeout: 10_000 });
+    await checkTeamsShows("major");
+  });
+
   test("a referee records a minor in three taps, a second team in two, and makes the third a major; nothing moves", async ({}, testInfo) => {
     // Tap 1: Violations on the match row. Tap 2: the team's row. Tap 3: the type.
     await openMatchView(referee);
-    await expect(bar(referee)).toHaveText("Tap a team to record.");
+    // In landscape the rows sit beside the panel: with nothing selected the bar says nothing.
+    await expect(bar(referee)).toHaveText("");
     await teamRow(referee, "103C").click();
     await expect(bar(referee)).toHaveText("Tap a type to record a minor for 103C.");
+    // The bar at rest is one thin line.
+    expect((await bar(referee).boundingBox())!.height).toBeLessThanOrEqual(64);
+    // Every type button's text reads against its fill.
+    for (const button of await referee.getByTestId("violation-type-button").all()) {
+      expect(await contrastOf(button.locator(".violations-type__label")), "type label contrast").toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(button), "type button contrast").toBeGreaterThanOrEqual(4.5);
+    }
+    // The selected row keeps its height when its first minor adds a chip.
+    const rowHeight = (await teamRow(referee, "103C").boundingBox())!.height;
     await tapWithoutMove(
       referee,
       referee.getByRole("button", { name: "Crossing the line 0 of 3" }),
       () => expect(bar(referee)).toContainText("Recorded Crossing the line for 103C.")
     );
-    await expect(referee.getByRole("button", { name: "Crossing the line 1 of 3" })).toBeVisible();
     await expect(teamRow(referee, "103C")).toHaveAccessibleName(/Crossing the line 1\/3/);
+    expect(Math.abs((await teamRow(referee, "103C").boundingBox())!.height - rowHeight), "row height after the first minor").toBeLessThanOrEqual(1);
+    await expect(referee.getByRole("button", { name: "Crossing the line 1 of 3" })).toBeVisible();
     await tapWithoutMove(
       referee,
       referee.getByRole("button", { name: "Crossing the line 1 of 3" }),
@@ -155,8 +281,10 @@ test.describe.serial("referee violations on the tablets", () => {
     await tapWithoutMove(
       referee,
       bar(referee).getByRole("button", { name: "Make it a major" }),
-      () => expect(bar(referee)).toContainText("Major recorded: Crossing the line, 103C.")
+      () => expect(bar(referee)).toContainText("Crossing the line, 103C.")
     );
+    await expect(bar(referee).locator(".violations-bar__tag")).toHaveText("Major");
+    majorBarColour = await bar(referee).evaluate((element) => getComputedStyle(element).backgroundColor);
     await expect(referee.getByRole("button", { name: "Crossing the line 0 of 3" })).toContainText("0 / 3 · 1 major");
     await expect(teamRow(referee, "103C")).toHaveAccessibleName(/Major: Crossing the line/);
   });
@@ -171,8 +299,9 @@ test.describe.serial("referee violations on the tablets", () => {
     await tapWithoutMove(
       referee,
       referee.getByRole("button", { name: "Pinning 0 of 2" }),
-      () => expect(bar(referee)).toContainText("Major recorded: Pinning, 103C.")
+      () => expect(bar(referee)).toContainText("Pinning, 103C.")
     );
+    await expect(bar(referee).locator(".violations-bar__tag")).toHaveText("Major");
     await expect(teamRow(referee, "103C").getByText("Major: Pinning", { exact: true })).toBeVisible();
   });
 
@@ -194,10 +323,19 @@ test.describe.serial("referee violations on the tablets", () => {
     await teamRow(referee, "102B").click();
     const buttons = referee.getByTestId("violation-type-button");
     await expect(buttons).toHaveCount(8);
-    // The panel sits between its own row and the next one.
-    const row = (await teamRow(referee, "102B").boundingBox())!;
-    const panel = (await referee.locator(".violations-workspace__panel").boundingBox())!;
-    const next = (await teamRow(referee, "103C").boundingBox())!;
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 102B.");
+    expect((await bar(referee).boundingBox())!.height).toBeLessThanOrEqual(64);
+    // The panel sits between its own row and the next one (all three read at once, as the pad may be scrolling into view).
+    const [row, panel, next] = await referee.evaluate(() => {
+      const rows = [...document.querySelectorAll(".violations-team-row")];
+      const box = (element: Element) => {
+        const r = element.getBoundingClientRect();
+        return { y: r.y, height: r.height };
+      };
+      const own = rows.find((element) => element.getAttribute("aria-label")?.startsWith("102B "))!;
+      const following = rows.find((element) => element.getAttribute("aria-label")?.startsWith("103C "))!;
+      return [box(own), box(document.querySelector(".violations-workspace__panel")!), box(following)];
+    });
     expect(panel.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
     expect(next.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1);
 
@@ -236,6 +374,28 @@ test.describe.serial("referee violations on the tablets", () => {
     // Undo takes the third minor, and the question, away.
     await bar(referee).getByRole("button", { name: "Undo" }).click();
     await expect(bar(referee)).toHaveText("Tap a type to record a minor for 103C.");
+
+    // The last team: its pad is scrolled clear of the bar, and of the question when one opens.
+    await teamRow(referee, "104D").click();
+    await expect(referee.getByRole("heading", { name: "104D Violation Team 104D" })).toBeVisible();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 104D.");
+    await referee.waitForTimeout(800);
+    await expectPadAbove(referee, (await bar(referee).boundingBox())!.y, "the bar");
+    for (const count of [0, 1, 2]) {
+      const button = referee.getByRole("button", { name: `Damaging the field ${count} of 3` });
+      await expect(button).toBeEnabled();
+      await button.click();
+      if (count < 2) await expect(referee.getByRole("button", { name: `Damaging the field ${count + 1} of 3` })).toBeVisible();
+    }
+    await expect(bar(referee)).toContainText("3rd Damaging the field for 104D. Make it a major?");
+    await referee.waitForTimeout(800);
+    await referee.screenshot({ path: testInfo.outputPath("referee-768-last-team-question.png") });
+    await expectPadAbove(referee, (await bar(referee).boundingBox())!.y, "the question bar");
+    await bar(referee).getByRole("button", { name: "Undo" }).click();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 104D.");
+    // 104D keeps only its note for the field TV test below.
+    await deleteEntries(request, "104D", "Damaging the field");
+    await expect(referee.getByRole("button", { name: "Damaging the field 0 of 3" })).toBeVisible({ timeout: 10_000 });
     await referee.setViewportSize({ width: 1024, height: 768 });
   });
 
@@ -244,12 +404,68 @@ test.describe.serial("referee violations on the tablets", () => {
     await teamRow(referee, "101A").click();
     await referee.getByRole("button", { name: "Pinning 0 of 2" }).click();
     await expect(bar(referee)).toContainText("Not saved: Pinning for 101A (no connection).");
+    // An error does not look like a success.
+    const errorColour = await bar(referee).evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(majorBarColour).not.toBe("");
+    expect(errorColour).not.toBe(majorBarColour);
     await expect(referee.getByRole("button", { name: "Pinning 0 of 2" })).toBeVisible();
     await referee.unroute("**/api/violations");
     await bar(referee).getByRole("button", { name: "Retry" }).click();
     await expect(bar(referee)).toContainText("Recorded Pinning for 101A.");
     await expect(bar(referee)).not.toContainText("Not saved");
     await expect(referee.getByRole("button", { name: "Pinning 1 of 2" })).toBeVisible();
+  });
+
+  test("on a 1024px tablet a form's Save stays above the bar and the question, and a long type label keeps the bar thin", async ({ request }) => {
+    await teamRow(referee, "102B").click();
+    // The last test's confirmation expires first.
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 102B.", { timeout: 10_000 });
+    const save = referee.getByRole("button", { name: "Save", exact: true });
+    await referee.getByRole("button", { name: "Yellow card…" }).click();
+    await expect(save).toBeVisible();
+    await referee.waitForTimeout(600);
+    let saveBox = (await save.boundingBox())!;
+    expect(saveBox.y + saveBox.height, "Save vs the bar").toBeLessThanOrEqual((await bar(referee).boundingBox())!.y);
+    await referee.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(save).toHaveCount(0);
+
+    // With the question open as well.
+    for (const count of [0, 1, 2]) {
+      const button = referee.getByRole("button", { name: `Field element held past the line ${count} of 3` });
+      await expect(button).toBeEnabled();
+      await button.click();
+      if (count < 2) await expect(referee.getByRole("button", { name: `Field element held past the line ${count + 1} of 3` })).toBeVisible();
+    }
+    await expect(bar(referee)).toContainText("3rd Field element held past the line for 102B. Make it a major?");
+    await referee.getByRole("button", { name: "Yellow card…" }).click();
+    await expect(save).toBeVisible();
+    await referee.waitForTimeout(600);
+    saveBox = (await save.boundingBox())!;
+    expect(saveBox.y + saveBox.height, "Save vs the question bar").toBeLessThanOrEqual((await bar(referee).boundingBox())!.y);
+    await referee.getByRole("button", { name: "Cancel", exact: true }).click();
+    await bar(referee).getByRole("button", { name: "Undo" }).click();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 102B.");
+    await deleteEntries(request, "102B", "Field element held past the line");
+    await expect(referee.getByRole("button", { name: "Field element held past the line 0 of 3" })).toBeVisible({ timeout: 10_000 });
+
+    // A 40-character label: the bar's message stays on one thin line.
+    const label = "Robot leaving the field during the match";
+    expect(label).toHaveLength(40);
+    await call(request, "post", "/api/violation-types", { label });
+    // The workspace reads its types once: open the view again to see the new one.
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await openMatchView(referee);
+    await teamRow(referee, "102B").click();
+    const long = referee.getByRole("button", { name: `${label} 0 of 3` });
+    await expect(long).toBeVisible({ timeout: 10_000 });
+    await long.click();
+    await expect(bar(referee)).toContainText(`Recorded ${label} for 102B.`);
+    expect((await bar(referee).boundingBox())!.height).toBeLessThanOrEqual(64);
+    await bar(referee).getByRole("button", { name: "Undo" }).click();
+    await expect(bar(referee)).toHaveText("Tap a type to record a minor for 102B.");
+    // The next test carries on with 101A.
+    await teamRow(referee, "101A").click();
+    await expect(referee.getByRole("heading", { name: "101A Violation Team 101A" })).toBeVisible();
   });
 
   test("the scorer tablet sees the match read-only, with a kept minor in the warning style", async ({}, testInfo) => {
@@ -283,7 +499,9 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
 
     await openMatchView(scorer);
-    await expect(scorer.locator(".violations-bar")).toHaveText("Tap a team to see its history.");
+    // A scorer only reads: there is no bar.
+    await expect(teamRow(scorer, "101A")).toBeVisible();
+    await expect(scorer.locator(".violations-bar")).toHaveCount(0);
     const chip = teamRow(scorer, "101A").locator(".violations-chip--warn");
     await expect(chip).toHaveText("⚠ Crossing the line 3/3", { timeout: 10_000 });
     await teamRow(scorer, "101A").click();
@@ -381,7 +599,8 @@ test.describe.serial("referee violations on the tablets", () => {
     await referee.getByRole("button", { name: "Note", exact: true }).click();
     await referee.getByRole("textbox", { name: "Note" }).fill("Arm loose last match");
     await referee.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(referee.getByText("Note: Arm loose last match")).toBeVisible();
+    // A first note reaches the history at once (the panel's note line is decided when the team is selected).
+    await expect(referee.getByRole("list", { name: "History" }).getByRole("button", { name: /Note · Arm loose last match/ })).toBeVisible();
     await teamsList.getByRole("button", { name: "← Back" }).click();
     await expect(teamsList).toHaveCount(0);
     // The match view underneath is back as it was.
@@ -420,9 +639,41 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByTestId("match-row-Q1")).toBeVisible();
   });
 
-  test("a check teams marker opens the view with that team selected, and back returns to check teams", async () => {
+  test("a check teams marker opens the view with that team selected, and back returns to check teams", async ({}, testInfo) => {
     await referee.getByTestId("match-row-Q1").click();
     await expect(referee.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
+    await referee.waitForTimeout(500);
+    await referee.screenshot({ path: testInfo.outputPath("check-teams-1024.png") });
+    // On a 768px tablet no team name breaks inside a word.
+    await referee.setViewportSize({ width: 768, height: 1024 });
+    await referee.waitForTimeout(500);
+    await referee.screenshot({ path: testInfo.outputPath("check-teams-768.png") });
+    const names = await referee.locator(".check-teams__name-text").evaluateAll((all) =>
+      all.map((element) => {
+        const text = element.textContent ?? "";
+        const words = text.trim().split(/\s+/);
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        // Each word on its own: a word split across two lines has two line tops.
+        const node = element.firstChild!;
+        let at = 0;
+        const splitWords = words.filter((word) => {
+          const start = text.indexOf(word, at);
+          at = start + word.length;
+          range.setStart(node, start);
+          range.setEnd(node, start + word.length);
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
+        });
+        return { text, words: words.length, lines, splitWords };
+      })
+    );
+    expect(names.length).toBe(4);
+    for (const name of names) {
+      expect(name.lines, `${name.text} lines`).toBeLessThanOrEqual(name.words);
+      expect(name.splitWords, `${name.text} split words`).toEqual([]);
+    }
+    await referee.setViewportSize({ width: 1024, height: 768 });
     await referee.getByRole("group", { name: "101A Violation Team 101A" }).getByRole("button", { name: /^Violations/ }).click();
     await expect(referee.getByRole("heading", { name: "101A Violation Team 101A", level: 2 })).toBeVisible();
     await expect(teamRow(referee, "101A")).toHaveAttribute("aria-pressed", "true");
@@ -714,5 +965,29 @@ test.describe.serial("referee violations on the tablets", () => {
     // Q2's red team in Q1's first red slot, its blue team in Q1's first blue slot.
     expect(Math.abs(one[0] - two[0])).toBeLessThanOrEqual(1);
     expect(Math.abs(one[1] - two[2])).toBeLessThanOrEqual(1);
+  });
+
+  test("the pad keeps one fixed order: the same in a second match after entries that would have reordered it by use", async ({ request }) => {
+    const byId = ((await call(request, "get", "/api/violation-types")) as { id: number; label: string }[]).sort((a, b) => a.id - b.id).map((type) => type.label);
+    await openMatchView(referee);
+    await teamRow(referee, "102B").click();
+    await expect(referee.getByTestId("violation-type-button").first()).toBeVisible();
+    const first = await padLabels(referee);
+    expect(first).toEqual(byId);
+    // Two minors for a type nobody has used yet: by use it would move ahead of the unused ones.
+    for (const count of [0, 1]) {
+      const button = referee.getByRole("button", { name: `Entanglement with another robot ${count} of 3` });
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect(referee.getByRole("button", { name: `Entanglement with another robot ${count + 1} of 3` })).toBeVisible();
+    }
+    expect(await padLabels(referee)).toEqual(first);
+    await referee.getByRole("button", { name: "← Matches" }).click();
+    await referee.getByTestId("match-row-Q2").locator("..").getByRole("button", { name: /^Violations/ }).click();
+    await expect(referee.getByRole("heading", { name: "Q2 · Field 1" })).toBeVisible();
+    await teamRow(referee, "102B").click();
+    await expect(referee.getByRole("button", { name: "Entanglement with another robot 2 of 3" })).toBeVisible();
+    expect(await padLabels(referee)).toEqual(first);
+    await referee.getByRole("button", { name: "← Matches" }).click();
   });
 });
