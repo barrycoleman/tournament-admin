@@ -483,13 +483,67 @@ describe("ViolationsWorkspace", () => {
     expect(ref.current?.stepBack()).toBe(false);
   });
 
-  it("gives a scorer no type pad and the history hint", async () => {
-    await workspace(stubApi(), { canRecord: false });
-    expect(bar()).toHaveTextContent("Tap a team to see its history.");
+  it("gives a scorer no type pad, no feedback bar and no room kept for one", async () => {
+    const { container } = await workspace(stubApi(), { canRecord: false });
+    expect(container.firstChild).toHaveClass("violations-workspace--readonly");
+    expect(document.querySelector(".violations-bar")).toBeNull();
+    // The right pane still says what to do.
+    expect(screen.getByText("Tap a team to see its history.")).toBeInTheDocument();
     await click(row("103C"));
     await screen.findByRole("heading", { level: 3, name: "History" });
     expect(screen.queryAllByTestId("violation-type-button")).toHaveLength(0);
-    expect(bar()).toHaveTextContent("Tap a team to see its history.");
+    expect(document.querySelector(".violations-bar")).toBeNull();
+  });
+
+  it("keeps a referee's workspace free of the read-only class", async () => {
+    const { container } = await workspace(stubApi());
+    expect(container.firstChild).not.toHaveClass("violations-workspace--readonly");
+    expect(bar()).not.toBeNull();
+  });
+
+  describe("scrolling the pad clear of the bar", () => {
+    const scroll = vi.fn();
+    let original: typeof Element.prototype.scrollIntoView;
+    beforeEach(() => {
+      scroll.mockReset();
+      original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+    });
+    afterEach(() => {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    });
+    const slotScrolls = () =>
+      scroll.mock.contexts.filter((element) => (element as Element).classList.contains("violations-panel__pad-slot"));
+
+    it("selecting a team scrolls its pad's slot into view, smoothly without reduced motion", async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      await workspace(stubApi(), { width: 768 });
+      await click(row("103C"));
+      await screen.findByRole("button", { name: /^Crossing the line 2 of 3$/ });
+      await waitFor(() => expect(slotScrolls().length).toBeGreaterThan(0));
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+      const before = slotScrolls().length;
+      await click(row("101A"));
+      await screen.findByRole("button", { name: /^Crossing the line 0 of 3$/ });
+      await waitFor(() => expect(slotScrolls().length).toBeGreaterThan(before));
+    });
+
+    it("the question opening scrolls the selected pad's slot into view again", async () => {
+      const api = stubApi();
+      api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
+        violation: entry({ id: 60, team_id: body.team_id }),
+        escalation: CROSSING_3,
+      }));
+      await workspace(api);
+      await click(row("103C"));
+      await screen.findByRole("button", { name: /^Crossing the line 2 of 3$/ });
+      await waitFor(() => expect(slotScrolls().length).toBeGreaterThan(0));
+      const before = slotScrolls().length;
+      await tapType(/^Crossing the line 2 of 3$/);
+      await waitFor(() => expect(alertRegion()).toHaveTextContent("Make it a major?"));
+      expect(slotScrolls().length).toBeGreaterThan(before);
+    });
   });
 
   it("opens with the initial team selected, and selects nothing for a team not in the match", async () => {

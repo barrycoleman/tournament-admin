@@ -561,10 +561,17 @@
  * the same rules for the same markup, with the tablet's touch sizes, the device
  * tokens and the bar fixed to the viewport. A change to the shared workspace's
  * markup or class names needs both blocks. */
-.scorer { --violations-bar-h: 8.5rem; }
+/* The bar at rest is one line; the question is taller and is drawn upward over the
+ * content, so the content's bottom padding stays the resting bar's height. */
+.scorer { --violations-bar-h: 3.75rem; --violations-question-h: 8.5rem; }
 /* One column: the question's buttons go under its text. */
-.scorer .violations-workspace--narrow { --violations-bar-h: 10rem; }
+.scorer .violations-workspace--narrow { --violations-question-h: 10rem; }
 .scorer .violations-workspace { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--violations-bar-h); text-align: left; }
+/* A scorer's view has no bar, so no room is kept for one. */
+.scorer .violations-workspace--readonly { padding-bottom: 0; }
+/* Selecting a team or the question opening scrolls the pad (or the form in its place)
+ * clear of the question, the tallest the bar gets. */
+.scorer .violations-panel__pad-slot { scroll-margin-bottom: calc(var(--violations-question-h) + var(--space-3)); }
 .scorer .violations-workspace__header { display: flex; align-items: center; gap: var(--space-4); }
 .scorer .violations-workspace__title { margin: 0; font-size: var(--text-xl); }
 .scorer .violations-btn {
@@ -659,15 +666,18 @@
 .scorer .violations-history__row--note { border-left: 6px solid var(--color-border-strong); }
 .scorer .violations-history__note { color: var(--device-muted); }
 .scorer .violations-history__actions { margin-top: var(--space-1); }
+/* Save and Cancel at the top right of an inline form, above the keyboard and the bar. */
+.scorer .violations-form__actions { justify-content: flex-end; }
 .scorer .violations-form textarea, .scorer .violations-form input, .scorer .violations-form select {
   font: inherit; font-size: var(--text-lg); padding: var(--space-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg-elevated); color: var(--color-text);
 }
 
-/* The feedback bar: fixed to the bottom of the screen, always the same height. */
+/* The feedback bar: fixed to the bottom of the screen, one line at rest (room for a
+   48px button), the question's height while it asks. */
 .scorer .violations-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: var(--violations-bar-h); overflow: hidden;
   display: flex; flex-direction: column; justify-content: center;
-  padding: var(--space-3) max(var(--space-4), calc((100vw - 72rem) / 2)); border-top: 2px solid var(--color-border-strong);
+  padding: var(--space-1) max(var(--space-4), calc((100vw - 72rem) / 2)); border-top: 2px solid var(--color-border-strong);
   background: var(--color-bg-elevated); color: var(--color-text); font-size: var(--text-lg); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.08);
 }
 /* Two live regions, always present: the message fills one, the other is empty (no height). */
@@ -686,10 +696,16 @@
 .scorer .violations-bar__gap { flex: 0 0 2rem; }
 .scorer .violations-bar__tag { flex: none; padding: 0 var(--space-2); border: 1px solid currentColor; border-radius: var(--radius); color: var(--color-danger); font-size: var(--text-sm); font-weight: 700; }
 .scorer .violations-bar--hint { color: var(--device-muted); }
-.scorer .violations-bar--question { border-top: 4px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
+.scorer .violations-bar--question {
+  height: var(--violations-question-h); padding-block: var(--space-3);
+  border-top: 4px solid var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning);
+}
 .scorer .violations-bar--question .violations-bar__sub { color: var(--color-warning); }
-.scorer .violations-bar--major { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 700; }
-.scorer .violations-bar--error { border-top: 4px solid var(--color-danger); background: var(--color-danger-bg); color: var(--color-danger); font-weight: 600; }
+/* Recorded and major recorded: the neutral surface; a major says so with its red tag. */
+.scorer .violations-bar--recorded, .scorer .violations-bar--major { background: var(--color-bg-elevated); color: var(--color-text); }
+.scorer .violations-bar--major .violations-bar__tag { border-color: var(--color-danger); color: var(--color-danger); background: transparent; }
+/* An error is the bar's only red fill. */
+.scorer .violations-bar--error { border-top-color: var(--color-danger); background: var(--color-danger); color: #ffffff; font-weight: 600; }
 
 /* The leave question: a modal dialog in the top layer, its backdrop over the whole screen. */
 .scorer .violations-leave {

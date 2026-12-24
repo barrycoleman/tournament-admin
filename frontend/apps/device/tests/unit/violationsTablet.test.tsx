@@ -120,7 +120,8 @@ describe("Match list markers and match view", () => {
     expect(await screen.findByText("Crossing the line 2/3")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Red" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Blue" })).toBeInTheDocument();
-    expect(screen.getByText("Tap a team to see its history.")).toBeInTheDocument();
+    // A scorer's view only reads: no feedback bar.
+    expect(document.querySelector(".violations-bar")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^1001 Team 1001/ }));
     await screen.findByRole("heading", { name: "History" });
     expect(screen.queryByTestId("violation-type-button")).not.toBeInTheDocument();

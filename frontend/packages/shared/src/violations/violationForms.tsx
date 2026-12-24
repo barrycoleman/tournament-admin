@@ -1,37 +1,75 @@
 // The team panel's inline forms: yellow card, new type, note, and an entry's edit.
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ScoresheetTranslate } from "../scoresheet";
 import type { ViolationEntry, ViolationLevel, ViolationType } from "./types";
 
-function FormButtons({ canSave, onCancel, t }: { canSave: boolean; onCancel: () => void; t: ScoresheetTranslate }) {
+/** While the form is open, an on-screen keyboard (the visual viewport shrinking) scrolls
+ * the focused field and Save back into the part of the screen still visible. */
+function useKeyboardReveal(formRef: { current: HTMLFormElement | null }) {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const reveal = () => {
+      const form = formRef.current;
+      if (!form) return;
+      const focused = document.activeElement;
+      const targets = [
+        focused instanceof HTMLElement && form.contains(focused) ? focused : null,
+        form.querySelector<HTMLElement>('button[type="submit"]'),
+      ];
+      for (const target of targets) {
+        if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "nearest" });
+      }
+    };
+    viewport.addEventListener("resize", reveal);
+    return () => viewport.removeEventListener("resize", reveal);
+  }, [formRef]);
+}
+
+/** An inline form: Save and Cancel first, at the top right, so they stay above the
+ * on-screen keyboard and the feedback bar; then the fields. */
+function InlineForm({
+  canSave, onSubmit, onCancel, t, children,
+}: {
+  canSave: boolean;
+  onSubmit: () => void;
+  onCancel: () => void;
+  t: ScoresheetTranslate;
+  children: ReactNode;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  useKeyboardReveal(formRef);
   return (
-    <div className="violations-row">
-      <button type="submit" className="violations-btn violations-btn--primary" disabled={!canSave}>
-        {t("violations.form.save")}
-      </button>
-      <button type="button" className="violations-btn" onClick={onCancel}>
-        {t("violations.form.cancel")}
-      </button>
-    </div>
+    <form
+      ref={formRef}
+      className="violations-form"
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        if (canSave) onSubmit();
+      }}
+    >
+      <div className="violations-row violations-form__actions">
+        <button type="submit" className="violations-btn violations-btn--primary" disabled={!canSave}>
+          {t("violations.form.save")}
+        </button>
+        <button type="button" className="violations-btn" onClick={onCancel}>
+          {t("violations.form.cancel")}
+        </button>
+      </div>
+      {children}
+    </form>
   );
 }
 
 export function YellowCardForm({ onSave, onCancel, busy, t }: { onSave: (reason: string) => void; onCancel: () => void; busy: boolean; t: ScoresheetTranslate }) {
   const [reason, setReason] = useState("");
   return (
-    <form
-      className="violations-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy) onSave(reason);
-      }}
-    >
+    <InlineForm canSave={!busy} onSubmit={() => onSave(reason)} onCancel={onCancel} t={t}>
       <label>
         {t("violations.panel.reason")}
         <textarea autoFocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={2} />
       </label>
-      <FormButtons canSave={!busy} onCancel={onCancel} t={t} />
-    </form>
+    </InlineForm>
   );
 }
 
@@ -47,13 +85,7 @@ export function NewTypeForm({ onSave, onCancel, busy, t }: { onSave: (label: str
   const validThreshold = Number.isInteger(value) && value >= MIN_THRESHOLD && value <= MAX_THRESHOLD;
   const canSave = !busy && clean !== "" && validThreshold;
   return (
-    <form
-      className="violations-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSave) onSave(clean, value);
-      }}
-    >
+    <InlineForm canSave={canSave} onSubmit={() => onSave(clean, value)} onCancel={onCancel} t={t}>
       <label>
         {t("violations.panel.typeName")}
         <input autoFocus type="text" value={label} maxLength={60} onChange={(event) => setLabel(event.target.value)} />
@@ -69,8 +101,7 @@ export function NewTypeForm({ onSave, onCancel, busy, t }: { onSave: (label: str
           onChange={(event) => setThreshold(event.target.value)}
         />
       </label>
-      <FormButtons canSave={canSave} onCancel={onCancel} t={t} />
-    </form>
+    </InlineForm>
   );
 }
 
@@ -79,19 +110,12 @@ export function NoteForm({ initial, onSave, onCancel, busy, t }: { initial: stri
   const clean = text.trim();
   const canSave = !busy && clean !== "";
   return (
-    <form
-      className="violations-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSave) onSave(clean);
-      }}
-    >
+    <InlineForm canSave={canSave} onSubmit={() => onSave(clean)} onCancel={onCancel} t={t}>
       <label>
         {t("violations.form.note")}
         <textarea autoFocus value={text} onChange={(event) => setText(event.target.value)} maxLength={1000} rows={3} />
       </label>
-      <FormButtons canSave={canSave} onCancel={onCancel} t={t} />
-    </form>
+    </InlineForm>
   );
 }
 
@@ -110,12 +134,11 @@ export function EditForm({
   const [note, setNote] = useState(entry.note ?? "");
   const canSave = (level === "yellow_card" || typeId !== "") && !busy;
   return (
-    <form
-      className="violations-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSave) onSave({ level, type_id: typeId === "" ? null : Number(typeId), note: note.trim() || null });
-      }}
+    <InlineForm
+      canSave={canSave}
+      onSubmit={() => onSave({ level, type_id: typeId === "" ? null : Number(typeId), note: note.trim() || null })}
+      onCancel={onCancel}
+      t={t}
     >
       <label>
         {t("violations.form.level")}
@@ -142,7 +165,6 @@ export function EditForm({
         {t("violations.form.note")}
         <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} />
       </label>
-      <FormButtons canSave={canSave} onCancel={onCancel} t={t} />
-    </form>
+    </InlineForm>
   );
 }

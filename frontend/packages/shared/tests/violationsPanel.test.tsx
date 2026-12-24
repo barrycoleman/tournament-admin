@@ -6,6 +6,7 @@ import {
   rememberKeptMinor,
   type BarAction,
   type BarMessage,
+  type TeamPanelHandle,
   type TeamNote,
   type ViolationEntry,
   type ViolationType,
@@ -142,10 +143,10 @@ describe("TeamPanel", () => {
     expect(within(last).queryByText(/\//)).toBeNull();
     const secondary = document.querySelector(".violations-secondary") as HTMLElement;
     expect(within(secondary).queryByText("New type")).toBeNull();
-    expect(last).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(last);
     expect(screen.getByLabelText("Name")).toHaveFocus();
-    expect(last).toHaveAttribute("aria-expanded", "true");
+    // The form takes the pad's place, tile included.
+    expect(last).not.toBeInTheDocument();
   });
 
   it("keeps the New type tile in the pad in major mode, but unreachable", async () => {
@@ -417,7 +418,7 @@ describe("TeamPanel", () => {
   });
 
   it("steps back one level at a time through backRef: a form, major mode, the inspection view", async () => {
-    const backRef: { current: (() => boolean) | null } = { current: null };
+    const backRef: { current: TeamPanelHandle | null } = { current: null };
     const api = stubApi({
       teamInspection: vi.fn().mockResolvedValue({ status: "partial", checked_keys: [], notes: "", updated_at: null, updated_by: null }),
       inspectionSettings: vi.fn().mockResolvedValue({ mode: "custom", game_items: null, items: [{ key: "a", text: "Size" }] }),
@@ -426,7 +427,7 @@ describe("TeamPanel", () => {
     const back = () => {
       let stepped = false;
       act(() => {
-        stepped = backRef.current!();
+        stepped = backRef.current!.stepBack();
       });
       return stepped;
     };
@@ -499,6 +500,92 @@ describe("TeamPanel", () => {
     expect(api.listViolations).not.toHaveBeenLastCalledWith({ team_id: 7 });
   });
 
+  it("opens Yellow card… in place of the pad, focused, and Cancel brings the pad back in the same slot", async () => {
+    const { container } = render(panel(stubApi()));
+    await ready();
+    const slot = container.querySelector(".violations-panel__pad-slot") as HTMLElement;
+    expect(slot).not.toBeNull();
+    expect(slot.querySelector(".violations-pad")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Yellow card…" }));
+    expect(container.querySelector(".violations-pad")).toBeNull();
+    expect(screen.queryAllByTestId("violation-type-button")).toHaveLength(0);
+    const form = container.querySelector(".violations-panel__pad-slot .violations-form") as HTMLElement;
+    expect(form).not.toBeNull();
+    expect(screen.getByLabelText("Reason")).toHaveFocus();
+    // Save and Cancel come first, in the actions row at the top of the form.
+    const actions = form.firstElementChild as HTMLElement;
+    expect(actions).toHaveClass("violations-form__actions");
+    expect(within(actions).getByRole("button", { name: "Save" })).toBeInTheDocument();
+    // The secondary row stays where it is.
+    expect(container.querySelector(".violations-secondary")).not.toBeNull();
+    fireEvent.click(within(actions).getByRole("button", { name: "Cancel" }));
+    expect(container.querySelector(".violations-form")).toBeNull();
+    expect(container.querySelector(".violations-panel__pad-slot .violations-pad")).not.toBeNull();
+    expect(crossing()).toBeInTheDocument();
+  });
+
+  it("opens the New type form from the pad's tile in the pad's slot", async () => {
+    const { container } = render(panel(stubApi()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "+ New type" }));
+    expect(container.querySelector(".violations-pad")).toBeNull();
+    expect(container.querySelector(".violations-panel__pad-slot .violations-form")).not.toBeNull();
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "+ New type" })).toBeInTheDocument();
+  });
+
+  it("scrolls the pad's slot into view with revealPad, instantly under reduced motion", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    try {
+      const backRef: { current: TeamPanelHandle | null } = { current: null };
+      render(<TeamPanelWithBack api={stubApi()} backRef={backRef} />);
+      await ready();
+      scroll.mockClear();
+      act(() => backRef.current!.revealPad());
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+      expect(scroll.mock.contexts[0]).toHaveClass("violations-panel__pad-slot");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the focused field and Save in view when the on-screen keyboard resizes the viewport", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    const viewport = new EventTarget();
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      render(panel(stubApi()));
+      await ready();
+      fireEvent.click(screen.getByRole("button", { name: "Note" }));
+      const box = screen.getByLabelText("Note");
+      expect(box).toHaveFocus();
+      scroll.mockClear();
+      act(() => {
+        viewport.dispatchEvent(new Event("resize"));
+      });
+      expect(scroll.mock.contexts).toContain(box);
+      expect(scroll.mock.contexts).toContain(screen.getByRole("button", { name: "Save" }));
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      // Closed, the form stops listening.
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      scroll.mockClear();
+      act(() => {
+        viewport.dispatchEvent(new Event("resize"));
+      });
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("always keeps the note line and the pad caption, so nothing moves", async () => {
     const { container } = render(panel(stubApi()));
     await ready();
@@ -522,7 +609,7 @@ describe("TeamPanel", () => {
   });
 });
 
-function TeamPanelWithBack({ api, backRef }: { api: ReturnType<typeof stubApi>; backRef: { current: (() => boolean) | null } }) {
+function TeamPanelWithBack({ api, backRef }: { api: ReturnType<typeof stubApi>; backRef: { current: TeamPanelHandle | null } }) {
   return (
     <TeamPanel
       team={TEAM}

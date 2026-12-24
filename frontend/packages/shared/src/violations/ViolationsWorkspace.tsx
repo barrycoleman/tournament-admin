@@ -21,7 +21,7 @@ import {
   type Question,
 } from "./feedback";
 import { FeedbackBar } from "./FeedbackBar";
-import { TeamPanel } from "./TeamPanel";
+import { TeamPanel, type TeamPanelHandle } from "./TeamPanel";
 import { TeamRows, teamOf, type WorkspaceSource } from "./TeamRows";
 import type { ViolationTeam } from "./types";
 import { useElementWidth } from "./useElementWidth";
@@ -131,7 +131,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const busyRef = useRef(false);
     const [leaving, setLeaving] = useState<(() => void) | null>(null);
     const focusPanel = useRef(false);
-    const panelBack = useRef<(() => boolean) | null>(null);
+    const panelBack = useRef<TeamPanelHandle | null>(null);
     const [steppedBack, setSteppedBack] = useState(0);
     // The selected panel's mode and inspection view, as it reports them: the hint follows.
     const [panelView, setPanelView] = useState<{ mode: "minor" | "major"; inspection: boolean }>({
@@ -340,7 +340,7 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
       [bar.question],
     );
     const stepBack = useCallback(() => {
-      if (!panelBack.current?.()) return false;
+      if (!panelBack.current?.stepBack()) return false;
       setSteppedBack((n) => n + 1);
       return true;
     }, []);
@@ -349,6 +349,10 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     useEffect(() => {
       if (bar.question === null) setLeaving(null);
     }, [bar.question]);
+    // The question is drawn upward over the content: the selected pad is scrolled clear of it.
+    useEffect(() => {
+      if (bar.question !== null) panelBack.current?.revealPad();
+    }, [bar.question]);
 
     const selectedTeam = selectedId === null ? null : teamOf(teams, selectedId);
     // What the host's live data says about the selected team: when another device's
@@ -356,9 +360,9 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const liveKey = selectedId === null ? undefined : liveKeyOf(source, selectedId);
     // With nothing selected, the wide layout's right pane says what to do, so the bar stays quiet.
     const placeholder = canRecord ? t("violations.workspace.hint.chooseTeam") : t("violations.workspace.hint.view");
+    // A scorer has no bar: the hint is a referee's.
     let hint: string | null;
-    if (!canRecord) hint = t("violations.workspace.hint.view");
-    else if (!selectedTeam) hint = narrow ? placeholder : null;
+    if (!selectedTeam) hint = narrow ? placeholder : null;
     else if (panelView.inspection) hint = t("violations.workspace.hint.inspection");
     else if (panelView.mode === "major") hint = t("violations.workspace.hint.recordMajor", { team: selectedTeam.number });
     else hint = t("violations.workspace.hint.record", { team: selectedTeam.number });
@@ -392,7 +396,10 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
         : t("violations.workspace.teamsTitle");
 
     return (
-      <div ref={rootRef} className={`violations-workspace${layout ? ` violations-workspace--${layout}` : ""}`}>
+      <div
+        ref={rootRef}
+        className={`violations-workspace${layout ? ` violations-workspace--${layout}` : ""}${canRecord ? "" : " violations-workspace--readonly"}`}
+      >
         <header className="violations-workspace__header">
           <button type="button" className="violations-btn violations-back" onClick={() => requestLeave(onBack)}>
             {backLabel}
@@ -422,19 +429,22 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
             </>
           ) : null}
         </div>
-        <FeedbackBar
-          view={view}
-          hint={hint}
-          busy={busy}
-          questionEntryId={bar.question ? questionEntry.current : null}
-          selectedTeamId={selectedId}
-          questionButtonsHidden={leaving !== null && bar.question !== null}
-          t={t}
-          onUndo={undo}
-          onAddNote={addNote}
-          onMakeMajor={(question) => void makeMajor(question)}
-          onKeepMinor={keepMinor}
-        />
+        {/* A scorer's view only reads: it has no messages, so no bar and no room kept for one. */}
+        {canRecord ? (
+          <FeedbackBar
+            view={view}
+            hint={hint}
+            busy={busy}
+            questionEntryId={bar.question ? questionEntry.current : null}
+            selectedTeamId={selectedId}
+            questionButtonsHidden={leaving !== null && bar.question !== null}
+            t={t}
+            onUndo={undo}
+            onAddNote={addNote}
+            onMakeMajor={(question) => void makeMajor(question)}
+            onKeepMinor={keepMinor}
+          />
+        ) : null}
         {leaving && bar.question ? (
           <LeaveDialog
             title={

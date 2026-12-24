@@ -49,15 +49,28 @@ export interface TeamPanelProps {
   /** Types and pad order held by the caller (the workspace), so the order stays fixed
    * across team switches; without it the panel reads and orders the types itself. */
   typeState?: ViolationTypesState;
-  /** Set by the panel to a function that closes its innermost open part (a form, an
-   * open history row, major mode, the inspection view) and returns false when nothing
-   * was open: Esc in the admin's dialog steps back with it. */
-  backRef?: { current: (() => boolean) | null };
+  /** Set by the panel to its handle: Esc in the admin's dialog steps back with it, and the
+   * workspace reveals the pad when its question opens. */
+  backRef?: { current: TeamPanelHandle | null };
   /** Told the panel's mode and whether its inspection view is open, so the workspace's hint can follow. */
   onViewChange?(view: { mode: "minor" | "major"; inspection: boolean }): void;
 }
 
+export interface TeamPanelHandle {
+  /** Closes the innermost open part (a form, an open history row, major mode, the
+   * inspection view); false when nothing was open. */
+  stepBack(): boolean;
+  /** Scrolls the pad (or the form in its place), if needed, clear of the feedback bar. */
+  revealPad(): void;
+}
+
 type Form = "yellow" | "newType" | "note";
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(REDUCED_MOTION).matches;
+}
 
 /** The server's refusal for a new entry with an archived type. */
 const ARCHIVED_DETAIL = "That type is archived.";
@@ -134,6 +147,7 @@ export function TeamPanel({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const teamLabel = team.number;
+  const padSlotRef = useRef<HTMLDivElement>(null);
 
   // A new team starts with a clean panel.
   useEffect(() => {
@@ -176,10 +190,16 @@ export function TeamPanel({
     }
     return false;
   }
-  // Each render hands the current stepBack to the caller.
+  function revealPad() {
+    const slot = padSlotRef.current;
+    // jsdom has no scrolling: there is nothing to reveal.
+    if (!slot || typeof slot.scrollIntoView !== "function") return;
+    slot.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+  // Each render hands the current handle to the caller.
   useLayoutEffect(() => {
     if (!backRef) return;
-    backRef.current = stepBack;
+    backRef.current = { stepBack, revealPad };
     return () => {
       backRef.current = null;
     };
@@ -406,6 +426,19 @@ export function TeamPanel({
     setConfirmDelete(null);
   }
 
+  // A newly selected team's pad is scrolled clear of the bar once it has rendered
+  // (its entries load first, so the pad's slot may come a render later).
+  const padShown = canRecord && entries !== undefined && notes !== undefined && types !== undefined;
+  const revealFor = useRef<number | null>(null);
+  useEffect(() => {
+    revealFor.current = team.id;
+  }, [team.id]);
+  useEffect(() => {
+    if (!padShown || revealFor.current !== team.id) return;
+    revealFor.current = null;
+    revealPad();
+  });
+
   if (view === "inspection" && sessionId !== null) {
     return (
       <section className="violations-panel">
@@ -584,18 +617,28 @@ export function TeamPanel({
 
       {canRecord && loaded ? (
         <div className="violations-panel__record">
-          {ordered.length === 0 ? <p>{t("violations.sheet.noTypes")}</p> : null}
-          <TypePad
-            types={ordered}
-            counts={counts}
-            majors={majors}
-            mode={mode}
-            busy={busy}
-            onTap={tapType}
-            onNewType={() => setForm(form === "newType" ? null : "newType")}
-            newTypeOpen={form === "newType"}
-            t={t}
-          />
+          {ordered.length === 0 && form === null ? <p>{t("violations.sheet.noTypes")}</p> : null}
+          {/* An open form takes the pad's place, in the same box; closing it puts the pad back. */}
+          <div className="violations-panel__pad-slot" ref={padSlotRef}>
+            {form === "yellow" ? (
+              <YellowCardForm onSave={saveYellow} onCancel={() => setForm(null)} busy={busy} t={t} />
+            ) : form === "newType" ? (
+              <NewTypeForm onSave={saveNewType} onCancel={() => setForm(null)} busy={busy} t={t} />
+            ) : form === "note" ? (
+              <NoteForm initial="" onSave={saveNote} onCancel={() => setForm(null)} busy={busy} t={t} />
+            ) : (
+              <TypePad
+                types={ordered}
+                counts={counts}
+                majors={majors}
+                mode={mode}
+                busy={busy}
+                onTap={tapType}
+                onNewType={() => setForm("newType")}
+                t={t}
+              />
+            )}
+          </div>
           <div className="violations-row violations-secondary">
             {mode === "major" ? (
               <button type="button" className="violations-btn violations-secondary__btn" onClick={() => setMode("minor")}>
@@ -619,13 +662,6 @@ export function TeamPanel({
                 <SecondaryButton form="note" label={t("violations.panel.note")} current={form} busy={busy} onOpen={setForm} />
               </>
             )}
-          </div>
-          <div className="violations-panel__form-slot">
-            {form === "yellow" ? <YellowCardForm onSave={saveYellow} onCancel={() => setForm(null)} busy={busy} t={t} /> : null}
-            {form === "newType" ? <NewTypeForm onSave={saveNewType} onCancel={() => setForm(null)} busy={busy} t={t} /> : null}
-            {form === "note" ? (
-              <NoteForm initial="" onSave={saveNote} onCancel={() => setForm(null)} busy={busy} t={t} />
-            ) : null}
           </div>
         </div>
       ) : null}

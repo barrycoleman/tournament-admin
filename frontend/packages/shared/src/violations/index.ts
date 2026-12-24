@@ -5,7 +5,7 @@ export * from "./rules";
 export * from "./feedback";
 export { ViolationMarker, markerAriaLabel } from "./ViolationMarker";
 export { InspectionReadOnly } from "./InspectionReadOnly";
-export { TeamPanel, type TeamPanelProps } from "./TeamPanel";
+export { TeamPanel, type TeamPanelHandle, type TeamPanelProps } from "./TeamPanel";
 export { TypePad } from "./TypePad";
 export { useTeamViolations, type TeamViolations } from "./useTeamViolations";
 export { useViolationTypes, type ViolationTypesState } from "./useViolationTypes";
