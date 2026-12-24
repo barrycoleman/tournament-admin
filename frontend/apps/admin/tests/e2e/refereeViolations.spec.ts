@@ -90,6 +90,22 @@ test.describe.serial("referee violations on the tablets", () => {
     for (const edge of edges) expect(edge.bottom, `${edge.name} bottom vs ${what}`).toBeLessThanOrEqual(limit);
   }
 
+  /** Checks that each named bar button lies fully inside the bar (and the viewport), on one line. */
+  async function expectButtonsInsideBar(page: Page, names: string[]) {
+    const barBox = (await bar(page).boundingBox())!;
+    const viewport = page.viewportSize()!;
+    for (const name of names) {
+      const button = bar(page).getByRole("button", { name, exact: true });
+      const box = (await button.boundingBox())!;
+      expect(box.x, `${name} left`).toBeGreaterThanOrEqual(Math.max(barBox.x, 0));
+      expect(box.y, `${name} top`).toBeGreaterThanOrEqual(barBox.y);
+      expect(box.x + box.width, `${name} right`).toBeLessThanOrEqual(Math.min(barBox.x + barBox.width, viewport.width));
+      expect(box.y + box.height, `${name} bottom`).toBeLessThanOrEqual(Math.min(barBox.y + barBox.height, viewport.height));
+      // One line of text: no taller than the 48px minimum plus its border.
+      expect(box.height, `${name} height`).toBeLessThanOrEqual(52);
+    }
+  }
+
   /** The pad's type labels, in the order shown. */
   const padLabels = (page: Page) => page.locator('[data-testid="violation-type-button"] .violations-type__label').allTextContents();
 
@@ -215,14 +231,18 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(bar(referee)).toContainText("Pinning, 101A.");
 
     // The major's Add note, after a switch to another team, names 101A and goes back to it.
+    // On a 768px portrait tablet both of the bar's team-naming buttons stay inside it, on one line.
+    await referee.setViewportSize({ width: 768, height: 1024 });
     await teamRow(referee, "102B").click();
     await expect(teamRow(referee, "102B")).toHaveAttribute("aria-pressed", "true");
+    await expectButtonsInsideBar(referee, ["Add note for 101A", "Undo for 101A"]);
     await bar(referee).getByRole("button", { name: "Add note for 101A" }).click();
     await expect(teamRow(referee, "101A")).toHaveAttribute("aria-pressed", "true");
     await expect(referee.getByRole("heading", { name: "101A Violation Team 101A" })).toBeVisible();
     await expect(referee.getByRole("textbox", { name: "Note" })).toBeVisible();
     await referee.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(referee.getByRole("textbox", { name: "Note" })).toHaveCount(0);
+    await referee.setViewportSize({ width: 1024, height: 768 });
 
     await referee.getByRole("button", { name: "← Matches" }).click();
     await expect(listMarker()).toHaveClass(/violation-marker--major/, { timeout: 10_000 });
@@ -409,6 +429,11 @@ test.describe.serial("referee violations on the tablets", () => {
     expect(majorBarColour).not.toBe("");
     expect(errorColour).not.toBe(majorBarColour);
     await expect(referee.getByRole("button", { name: "Pinning 0 of 2" })).toBeVisible();
+    // On a 768px portrait tablet the error's Retry stays inside the bar.
+    await referee.setViewportSize({ width: 768, height: 1024 });
+    await expect(bar(referee)).toContainText("Not saved: Pinning for 101A (no connection).");
+    await expectButtonsInsideBar(referee, ["Retry"]);
+    await referee.setViewportSize({ width: 1024, height: 768 });
     await referee.unroute("**/api/violations");
     await bar(referee).getByRole("button", { name: "Retry" }).click();
     await expect(bar(referee)).toContainText("Recorded Pinning for 101A.");
@@ -644,6 +669,22 @@ test.describe.serial("referee violations on the tablets", () => {
     await expect(referee.getByRole("button", { name: "Teams are correct → Score" })).toBeVisible();
     await referee.waitForTimeout(500);
     await referee.screenshot({ path: testInfo.outputPath("check-teams-1024.png") });
+    // At 1024x768 each team name has room: one or two lines, never one word per line.
+    const lineCounts = await referee.locator(".check-teams__name-text").evaluateAll((all) =>
+      all.map((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return { text: element.textContent, lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size };
+      })
+    );
+    expect(lineCounts.length).toBe(4);
+    for (const name of lineCounts) expect(name.lines, `${name.text} lines at 1024`).toBeLessThanOrEqual(2);
+    // The marker button draws the one outline; the pill inside it has none of its own.
+    const markerBorders = await referee.locator(".check-teams__marker .violation-marker").evaluateAll((all) =>
+      all.map((element) => getComputedStyle(element).borderTopWidth)
+    );
+    expect(markerBorders.length).toBeGreaterThan(0);
+    for (const width of markerBorders) expect(width).toBe("0px");
     // On a 768px tablet no team name breaks inside a word.
     await referee.setViewportSize({ width: 768, height: 1024 });
     await referee.waitForTimeout(500);

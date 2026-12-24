@@ -52,8 +52,8 @@ export interface TeamPanelProps {
   /** Set by the panel to its handle: Esc in the admin's dialog steps back with it, and the
    * workspace reveals the pad when its question opens. */
   backRef?: { current: TeamPanelHandle | null };
-  /** Told the panel's mode and whether its inspection view is open, so the workspace's hint can follow. */
-  onViewChange?(view: { mode: "minor" | "major"; inspection: boolean }): void;
+  /** Told the panel's mode, whether its inspection view is open and whether a form takes the pad's place, so the workspace's hint can follow. */
+  onViewChange?(view: { mode: "minor" | "major"; inspection: boolean; form: boolean }): void;
 }
 
 export interface TeamPanelHandle {
@@ -167,8 +167,8 @@ export function TeamPanel({
   const viewChangeRef = useRef(onViewChange);
   viewChangeRef.current = onViewChange;
   useEffect(() => {
-    viewChangeRef.current?.({ mode, inspection: inspectionOpen });
-  }, [mode, inspectionOpen]);
+    viewChangeRef.current?.({ mode, inspection: inspectionOpen, form: form !== null });
+  }, [mode, inspectionOpen, form]);
 
   function stepBack(): boolean {
     if (editing !== null || confirmDelete !== null) {

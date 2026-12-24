@@ -2032,8 +2032,10 @@
 }
 /* Two live regions, always present: the message fills one, the other is empty (no height). */
 .admin-violations .violations-bar__status, .admin-violations .violations-bar__alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+/* A status message (a hint, Recorded, a major) is one line: its buttons never wrap out of the bar. */
+.admin-violations .violations-bar__status { flex-wrap: nowrap; }
 /* Each message is one line, ellipsised; its full text is in its title. */
-.admin-violations .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.admin-violations .violations-bar__text { flex: 1 1 0; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .admin-violations .violations-bar__question { font-weight: 700; }
 .admin-violations .violations-bar__sub { font-size: var(--text-sm); color: var(--color-text-secondary); }
 .admin-violations .violations-bar__text > span { display: block; overflow: hidden; text-overflow: ellipsis; }

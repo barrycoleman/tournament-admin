@@ -243,6 +243,9 @@ def test_totals_carry_at_limit(client, setup):
     assert at_limit() is False
     minor(client, setup, "pinning")
     assert at_limit() is True
+    # over the threshold still counts as at the limit
+    minor(client, setup, "pinning")
+    assert at_limit() is True
     post(client, setup, level="major", type_id=pinning)
     assert at_limit() is False
     # an archived type no longer counts, even when its minors reached the threshold

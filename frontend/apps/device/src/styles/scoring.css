@@ -115,7 +115,8 @@
 .scorer .check-teams__alliance--blue { border-top-color: var(--color-blue); }
 .scorer .check-teams__alliance h4 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
 .scorer .check-teams__teams { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.scorer .check-teams__team { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-3); }
+/* The name keeps at least 12rem; the actions take what is left and wrap inside it, so a name never goes one word per line. */
+.scorer .check-teams__team { display: grid; grid-template-columns: auto minmax(12rem, 1fr) minmax(0, auto); align-items: center; gap: var(--space-3); }
 .scorer .check-teams__number { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .scorer .check-teams__name { color: var(--device-muted); min-width: 8rem; overflow-wrap: normal; word-break: normal; }
 .scorer .check-teams__no-show.is-on { background: var(--color-danger); border-color: var(--color-danger); color: #fff; }
@@ -549,6 +550,8 @@
 .scorer .check-teams__violations { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .scorer .scorer-recent-violations { align-self: flex-start; }
 .check-teams__marker { background: none; border: 1px solid var(--color-border-strong); border-radius: 999px; padding: var(--space-2) var(--space-3); min-width: 48px; min-height: 44px; cursor: pointer; }
+/* The button draws the one outline: the pill inside it has no border of its own. */
+.scorer .check-teams__marker .violation-marker { border: 0; }
 /* Under the top bar, so its offline banner stays in view. */
 .teams-violations { position: fixed; inset: var(--scorer-topbar-height, 65px) 0 0 0; z-index: 9; background: var(--device-bg); overflow-y: auto; }
 .teams-violations__panel { padding: var(--space-4); max-width: 72rem; margin: 0 auto; }
@@ -686,8 +689,10 @@
 }
 /* Two live regions, always present: the message fills one, the other is empty (no height). */
 .scorer .violations-bar__status, .scorer .violations-bar__alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+/* A status message (a hint, Recorded, a major) is one line: its buttons never wrap out of the bar. */
+.scorer .violations-bar__status { flex-wrap: nowrap; }
 /* Each message is one line, ellipsised; its full text is in its title. */
-.scorer .violations-bar__text { flex: 1 1 18rem; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.scorer .violations-bar__text { flex: 1 1 0; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .scorer .violations-bar__question { font-weight: 700; }
 .scorer .violations-bar__sub { font-size: var(--text-sm); color: var(--device-muted); }
 .scorer .violations-bar__text > span { display: block; overflow: hidden; text-overflow: ellipsis; }

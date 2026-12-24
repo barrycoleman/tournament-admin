@@ -133,10 +133,11 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     const focusPanel = useRef(false);
     const panelBack = useRef<TeamPanelHandle | null>(null);
     const [steppedBack, setSteppedBack] = useState(0);
-    // The selected panel's mode and inspection view, as it reports them: the hint follows.
-    const [panelView, setPanelView] = useState<{ mode: "minor" | "major"; inspection: boolean }>({
+    // The selected panel's mode, inspection view and open form, as it reports them: the hint follows.
+    const [panelView, setPanelView] = useState<{ mode: "minor" | "major"; inspection: boolean; form: boolean }>({
       mode: "minor",
       inspection: false,
+      form: false,
     });
     // The entry whose "Recorded" message is newest, and the one that raised the open question.
     const lastRecorded = useRef<number | null>(null);
@@ -363,6 +364,8 @@ export const ViolationsWorkspace = forwardRef<ViolationsWorkspaceHandle, Violati
     // A scorer has no bar: the hint is a referee's.
     let hint: string | null;
     if (!selectedTeam) hint = narrow ? placeholder : null;
+    // A form in the pad's place has its own Save and Cancel: the bar says nothing meanwhile.
+    else if (panelView.form) hint = null;
     else if (panelView.inspection) hint = t("violations.workspace.hint.inspection");
     else if (panelView.mode === "major") hint = t("violations.workspace.hint.recordMajor", { team: selectedTeam.number });
     else hint = t("violations.workspace.hint.record", { team: selectedTeam.number });

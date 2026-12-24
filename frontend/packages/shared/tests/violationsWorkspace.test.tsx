@@ -873,6 +873,21 @@ describe("ViolationsWorkspace", () => {
     expect(statusRegion()).toHaveTextContent("Tap a team to record.");
   });
 
+  it("(e) shows no hint while a form takes the pad's place, and the hint again once it closes", async () => {
+    await workspace(stubApi(), { width: 1024, initialTeamId: 101 });
+    await screen.findByRole("button", { name: "Crossing the line 0 of 3" });
+    expect(statusRegion()).toHaveTextContent("Tap a type to record a minor for 101A.");
+    await click(screen.getByRole("button", { name: "Yellow card…" }));
+    expect(statusRegion()).toBeEmptyDOMElement();
+    await click(screen.getByRole("button", { name: "Cancel" }));
+    expect(statusRegion()).toHaveTextContent("Tap a type to record a minor for 101A.");
+    await click(screen.getByRole("button", { name: "+ New type" }));
+    expect(statusRegion()).toBeEmptyDOMElement();
+    await click(screen.getByRole("button", { name: "Cancel" }));
+    await click(screen.getByRole("button", { name: /^Note/ }));
+    expect(statusRegion()).toBeEmptyDOMElement();
+  });
+
   it("(f) titles the leave dialog, focuses Stay first and hides the bar's own question buttons meanwhile", async () => {
     const api = stubApi();
     api.record.mockImplementationOnce(async (body: ViolationCreate) => ({
