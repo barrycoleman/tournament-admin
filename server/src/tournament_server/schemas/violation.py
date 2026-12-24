@@ -185,3 +185,4 @@ class TeamTotals(BaseModel):
     majors: int
     minors: int
     current_minors: int
+    at_limit: bool = False

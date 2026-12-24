@@ -115,6 +115,8 @@ export interface TeamTotals {
   minors: number;
   /** Minors since the team's latest major of each type, summed over types. */
   current_minors: number;
+  /** Some active type's current minors are at or above its threshold. */
+  at_limit: boolean;
 }
 
 export interface ViolationTypeCreate {
@@ -127,6 +129,7 @@ export interface MarkerSummary {
   yellow_cards: number;
   majors: number;
   current_minors: number;
+  at_limit: boolean;
 }
 
 /** What the inspection view needs of the per-team inspection detail. */

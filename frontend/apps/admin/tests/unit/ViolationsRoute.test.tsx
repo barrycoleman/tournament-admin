@@ -49,7 +49,7 @@ function stub() {
       types = types.map((row) => (row.id === id ? { ...row, ...(body.archived !== undefined ? { archived: body.archived } : {}) } : row));
       return types.find((row) => row.id === id) as never;
     }
-    if (path.startsWith("/api/violations/summary")) return [{ team_id: 1, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2 }] as never;
+    if (path.startsWith("/api/violations/summary")) return [{ team_id: 1, yellow_cards: 0, majors: 0, minors: 2, current_minors: 2, at_limit: false }] as never;
     if (path.startsWith("/api/violations/") && method === "DELETE") {
       const id = Number(path.split("/").pop());
       entries = entries.filter((row) => row.id !== id);

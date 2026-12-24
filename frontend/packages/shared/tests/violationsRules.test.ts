@@ -7,9 +7,11 @@ import {
   isKeptMinor,
   keepNewOrder,
   markerCount,
+  markerSummaryOf,
   matchChips,
   orderTypesByUseCount,
   rememberKeptMinor,
+  summaryAtLimit,
   resetKeptMinors,
   type BarState,
   type Question,
@@ -175,5 +177,22 @@ describe("formatViolationTime", () => {
 
   it("returns the input when it is not a date", () => {
     expect(formatViolationTime("nope", now)).toBe("nope");
+  });
+});
+
+describe("summaryAtLimit and markerSummaryOf", () => {
+  const minorOf = (count: number, threshold = 2) => ({ type_id: 1, label: "A", count, total: count, threshold });
+  it("is at limit from the threshold up", () => {
+    expect(summaryAtLimit(summary({ minors: [minorOf(1)] }))).toBe(false);
+    expect(summaryAtLimit(summary({ minors: [minorOf(2)] }))).toBe(true);
+    expect(summaryAtLimit(summary({ minors: [minorOf(3)] }))).toBe(true);
+  });
+  it("reduces a summary to its marker counts", () => {
+    const s = summary({
+      minors: [minorOf(2), { ...minorOf(1, 3), type_id: 2 }],
+      majors: [{ type_id: 1, label: "A", count: 1 }, { type_id: 2, label: "B", count: 2 }],
+      yellow_cards: 1,
+    });
+    expect(markerSummaryOf(s)).toEqual({ yellow_cards: 1, majors: 3, current_minors: 3, at_limit: true });
   });
 });

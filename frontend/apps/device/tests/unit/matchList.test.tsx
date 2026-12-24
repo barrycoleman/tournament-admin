@@ -18,7 +18,7 @@ const Q1 = {
     { id: 22, station: "blue", team_ids: [13, 14] },
   ],
 } as unknown as ScorerMatch;
-const totals = new Map<number, TeamTotals>([[13, { team_id: 13, yellow_cards: 0, majors: 0, minors: 5, current_minors: 2 }]]);
+const totals = new Map<number, TeamTotals>([[13, { team_id: 13, yellow_cards: 0, majors: 0, minors: 5, current_minors: 2, at_limit: false }]]);
 
 describe("MatchList violation markers", () => {
   it("puts a team's marker beside its number in the row, not in the Violations button", () => {

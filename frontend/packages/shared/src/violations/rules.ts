@@ -36,6 +36,21 @@ export function matchChips(summary: TeamSummary): Chip[] {
   return [...minors, ...majors, ...yellow];
 }
 
+/** True when any minor type's current count is at or past its threshold. */
+export function summaryAtLimit(summary: TeamSummary): boolean {
+  return summary.minors.some((m) => m.count >= m.threshold);
+}
+
+/** A team's summary reduced to what the marker needs. */
+export function markerSummaryOf(summary: TeamSummary): MarkerSummary {
+  return {
+    yellow_cards: summary.yellow_cards,
+    majors: summary.majors.reduce((sum, m) => sum + m.count, 0),
+    current_minors: summary.minors.reduce((sum, m) => sum + m.count, 0),
+    at_limit: summaryAtLimit(summary),
+  };
+}
+
 /** The number a marker shows: current minors plus majors (yellow cards have their own glyph). */
 export function markerCount(row: MarkerSummary): number {
   return row.current_minors + row.majors;

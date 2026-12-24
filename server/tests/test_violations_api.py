@@ -216,8 +216,8 @@ def test_display_reads_summary_only(client, setup):
     response = client.get("/api/violations/summary", params={"team_ids": ids}, headers=display)
     assert response.status_code == 200
     assert response.json() == [
-        {"team_id": setup["teams"][0], "yellow_cards": 1, "majors": 0, "minors": 1, "current_minors": 1},
-        {"team_id": setup["teams"][1], "yellow_cards": 0, "majors": 0, "minors": 0, "current_minors": 0},
+        {"team_id": setup["teams"][0], "yellow_cards": 1, "majors": 0, "minors": 1, "current_minors": 1, "at_limit": False},
+        {"team_id": setup["teams"][1], "yellow_cards": 0, "majors": 0, "minors": 0, "current_minors": 0, "at_limit": False},
     ]
     assert client.get("/api/violations", headers=display).status_code == 403
     assert client.get(f"/api/matches/{setup['match_id']}/violations-summary", headers=display).status_code == 403
@@ -229,7 +229,28 @@ def test_totals_carry_current_minors(client, setup):
     post(client, setup, level="major", type_id=setup["crossing"]["id"])
     minor(client, setup)
     row = client.get("/api/violations/summary", params={"team_ids": str(setup["team"])}).json()[0]
-    assert row == {"team_id": setup["team"], "yellow_cards": 0, "majors": 1, "minors": 4, "current_minors": 2}
+    assert row == {
+        "team_id": setup["team"], "yellow_cards": 0, "majors": 1, "minors": 4, "current_minors": 2, "at_limit": False,
+    }
+
+
+def test_totals_carry_at_limit(client, setup):
+    def at_limit():
+        return client.get("/api/violations/summary", params={"team_ids": str(setup["team"])}).json()[0]["at_limit"]
+
+    pinning = setup["pinning"]["id"]  # threshold 2
+    minor(client, setup, "pinning")
+    assert at_limit() is False
+    minor(client, setup, "pinning")
+    assert at_limit() is True
+    post(client, setup, level="major", type_id=pinning)
+    assert at_limit() is False
+    # an archived type no longer counts, even when its minors reached the threshold
+    minor(client, setup, "pinning")
+    minor(client, setup, "pinning")
+    assert at_limit() is True
+    client.patch(f"/api/violation-types/{pinning}", json={"archived": True})
+    assert at_limit() is False
 
 
 def test_match_summary_shape(client, setup):

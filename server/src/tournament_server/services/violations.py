@@ -199,16 +199,26 @@ def team_totals(db: Session, team_ids: list[int]) -> list[TeamTotals]:
             slot = {"yellow_card": 0, "major": 1, "minor": 2}[row.level]
             counts[row.team_id][slot] += 1
             entries[row.team_id].append(Entry(row.level, row.type_id, row.recorded_at, row.id))
+    types = types_by_id(db)
+
+    def current_counts(team_id: int) -> dict[int, int]:
+        type_ids = {e.type_id for e in entries[team_id] if e.type_id is not None}
+        return {type_id: violation_rules.count_since_major(entries[team_id], type_id) for type_id in type_ids}
+
+    def at_limit(team_id: int) -> bool:
+        return any(
+            types[type_id].archived_at is None and count >= types[type_id].threshold
+            for type_id, count in current_counts(team_id).items()
+        )
+
     return [
         TeamTotals(
             team_id=t,
             yellow_cards=c[0],
             majors=c[1],
             minors=c[2],
-            current_minors=sum(
-                violation_rules.count_since_major(entries[t], type_id)
-                for type_id in {e.type_id for e in entries[t] if e.type_id is not None}
-            ),
+            current_minors=sum(current_counts(t).values()),
+            at_limit=at_limit(t),
         )
         for t, c in counts.items()
     ]
